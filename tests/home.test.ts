@@ -6,11 +6,14 @@ import {
   database,
   date,
   dialog,
+  hold,
+  isHeld,
   on,
   openDays,
   save,
   saved,
   setUp,
+  slowDatabase,
   weight,
 } from "./app";
 
@@ -105,6 +108,71 @@ test("keeps focus after saving something unlikely", async ({ page }) => {
   await page.getByRole("button", { name: "Save anyway" }).click();
   await expect(card(page, "Log")).toContainText("Yesterday 21,000 kcal");
   await expect(change(page)).toBeFocused();
+});
+
+test("keeps what's typed while they look at another page", async ({ page }) => {
+  await setUp(page);
+  await weight(page).fill("80.1");
+  await calories(page).fill("2100");
+  await openDays(page);
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(weight(page)).toHaveValue("80.1");
+  await expect(calories(page)).toHaveValue("2100");
+
+  // The same weight, and not the same number.
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("radio", { name: "lb", exact: true }).check();
+  await save(page);
+  await expect(weight(page)).toHaveValue("176.59");
+  await expect(calories(page)).toHaveValue("2100");
+});
+
+test("doesn't move what's typed to another day while they look at another page", async ({
+  page,
+}) => {
+  await setUp(page);
+  await weight(page).fill("80.1");
+  await openDays(page);
+  await page.clock.setFixedTime(on(1));
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page.getByText("Weight today, Mon 5 January")).toBeVisible();
+  await expect(weight(page)).toHaveValue("80.1");
+  await save(page);
+  await expect(page.getByText("Check them, then save again.")).toBeVisible();
+  await expect(page.getByText("Weight today, Tue 6 January")).toBeVisible();
+  await expect(weight(page)).toHaveValue("80.1");
+  await save(page);
+  await expect(saved(page)).toBeVisible();
+  const day = { kcal: null };
+  expect((await database(page)).days).toEqual([
+    { ...day, date: "2026-01-05", weight_kg: 80.4 },
+    { ...day, date: "2026-01-06", weight_kg: 80.1 },
+  ]);
+
+  // Nothing's typed now, so it moves on.
+  await openDays(page);
+  await page.clock.setFixedTime(on(2));
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page.getByText("Weight today, Wed 7 January")).toBeVisible();
+  await expect(weight(page)).toHaveValue("");
+});
+
+test("keeps what's typed while something else is saving", async ({ page }) => {
+  await slowDatabase(page);
+  await setUp(page);
+  await calories(page).fill("2100");
+  await hold(page, "readwrite");
+  await save(page);
+  await isHeld(page, "readwrite");
+  await weight(page).fill("80.1");
+  await hold(page);
+  await expect(saved(page)).toBeVisible();
+  await expect(weight(page)).toHaveValue("80.1");
+  expect((await database(page)).days).toContainEqual({
+    date: "2026-01-05",
+    weight_kg: 80.4,
+    kcal: null,
+  });
 });
 
 test("logs another day next to a link to the rest", async ({ page }) => {

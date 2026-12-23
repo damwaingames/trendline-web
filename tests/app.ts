@@ -129,3 +129,38 @@ export const database = (page: Page) =>
         };
       }),
   );
+
+type Mode = "readonly" | "readwrite";
+type Held = { held: Mode[]; waiting: Mode[] };
+
+/** Lets `hold` keep the app waiting for its database. This goes before the page opens. */
+export const slowDatabase = (page: Page) =>
+  page.addInitScript(() => {
+    const slow: Held = { held: [], waiting: [] };
+    Object.assign(window, { slow });
+    const { transaction } = IDBDatabase.prototype;
+    IDBDatabase.prototype.transaction = function (names, mode = "readonly", options) {
+      const found = transaction.call(this, names, mode, options);
+      const wait = () => {
+        if (!slow.held.includes(mode as Mode)) return;
+        slow.waiting.push(mode as Mode);
+        // It can't finish while there's something left to ask it.
+        found.objectStore(found.objectStoreNames[0]).count().onsuccess = wait;
+      };
+      wait();
+      return found;
+    };
+  });
+
+/** Holds up the app's reads or writes, and lets go of any others. */
+export const hold = (page: Page, ...modes: Mode[]) =>
+  page.evaluate((modes) => {
+    Object.assign((window as unknown as { slow: Held }).slow, {
+      held: modes,
+      waiting: [],
+    });
+  }, modes);
+export const isHeld = (page: Page, mode: Mode) =>
+  expect
+    .poll(() => page.evaluate(() => (window as unknown as { slow: Held }).slow.waiting))
+    .toContain(mode);

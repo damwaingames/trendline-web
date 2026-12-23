@@ -89,8 +89,12 @@ function chooseAt({ clientX, currentTarget }: PointerEvent) {
 
 // A finger going up or down is scrolling the page, which the browser takes over.
 let touched: { x: number; y: number; dragging: boolean } | null = null;
+let zooming = false;
 
 function press(event: PointerEvent) {
+  // Another finger is zooming in, until they've both gone.
+  zooming = !event.isPrimary;
+  if (zooming) return;
   touched =
     event.pointerType === "mouse"
       ? null
@@ -98,12 +102,17 @@ function press(event: PointerEvent) {
 }
 
 function move(event: PointerEvent) {
+  if (zooming) return;
   if (touched && !touched.dragging) {
     const across = Math.abs(event.clientX - touched.x);
     touched.dragging = across > 4 && across > Math.abs(event.clientY - touched.y);
     if (!touched.dragging) return;
   }
   chooseAt(event);
+}
+
+function lift(event: PointerEvent) {
+  if (!zooming) chooseAt(event);
 }
 
 function key(event: KeyboardEvent) {
@@ -144,7 +153,7 @@ function key(event: KeyboardEvent) {
     bind:clientHeight={height}
     onpointerdown={press}
     onpointermove={move}
-    onpointerup={chooseAt}
+    onpointerup={lift}
     onkeydown={key}
   >
     <span

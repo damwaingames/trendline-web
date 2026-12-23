@@ -342,8 +342,8 @@ button,
   overflow: hidden;
   border-radius: 0.25rem;
   font-size: 0.875rem;
-  /* Dragging across chooses a day, and up or down still scrolls the page. */
-  touch-action: pan-y;
+  /* Dragging across chooses a day. Up or down still scrolls, and two fingers zoom. */
+  touch-action: pan-y pinch-zoom;
   user-select: none;
   -webkit-user-select: none;
   cursor: crosshair;

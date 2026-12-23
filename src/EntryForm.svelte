@@ -13,7 +13,7 @@ import {
   typedNumber,
   typedWeight,
 } from "./numbers";
-import type { Days, Logged, Settings } from "./records";
+import type { Days, Logged, Settings, Typed } from "./records";
 import { saveDays } from "./storage";
 
 type Props = {
@@ -26,6 +26,8 @@ type Props = {
   model: Model;
   /** Puts the days right if they're out of date, and says whether they were. */
   movedOn?: () => boolean;
+  /** What's typed that isn't saved. Whoever has the form keeps it. */
+  typed: Typed;
   /** Once both are saved, it's one line with a button to change them. */
   shrinks?: boolean;
   /** Resolves once `days` has what was saved. */
@@ -41,6 +43,7 @@ let {
   settings,
   model,
   movedOn,
+  typed = $bindable(),
   shrinks = false,
   onsaved,
   extra,
@@ -49,7 +52,6 @@ const id = $props.id();
 
 type Name = keyof Logged;
 const NAMES = ["weight_kg", "kcal"] as const;
-let typed = $state<Partial<Record<Name, string>>>({});
 let problems = $state<Partial<Record<Name, string>>>({});
 // These are about one day, so they go if another is chosen.
 let said = $state<{ on: Day; asked: string[]; status: string }>();
@@ -151,13 +153,14 @@ async function save(sure: boolean) {
     question?.focus();
     return;
   }
+  // They can carry on typing while it saves.
+  const sent = { ...typed };
   try {
     await saveDays(changes);
   } catch {
     say("This couldn't be saved. What you typed is still here.");
     return;
   }
-  const sent = { ...typed };
   await onsaved();
   for (const name of NAMES) if (typed[name] === sent[name]) delete typed[name];
   say("Saved.");
@@ -181,7 +184,7 @@ function open() {
 }
 
 function cancel() {
-  typed = {};
+  for (const name of NAMES) delete typed[name];
   problems = {};
   say("");
   shrink();

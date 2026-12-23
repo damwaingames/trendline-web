@@ -6,11 +6,14 @@ import {
   database,
   date,
   type Entry,
+  hold,
+  isHeld,
   offer,
   on,
   openDays,
   save,
   setUp,
+  slowDatabase,
   weight,
 } from "./app";
 
@@ -51,6 +54,53 @@ test("gives no targets for three weeks partway through an 800 kcal diet", async 
   await comeBack(page, days);
   await expect(offer(page)).toContainText("1,500 kcal a day");
   await expect(offer(page)).toContainText("This is your calorie floor.");
+});
+
+for (const careTeam of [undefined, "800"]) {
+  test(`doesn't take what they eat for what they burn in the first three weeks${
+    careTeam ? ", when supervised" : ""
+  }`, async ({ page }) => {
+    await setUp(page, { weight: "95", careTeam });
+    const tdee = card(page, "TDEE").getByRole("paragraph");
+    const needs =
+      "TDEE is the calories you burn in a day. It needs three weeks of weight and food, because until then it mostly follows what you've been eating.";
+    await expect(tdee).toHaveText(needs);
+    const days = crashDiet(22);
+    for (const day of [1, 20]) {
+      await page.clock.setFixedTime(on(day));
+      await comeBack(page, days.slice(0, day + 1));
+      const low = day === 1 ? "0" : "[\\d,]+";
+      await expect(tdee).toHaveText([
+        needs,
+        new RegExp(`^So far, it's likely between ${low} and [\\d,]+ kcal\\.$`),
+      ]);
+      await expect(offer(page)).toBeHidden();
+    }
+    await page.clock.setFixedTime(on(21));
+    await comeBack(page, days);
+    await expect(tdee.first()).toHaveText(/^[\d,]+ kcal$/);
+    await expect(tdee.nth(1)).toContainText("That's roughly what you burn in a day.");
+    await expect(offer(page)).toBeVisible({ visible: !careTeam });
+  });
+}
+
+test("only counts days with both weight and food in the last week", async ({
+  page,
+}) => {
+  await setUp(page, { weight: "95" });
+  await page.clock.setFixedTime(on(30));
+  const days = crashDiet(30);
+  await comeBack(
+    page,
+    days.map((day) => ({ ...day, kcal: null })),
+  );
+  await expect(target(page)).toContainText("That's 21 days from now.");
+  await comeBack(
+    page,
+    days.map((day, n) => ({ ...day, weight_kg: n ? null : day.weight_kg })),
+  );
+  // The week after the only weigh-in.
+  await expect(target(page)).toContainText("That's 14 days from now.");
 });
 
 test("doesn't count time away towards the three weeks", async ({ page }) => {
@@ -208,6 +258,38 @@ test("doesn't save a target that isn't the one they can see", async ({
   expect((await database(page)).weeks).toHaveLength(1);
 });
 
+test("ignores Accept while it's still saving", async ({ page }) => {
+  await slowDatabase(page);
+  await setUp(page, { weight: "95", burn: "2600" });
+  await hold(page, "readwrite");
+  await accept(page).click();
+  await isHeld(page, "readwrite");
+  // Once it's saved, it reads everything again.
+  await hold(page, "readonly");
+  await isHeld(page, "readonly");
+  await accept(page).click();
+  await hold(page);
+  await expect(offer(page)).toBeHidden();
+  await comeBack(page);
+  await expect(page.getByText("Accepted: 2,078 kcal a day.")).toBeFocused();
+});
+
+test("says when a target couldn't be saved", async ({ page }) => {
+  await setUp(page, { weight: "95", burn: "2600" });
+  await page.evaluate(() => {
+    const { put } = IDBObjectStore.prototype;
+    // What a browser does when it's out of room.
+    IDBObjectStore.prototype.put = function (value) {
+      const request = put.call(this, value);
+      this.transaction.abort();
+      return request;
+    };
+  });
+  await accept(page).click();
+  await expect(page.getByText("This couldn't be saved. Try again.")).toBeFocused();
+  await expect(offer(page)).toBeVisible();
+});
+
 test("doesn't move typed entries to the next day when a target is accepted", async ({
   page,
 }) => {
@@ -266,4 +348,79 @@ test("replaces a week that starts after today, if they've flown west since", asy
   expect((await database(page)).weeks).toMatchObject([
     { start: date(0), goal: "gain" },
   ]);
+});
+
+test("stays in this week after flying west, with another that starts tomorrow", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(on(1));
+  await setUp(page, { weight: "95", burn: "2600" });
+  await accept(page).click();
+  await expect(offer(page)).toBeHidden();
+  await page.clock.setFixedTime(on(8));
+  await comeBack(page, [], plan("lose", 1500, 0.25));
+  await accept(page).click();
+  await expect(target(page)).toContainText("2,228 kcal a day");
+
+  await page.clock.setFixedTime(on(7));
+  await comeBack(page);
+  // The rate isn't what it was for this week, though it is for tomorrow's.
+  await expect(offer(page)).toContainText("It's 2,078 kcal now");
+  await expect(offer(page)).toContainText("the rest of the week, up to Mon 12 January");
+  await expect(target(page)).toContainText("2,078 kcal a day");
+});
+
+const unlogged = (page: Page) =>
+  card(page, "TDEE").getByText("On days you don't log, you seem to eat more");
+
+/** Burning 2,600 kcal and logging 2,100, except on days when they eat 6,000 and don't. */
+function eatsMore(days: number, on: (day: number) => boolean): Entry[] {
+  let kg = 95;
+  return Array.from({ length: days }, (_, day) => {
+    const weight_kg = Math.round(kg * 100) / 100;
+    kg += ((on(day) ? 6000 : 2100) - 2600) / 7700;
+    return { date: date(day), weight_kg, kcal: on(day) ? null : 2100 };
+  });
+}
+
+test("counts food logged since the last weigh-in as logging lately", async ({
+  page,
+}) => {
+  await setUp(page, { weight: "95", burn: "2600" });
+  await page.clock.setFixedTime(on(63));
+  // Nothing's logged in the last week until after the last weigh-in, on day 58.
+  const days = eatsMore(63, (day) =>
+    day < 56 ? day >= 28 && day % 7 > 4 : day < 59,
+  ).map((day, n) => (n > 58 ? { ...day, weight_kg: null } : day));
+  await comeBack(page, days.slice(0, 59));
+  await expect(card(page, "TDEE")).toContainText("roughly what you burn");
+  await expect(unlogged(page)).toBeHidden();
+  await comeBack(page, days.slice(59));
+  await expect(unlogged(page)).toBeVisible();
+});
+
+test("mentions unlogged days once, even if that was partway through a week", async ({
+  page,
+}) => {
+  await setUp(page, { weight: "95", burn: "2600" });
+  // Two days a week, apart from days 56 to 62. So on day 84 it isn't true of all of the
+  // last four weeks, and by day 88 it is.
+  const days = eatsMore(92, (day) => day % 7 < 2 && (day < 56 || day > 62));
+  const until = async (day: number, settings?: object) => {
+    await page.clock.setFixedTime(on(day));
+    const today = { ...days[day], kcal: null };
+    await comeBack(page, [...days.slice(0, day), today], settings);
+  };
+  await until(84);
+  await expect(unlogged(page)).toBeHidden();
+  await accept(page).click();
+  await expect(offer(page)).toBeHidden();
+  await until(88, plan("lose", 1500, 0.25));
+  await expect(offer(page)).toContainText("the rest of the week");
+  await expect(unlogged(page)).toBeVisible();
+  await accept(page).click();
+  await expect(offer(page)).toBeHidden();
+  await until(91);
+  await expect(offer(page)).toBeVisible();
+  await expect(unlogged(page)).toBeHidden();
 });

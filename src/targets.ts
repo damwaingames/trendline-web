@@ -10,9 +10,14 @@ import type { Days, Settings, Unit, Week } from "./records";
  */
 const WAIT = 21;
 
+export interface Wait {
+  days: number;
+  until: Day;
+}
+
 export type Targets =
   | { kind: "supervised"; kcal: number }
-  | { kind: "waiting"; days: number; until: Day }
+  | ({ kind: "waiting" } & Wait)
   | { kind: "no weight" }
   | {
       kind: "ready";
@@ -23,19 +28,29 @@ export type Targets =
       eats_more_unlogged: boolean;
     };
 
+/** How much longer it takes, or null if they've given a first guess or it's over. */
+export function findWait(
+  { guess_kcal }: Settings,
+  days: Days,
+  today: Day,
+): Wait | null {
+  if (guess_kcal !== null) return null;
+  const left = WAIT - daysLogging(days, today);
+  return left > 0 ? { days: left, until: addDays(today, left) } : null;
+}
+
 export function findTargets(
   model: Model,
-  { plan, guess_kcal }: Settings,
+  settings: Settings,
   days: Days,
   weeks: readonly Week[],
   trend: readonly TrendDay[],
   today: Day,
 ): Targets {
+  const { plan, guess_kcal } = settings;
   if (plan.kind === "supervised") return { kind: "supervised", kcal: plan.kcal };
-  if (guess_kcal === null) {
-    const left = WAIT - daysLogging(days, today);
-    if (left > 0) return { kind: "waiting", days: left, until: addDays(today, left) };
-  }
+  const wait = findWait(settings, days, today);
+  if (wait) return { kind: "waiting", ...wait };
   if (!trend.length) return { kind: "no weight" };
   // Setup refuses a lower floor, but one could come from anywhere it's saved.
   const floor_kcal = Math.max(LOWEST_FLOOR, plan.floor_kcal);

@@ -85,3 +85,21 @@ test("waits for an old tab that's using the database, which then can't write to 
   expect(after.days).toEqual(days);
   expect(after.settings).toEqual([settings]);
 });
+
+test("says what to do if a newer version has been here", async ({ page }) => {
+  await page.goto("/icon.svg");
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open("trendline", 99);
+        request.onsuccess = () => {
+          request.result.close();
+          resolve();
+        };
+      }),
+  );
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toHaveText(
+    "This is an old version of the app. Close its other tabs, then reload this one.",
+  );
+});

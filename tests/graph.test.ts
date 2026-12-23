@@ -90,6 +90,34 @@ test("lets a finger choose a day across it, and scroll the page up or down", asy
   await expect(readout(page)).toContainText("Mon 4 May");
 });
 
+test("lets two fingers zoom in on it, without choosing a day", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chromium can be sent real touches");
+  await graph(page).scrollIntoViewIfNeeded();
+  const box = await graph(page).boundingBox();
+  if (!box) throw new Error("no graph");
+  const session = await page.context().newCDPSession(page);
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const fingers = (apart: number) => [
+    { x: x - apart, y, id: 0 },
+    { x: x + apart, y, id: 1 },
+  ];
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", apart?: number) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: apart ? fingers(apart) : [],
+    });
+  await touch("touchStart", 20);
+  for (let apart = 30; apart <= 100; apart += 10) await touch("touchMove", apart);
+  await touch("touchEnd");
+  await expect
+    .poll(() => page.evaluate(() => visualViewport?.scale))
+    .toBeGreaterThan(1.5);
+  await expect(readout(page)).toContainText("Mon 4 May");
+});
+
 test("opens on 3 months, and shows less or everything", async ({ page }) => {
   const button = (name: string) => page.getByRole("button", { name });
   await expect(button("3 months")).toHaveAttribute("aria-pressed", "true");
@@ -133,6 +161,27 @@ test("has the same numbers as a table, in their unit", async ({ page }) => {
   await expect(rows.nth(20)).toHaveText(
     /^\s*Wed 15 April\s*18\d\.\d\s*129\.0\s*\(left out\)\s*$/,
   );
+});
+
+test("has its scale in their unit, and goes down when they lose weight", async ({
+  page,
+}) => {
+  await comeBack(page, [], {
+    unit: "lb",
+    guess_kcal: 2500,
+    plan: { kind: "own", goal: "stay", floor_kcal: 1500 },
+  });
+  // From about 195 lb to 185 lb.
+  await expect(page.locator(".plot text").first()).toHaveText(/^18\d$/);
+  await expect(page.locator(".plot text").last()).toHaveText(/^(19\d|200)$/);
+  const share = await page.locator(".plot .trend").evaluate((line) => {
+    const heights = (line.getAttribute("points") ?? "")
+      .split(" ")
+      .map((point) => Number(point.split(",")[1]));
+    const height = line.closest("svg")?.clientHeight ?? 0;
+    return (heights[heights.length - 1] - heights[0]) / height;
+  });
+  expect(share).toBeGreaterThan(0.4);
 });
 
 test("can be seen in light and dark", async ({ page }) => {

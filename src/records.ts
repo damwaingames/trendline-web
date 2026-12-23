@@ -47,6 +47,9 @@ export type Week = Aim & {
   change_kg: number;
 };
 
+/** What's in the boxes for a day, if it isn't what's saved. */
+export type Typed = Partial<Record<keyof Logged, string>>;
+
 export type Days = ReadonlyMap<Day, Logged>;
 export type Changes = ReadonlyMap<Day, Partial<Logged>>;
 

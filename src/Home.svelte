@@ -1,23 +1,34 @@
 <script lang="ts">
-import { tick } from "svelte";
+import { onMount, tick } from "svelte";
 import DayDialog from "./DayDialog.svelte";
-import { addDays, showDay, today } from "./days";
+import { addDays, type Day, showDay, today } from "./days";
 import EntryForm from "./EntryForm.svelte";
 import Graph from "./Graph.svelte";
 import type { Model } from "./model";
 import { KG_PER, showKcal, showNumber } from "./numbers";
-import type { Days, Settings, Week } from "./records";
+import type { Days, Settings, Typed, Week } from "./records";
 import { saveWeek } from "./storage";
-import { explain, findTargets } from "./targets";
+import { explain, findTargets, findWait } from "./targets";
 
 type Props = {
   days: Days;
   settings: Settings;
   weeks: readonly Week[];
   model: Model;
+  /** The day it's showing, and what's typed for it that isn't saved. */
+  now: Day;
+  typed: Typed;
   onchanged: () => Promise<void>;
 };
-let { days, settings, weeks, model, onchanged }: Props = $props();
+let {
+  days,
+  settings,
+  weeks,
+  model,
+  now = $bindable(),
+  typed = $bindable(),
+  onchanged,
+}: Props = $props();
 const id = $props.id();
 
 let another = $state(false);
@@ -26,12 +37,12 @@ let status = $state("");
 let accepting = $state({ on: "", says: "" });
 let said = $state<HTMLElement>();
 
-let now = $state(today());
-let entry: EntryForm;
+let entry = $state<EntryForm>();
 const yesterday = $derived(addDays(now, -1));
 const trend = $derived(model.trend(days, settings.guess_kcal));
 const latest = $derived(trend.at(-1));
 const tdee = $derived(model.tdee(trend, days, settings.guess_kcal));
+const wait = $derived(findWait(settings, days, now));
 const targets = $derived(findTargets(model, settings, days, weeks, trend, now));
 const offer = $derived(targets.kind === "ready" ? targets.offer : null);
 const accepted = $derived(targets.kind === "ready" ? targets.accepted : null);
@@ -44,37 +55,40 @@ function movedOn(): boolean {
 
 /** Not under someone's fingers, as the day is part of what they're filling in. */
 function comeBack() {
-  if (document.visibilityState === "visible" && !entry.isTyping()) movedOn();
+  if (document.visibilityState === "visible" && !entry?.isTyping()) movedOn();
 }
+onMount(comeBack);
 
 /** Only what they can see, in case it's a new day or another tab has changed something. */
-async function accept(seen: Week) {
-  if (now !== today() && entry.isTyping()) {
-    return say(
-      "It's a new day. Save or clear what you've typed above, then come back.",
-    );
-  }
+async function accept(seen: Week): Promise<string> {
   await onchanged();
+  if (now !== today() && entry?.isTyping()) {
+    return "It's a new day. Save or clear what you've typed above, then come back.";
+  }
   movedOn();
   await tick();
-  if (!offer) return say("There's nothing to accept any more.");
+  if (!offer) return "There's nothing to accept any more.";
   if (JSON.stringify(offer) !== JSON.stringify(seen)) {
-    return say("This has changed since you opened it. Check it, then accept it.");
+    return "This has changed since you opened it. Check it, then accept it.";
   }
   try {
     await saveWeek(offer);
   } catch {
-    return say("This couldn't be saved. Try again.");
+    return "This couldn't be saved. Try again.";
   }
   await onchanged();
-  await say(`Accepted: ${showKcal(seen.kcal)} a day.`);
+  return `Accepted: ${showKcal(seen.kcal)} a day.`;
 }
 
-async function say(says: string) {
-  accepting = { on: now, says };
+let busy = false;
+async function pressAccept(seen: Week) {
+  if (busy) return;
+  busy = true;
+  accepting = { says: await accept(seen), on: now };
   await tick();
   // The button they pressed may have gone.
   said?.focus();
+  busy = false;
 }
 </script>
 
@@ -91,6 +105,7 @@ async function say(says: string) {
     {settings}
     {model}
     {movedOn}
+    bind:typed
     shrinks
     onsaved={onchanged}
   />
@@ -130,7 +145,7 @@ async function say(says: string) {
         ? `This is for the rest of the week, up to ${showDay(addDays(offer.start, 6), now)}. The days before today keep the target they had.`
         : `This is from ${showDay(offer.start, now)} to ${showDay(addDays(offer.start, 6), now)}.`}
     </p>
-    <button type="button" onclick={() => accept(offer)}>Accept</button>
+    <button type="button" onclick={() => pressAccept(offer)}>Accept</button>
   </section>
 {/if}
 {#if accepting.on === now && accepting.says}
@@ -190,7 +205,17 @@ async function say(says: string) {
 
 <section class="card" aria-labelledby="{id}-tdee">
   <h2 id="{id}-tdee">TDEE</h2>
-  {#if tdee}
+  {#if wait}
+    <p>
+      TDEE is the calories you burn in a day. It needs three weeks of weight and food,
+      because until then it mostly follows what you've been eating.
+    </p>
+    {#if tdee}
+      <p>
+        So far, it's likely between {showNumber(tdee.low)} and {showKcal(tdee.high)}.
+      </p>
+    {/if}
+  {:else if tdee}
     <p class="figure">{showKcal(tdee.kcal)}</p>
     <p>
       That's roughly what you burn in a day. It's likely between

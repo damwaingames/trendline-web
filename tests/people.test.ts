@@ -124,6 +124,10 @@ for (const person of people) {
       await comeBack(page, entries, { unit, guess_kcal, plan });
 
       const { offer } = now;
+      // The one difference. Until the three-week wait is over, the terminal app still shows
+      // the figure, though it mostly follows what they've been eating.
+      const waiting = guess_kcal === null && n < 21;
+      const range = `between ${number(now.low)} and ${kcal(now.high)}.`;
       const shown: Record<string, string[]> = {
         "Trend weight": [
           `${number(now.trend_kg / (unit === "lb" ? 0.45359237 : 1), 1)} ${unit}`,
@@ -131,12 +135,16 @@ for (const person of people) {
             ? []
             : [`Your last weigh-in was on ${day(now.last_weighed)}.`]),
         ],
-        TDEE:
-          now.tdee === null
+        TDEE: waiting
+          ? [
+              "TDEE is the calories you burn in a day. It needs three weeks of weight and food, because until then it mostly follows what you've been eating.",
+              ...(now.tdee === null ? [] : [`So far, it's likely ${range}`]),
+            ]
+          : now.tdee === null
             ? ["This is roughly what you burn in a day. It needs some food logged."]
             : [
                 kcal(now.tdee),
-                `That's roughly what you burn in a day. It's likely between ${number(now.low)} and ${kcal(now.high)}.`,
+                `That's roughly what you burn in a day. It's likely ${range}`,
                 ...(now.mostly_guess
                   ? [
                       "This is still mostly a guess. Logging your food on more days will help.",
