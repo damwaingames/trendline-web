@@ -26,13 +26,20 @@ jobs:
   browsers:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Has the browsers and their packages, so a slow Ubuntu server can't stop a deploy. The
+    # digest is what's used, and scripts/check-image.ts checks the version beside it.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      options: --ipc=host --init
+    env:
+      # Firefox only starts if the user it runs as owns this.
+      HOME: /root
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           runtime: node@26
           require-lockfile: true
-      - run: pnpm playwright install --with-deps chromium firefox webkit
       - run: pnpm test
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/main'
