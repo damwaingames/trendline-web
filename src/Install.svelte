@@ -1,5 +1,5 @@
 <script lang="ts">
-import { install, type Way } from "./install.svelte";
+import { install, isPhoneOrPad, type Way } from "./install.svelte";
 
 type Props = {
   way: Way;
@@ -8,8 +8,6 @@ type Props = {
 };
 let { way, onhide }: Props = $props();
 const id = $props.id();
-
-const place = $derived(way === "dock" ? "Dock" : "Home Screen");
 </script>
 
 <section class="card" aria-labelledby="{id}-install">
@@ -20,38 +18,24 @@ const place = $derived(way === "dock" ? "Dock" : "Home Screen");
       with it.
     </p>
   {:else}
-    <h2 id="{id}-install">Put this {way === "dock" ? "in" : "on"} your {place}</h2>
-    <p>
-      {#if way === "dock"}
-        Safari can delete what you've logged if you don't open this for a week. An app
-        in your Dock keeps its own entries, separate from Safari's.
-      {:else}
-        Your browser can delete what you've logged if you don't open this for a week. It
-        doesn't do that to an app on your Home Screen.
-      {/if}
-    </p>
+    <h2 id="{id}-install">Put this {way.on} your {way.name}</h2>
+    <p>{way.why}</p>
     <ol>
       <li>
         {#if onhide}
           <a href="#backup">Save a backup</a>
         {:else}
           Save a backup
-        {/if}{way === "dock" ? "." : ", and choose Save to Files."}
+        {/if}{isPhoneOrPad ? ", and choose Save to Files." : "."}
       </li>
-      {#if way === "dock"}
-        <li>In Safari's menus, choose File, then Add to Dock.</li>
-      {:else}
-        <li>
-          Tap your browser's Share button, which may be in its ⋯ menu. Choose Add to
-          Home Screen, and leave Open as Web App on.
-        </li>
-      {/if}
+      <li>{way.add}</li>
       <li>
-        Open trendline from your {place}, choose Restore a backup, and pick that file.
+        Open trendline from your {way.name}, choose Restore a backup, and pick that
+        file.
       </li>
       <li>
-        From then on, only use the one {way === "dock" ? "in" : "on"} your {place}. The
-        two don't share entries.
+        From then on, only use the one {way.on} your {way.name}. The two don't share
+        entries.
       </li>
     </ol>
   {/if}

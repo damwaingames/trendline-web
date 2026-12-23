@@ -76,7 +76,9 @@ const weighed = $derived(
     .filter(({ weight_kg }) => weight_kg !== null)
     .map((day) => ({ ...day, y: y(day.weight_kg ?? 0) })),
 );
-const someLeftOut = $derived(weighed.some(({ left_out }) => left_out));
+// Not left to an {#if} for each day, as thousands of those can freeze Safari.
+const dots = $derived(weighed.filter(({ left_out }) => !left_out));
+const crosses = $derived(weighed.filter(({ left_out }) => left_out));
 
 function choose(n: number) {
   chosen = days[Math.min(last, Math.max(0, n))].date;
@@ -175,16 +177,12 @@ function key(event: KeyboardEvent) {
         {#if found !== -1}
           <line class="chosen" x1={x(at)} x2={x(at)} y1="0" y2={height} />
         {/if}
-        {#each weighed as day (day.date)}
-          {#if !day.left_out}
-            <circle class="dot" cx={day.x} cy={day.y} r={days.length > 120 ? 2 : 3.5} />
-          {/if}
+        {#each dots as day (day.date)}
+          <circle class="dot" cx={day.x} cy={day.y} r={days.length > 120 ? 2 : 3.5} />
         {/each}
         <polyline class="trend" points={path} />
-        {#each weighed as day (day.date)}
-          {#if day.left_out}
-            <path class="cross" d="M{day.x - 5},{day.y - 5}l10,10m0,-10l-10,10" />
-          {/if}
+        {#each crosses as day (day.date)}
+          <path class="cross" d="M{day.x - 5},{day.y - 5}l10,10m0,-10l-10,10" />
         {/each}
         {#if found !== -1}
           <circle class="here" cx={x(at)} cy={y(days[at].trend_kg)} r="5" />
@@ -210,7 +208,7 @@ function key(event: KeyboardEvent) {
       </svg>
       Weigh-in
     </li>
-    {#if someLeftOut}
+    {#if crosses.length}
       <li>
         <svg width="12" height="12" aria-hidden="true">
           <path class="cross" d="M1,1l10,10m0,-10l-10,10" />

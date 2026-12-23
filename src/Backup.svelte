@@ -1,12 +1,14 @@
 <script lang="ts">
-import { onMount, tick } from "svelte";
-import { type Backup, makeBackup, readBackup } from "./backup";
+import { tick } from "svelte";
+import BackupButton from "./BackupButton.svelte";
+import { type Backup, readBackup } from "./backup";
 import { hold } from "./busy";
 import { showDay, today } from "./days";
 import Install from "./Install.svelte";
 import { isPhoneOrPad, wayToInstall } from "./install.svelte";
 import type { Model } from "./model";
-import { askToKeep, readAll, replaceAll, type Saved, saveLastBackup } from "./storage";
+import type { Records } from "./records";
+import { askToKeep, replaceAll, type Saved } from "./storage";
 import { findTargets } from "./targets";
 
 type Props = {
@@ -18,9 +20,6 @@ type Props = {
 let { saved, model, onchanged }: Props = $props();
 const id = $props.id();
 
-let making = $state("");
-let makingFirst = $state("");
-let unshared = $state(false);
 let chosen = $state.raw<{ backup: Backup; over: string }>();
 let problem = $state("");
 let status = $state("");
@@ -30,8 +29,8 @@ let done = $state<HTMLElement>();
 let picker = $state<HTMLInputElement>();
 
 const count = (many: number, what: string) => `${many} ${what}${many === 1 ? "" : "s"}`;
-const contents = (days: number, weeks: number) =>
-  `${count(days, "day")}${weeks ? ` and ${count(weeks, "weekly target")}` : ""}`;
+const contents = ({ days, weeks }: Pick<Records, "days" | "weeks">) =>
+  `${count(days.size, "day")}${weeks.length ? ` and ${count(weeks.length, "weekly target")}` : ""}`;
 
 /** Everything here now, to notice if another tab changes it. */
 const here = () => JSON.stringify([saved.settings, [...saved.days], saved.weeks]);
@@ -39,66 +38,11 @@ const missing = $derived(
   [...saved.days.keys()].filter((day) => !chosen?.backup.records.days.has(day)).length,
 );
 
-const found = $derived(
-  chosen && {
-    made: chosen.backup.made,
-    days: chosen.backup.records.days.size,
-    weeks: chosen.backup.records.weeks.length,
-  },
-);
 const way = $derived(wayToInstall());
 
 // Choosing a file puts the page out of sight on a phone, which isn't a time to reload.
-let release: (() => void) | undefined;
-const keepOpen = () => {
-  release ??= hold();
-};
-onMount(() => () => release?.());
-
-function download(file: File) {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(file);
-  link.download = file.name;
-  link.click();
-  // The browser may not have read it all yet.
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-}
-
-/**
- * Gives the browser a file, and says how that went. On an iPhone or iPad, an installed
- * app can get stuck on a download, so it goes to the share sheet.
- */
-async function backUp(share: boolean): Promise<string> {
-  const done = hold();
-  unshared = false;
-  try {
-    const made = today();
-    const { settings, days, weeks } = await readAll();
-    if (!settings) return "There's nothing to back up yet.";
-    const file = makeBackup({ settings, days, weeks }, made);
-    const sharing = share && navigator.canShare?.({ files: [file] });
-    if (sharing) {
-      try {
-        await navigator.share({ files: [file] });
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return "The share sheet was closed, so no backup was made.";
-        }
-        unshared = true;
-        return "This couldn't be shared.";
-      }
-    } else download(file);
-    await saveLastBackup(made);
-    await onchanged();
-    return sharing
-      ? "Backup made. Check that it's where you saved it."
-      : "The backup has gone to your browser's downloads. Check that it's there.";
-  } catch {
-    return "Something went wrong, so this may not have been backed up.";
-  } finally {
-    done();
-  }
-}
+let choosing = $state(false);
+$effect(() => (choosing ? hold() : undefined));
 
 async function choose() {
   const file = picker?.files?.[0];
@@ -106,7 +50,7 @@ async function choose() {
   chosen = undefined;
   problem = status = restored = "";
   await onchanged();
-  const read = await readBackup(file, today());
+  const read = await readBackup(file);
   if ("problem" in read) {
     problem = read.problem;
     return;
@@ -147,25 +91,17 @@ async function tryToRestore({ backup, over }: NonNullable<typeof chosen>) {
   await onchanged();
   askToKeep();
   chosen = undefined;
-  restored = `Restored ${contents(records.days.size, records.weeks.length)} from the backup made on ${showDay(made, today())}.`;
+  restored = `Restored ${contents(records)} from the backup made on ${showDay(made, today())}.`;
   return "";
 }
 
 async function cancel() {
   chosen = undefined;
-  makingFirst = status = "";
+  status = "";
   await tick();
   picker?.focus();
 }
 </script>
-
-{#snippet instead(say: (said: string) => void)}
-  {#if unshared}
-    <button type="button" class="quiet" onclick={async () => say(await backUp(false))}>
-      Download it instead
-    </button>
-  {/if}
-{/snippet}
 
 {#if saved.settings}
   <section class="card" aria-labelledby="{id}-save">
@@ -181,20 +117,7 @@ async function cancel() {
     {#if isPhoneOrPad}
       <p>When the share sheet opens, choose <strong>Save to Files</strong>.</p>
     {/if}
-    <div class="buttons">
-      <button
-        type="button"
-        onclick={async () => {
-          making = await backUp(isPhoneOrPad);
-        }}
-      >
-        Save a backup
-      </button>
-      {@render instead((said) => {
-        making = said;
-      })}
-    </div>
-    <p class="status" role="status">{making}</p>
+    <BackupButton label="Save a backup" {onchanged} />
     <p class="hint">
       {saved.last_backup
         ? `Last backup: ${showDay(saved.last_backup, today())}.`
@@ -214,7 +137,7 @@ async function cancel() {
       type="file"
       bind:this={picker}
       onclick={() => {
-        keepOpen();
+        choosing = true;
         // So that choosing the same file again still counts.
         if (picker) picker.value = "";
       }}
@@ -229,7 +152,7 @@ async function cancel() {
       {/if}
     </div>
   </div>
-  {#if found}
+  {#if chosen}
     <section
       class="question"
       aria-labelledby="{id}-question"
@@ -238,13 +161,15 @@ async function cancel() {
     >
       <div id="{id}-question">
         <p>
-          <strong>Restore the backup from {showDay(found.made, today())}?</strong>
-          It has {contents(found.days, found.weeks)}.
+          <strong
+            >Restore the backup from {showDay(chosen.backup.made, today())}?</strong
+          >
+          It has {contents(chosen.backup.records)}.
         </p>
         {#if saved.settings}
           <p>
             This replaces everything here: your settings and
-            {contents(saved.days.size, saved.weeks.length)}.
+            {contents(saved)}.
             {#if missing}
               {missing === 1
                 ? "1 day here isn't in the backup, so it would go."
@@ -257,23 +182,11 @@ async function cancel() {
         <button type="button" onclick={restore}>
           {saved.settings ? "Replace everything" : "Restore"}
         </button>
-        {#if saved.settings}
-          <button
-            type="button"
-            class="quiet"
-            onclick={async () => {
-              makingFirst = await backUp(isPhoneOrPad);
-            }}
-          >
-            Back up what's here now
-          </button>
-        {/if}
-        {@render instead((said) => {
-          makingFirst = said;
-        })}
         <button type="button" class="quiet" onclick={cancel}>Cancel</button>
       </div>
-      <p class="status" role="status">{makingFirst}</p>
+      {#if saved.settings}
+        <BackupButton label="Back up what's here now" quiet {onchanged} />
+      {/if}
     </section>
   {/if}
   <p class="status" role="status">{status}</p>

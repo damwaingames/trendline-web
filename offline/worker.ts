@@ -62,9 +62,8 @@ worker.addEventListener("fetch", (event) => {
   const { request } = event;
   const { origin, pathname } = new URL(request.url);
   if (request.method !== "GET" || origin !== location.origin) return;
-  const path = pathname === "/index.html" ? "/" : pathname;
   // The page is the only file with the same address in every build. Those it loads have
-  // names from what's in them, so it can never get one from another build.
-  if (request.mode === "navigate" && path !== "/") return;
-  event.respondWith(find(path, request));
+  // names from what's in them, so it can never get one from another build. Anything that
+  // wasn't saved comes from the site.
+  event.respondWith(find(pathname, request));
 });

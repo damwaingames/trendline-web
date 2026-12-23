@@ -5,13 +5,34 @@ interface InstallPrompt extends Event {
   prompt(): Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-export type Way =
-  /** iPhone or iPad, where a Home Screen app has its own entries. */
-  | "home screen"
-  /** Safari on a Mac, where the same is true of an app in the Dock. */
-  | "dock"
-  /** The browser can install it, and what's logged comes with it. */
-  | "button";
+/** Somewhere Safari puts an installed app, which then has its own entries. */
+interface Place {
+  name: string;
+  on: "on" | "in";
+  /** How to add it. */
+  add: string;
+  /** Why they'd want to. */
+  why: string;
+  /** What it doesn't share entries with. */
+  browser: string;
+}
+const HOME_SCREEN: Place = {
+  name: "Home Screen",
+  on: "on",
+  add: "Tap your browser's Share button, which may be in its ⋯ menu. Choose Add to Home Screen, and leave Open as Web App on.",
+  why: "Your browser can delete what you've logged if you don't open this for a week. It doesn't do that to an app on your Home Screen.",
+  browser: "your browser",
+};
+const DOCK: Place = {
+  name: "Dock",
+  on: "in",
+  add: "In Safari's menus, choose File, then Add to Dock.",
+  why: "Safari can delete what you've logged if you don't open this for a week. An app in your Dock keeps its own entries, separate from Safari's.",
+  browser: "Safari",
+};
+
+/** With a button, the browser can install it, and what's logged comes with it. */
+export type Way = Place | "button";
 
 const { userAgent, maxTouchPoints } = navigator;
 // An iPad says it's a Mac unless it's asked for the mobile site, but no Mac has a touch
@@ -45,8 +66,8 @@ addEventListener("appinstalled", () => {
 /** How to install it here, or null if it's installed already or this browser can't. */
 export function wayToInstall(): Way | null {
   if (installed) return null;
-  if (isPhoneOrPad) return "home screen";
-  if (isMacSafari) return "dock";
+  if (isPhoneOrPad) return HOME_SCREEN;
+  if (isMacSafari) return DOCK;
   return prompt ? "button" : null;
 }
 

@@ -1,8 +1,6 @@
 /** Backup files: making them, and checking everything in one before it's restored. */
 import { addDays, type Day, FIRST_DAY, isDay, showDay } from "./days";
 import {
-  CHANGE_LIMIT,
-  isChange,
   isKcal,
   isRate,
   isWeight,
@@ -30,8 +28,11 @@ const FORMAT = 1;
 const MOST_MB = 10;
 /** The most trendline-core takes for a target. */
 const MOST_TARGET = 1_000_000_000;
-/** How far ahead of here it can be somewhere else, for people who fly west. */
-const DAYS_AHEAD = 2;
+/**
+ * They can be after today, as what's logged while a device has the wrong date is saved
+ * with it. This only stops a file from asking for millions of days.
+ */
+const LAST_DAY: Day = "2099-12-31";
 
 export interface Backup {
   made: Day;
@@ -44,7 +45,7 @@ export function makeBackup({ settings, days, weeks }: Records, made: Day): File 
     format: FORMAT,
     made,
     settings,
-    days: [...days].map(([date, { weight_kg, kcal }]) => ({ date, weight_kg, kcal })),
+    days: [...days].map(([date, logged]) => ({ date, ...logged })),
     weeks,
   };
   // Nothing about them is in the name, as it can be seen in places the file can't.
@@ -79,11 +80,11 @@ function list(value: unknown, what: string): unknown[] {
   return value;
 }
 
-function date(value: unknown, what: string, last: Day): Day {
+function date(value: unknown, what: string): Day {
   if (!isDay(value)) throw new Problem(`${what} has a date that doesn't exist.`);
-  if (value < FIRST_DAY || value > last) {
+  if (value < FIRST_DAY || value > LAST_DAY) {
     throw new Problem(
-      `${what} has the date ${named(value)}. Dates have to be from 1950 up to today.`,
+      `${what} has the date ${named(value)}. Dates have to be from 1950 to 2099.`,
     );
   }
   return value;
@@ -150,9 +151,9 @@ function readSettings(value: unknown): Settings {
   return { ...common, plan: { kind: "own", ...aim, floor_kcal } };
 }
 
-function readDay(value: unknown, what: string, last: Day): [Day, Logged] {
+function readDay(value: unknown, what: string): [Day, Logged] {
   const found = fields(value, what, ["date", "weight_kg", "kcal"]);
-  const day = date(found.date, what, last);
+  const day = date(found.date, what);
   const logged = {
     weight_kg:
       found.weight_kg === null
@@ -167,7 +168,7 @@ function readDay(value: unknown, what: string, last: Day): [Day, Logged] {
 const LIMITS: readonly unknown[] = [null, "cap", "results", "too fast", "floor"];
 const isLimit = (value: unknown): value is Limit | null => LIMITS.includes(value);
 
-function readWeek(value: unknown, position: string, last: Day): Week {
+function readWeek(value: unknown, position: string): Week {
   const aim = readAim(value, position);
   const names = [
     "goal",
@@ -181,11 +182,12 @@ function readWeek(value: unknown, position: string, last: Day): Week {
     "change_kg",
   ];
   const found = fields(value, position, without(names, aim));
-  const start = date(found.start, position, last);
+  const start = date(found.start, position);
   const what = `The week from ${named(start)}`;
-  const since = date(found.since, what, last);
-  if (since < addDays(start, -DAYS_AHEAD) || since > addDays(start, 6)) {
-    throw new Problem(`${what} was given on a day outside that week.`);
+  const since = date(found.since, what);
+  // It can be long before, if their device's date was ahead and they've corrected it.
+  if (since > addDays(start, 6)) {
+    throw new Problem(`${what} was given after it ended.`);
   }
   const target = (value: unknown) => kcal(value, what, LOWEST_FLOOR, MOST_TARGET);
   const days = list(found.days, what).map(target);
@@ -203,11 +205,12 @@ function readWeek(value: unknown, position: string, last: Day): Week {
     limit: found.limit,
     // This one can be below any floor, as it's what the floor replaced.
     without_kcal: kcal(found.without_kcal, what, -MOST_TARGET, MOST_TARGET),
+    // It's only ever shown, so it can be any size.
     change_kg: number(
       found.change_kg,
       `${what}: the change expected`,
-      isChange,
-      CHANGE_LIMIT,
+      Number.isFinite,
+      "It's too big.",
     ),
   };
 }
@@ -222,7 +225,7 @@ function byDate<Item>(items: [Day, Item][], twice: (day: Day) => string) {
   return found;
 }
 
-function check(file: unknown, now: Day): Backup {
+function check(file: unknown): Backup {
   if (!isObject(file) || file.app !== "trendline" || !Number.isInteger(file.format)) {
     throw new Problem("It isn't a trendline backup.");
   }
@@ -235,18 +238,17 @@ function check(file: unknown, now: Day): Backup {
   if (file.format !== FORMAT) throw new Problem("It isn't a trendline backup.");
   const names = ["app", "format", "made", "settings", "days", "weeks"];
   const found = fields(file, "The file", names);
-  const last = addDays(now, DAYS_AHEAD);
-  const made = date(found.made, "The file", last);
+  const made = date(found.made, "The file");
   const settings = readSettings(found.settings);
   const days = byDate(
     list(found.days, "The list of days").map((day, n) =>
-      readDay(day, `Day ${n + 1} in the file`, last),
+      readDay(day, `Day ${n + 1} in the file`),
     ),
     (day) => `${named(day)} is there twice.`,
   );
   const weeks = byDate(
     list(found.weeks, "The list of weekly targets").map((value, n) => {
-      const week = readWeek(value, `Weekly target ${n + 1} in the file`, last);
+      const week = readWeek(value, `Weekly target ${n + 1} in the file`);
       return [week.start, week];
     }),
     (day) => `The week from ${named(day)} is there twice.`,
@@ -257,7 +259,6 @@ function check(file: unknown, now: Day): Backup {
 /** Everything in a file, or what's wrong with it. The file could be from anyone. */
 export async function readBackup(
   file: File,
-  now: Day,
 ): Promise<{ backup: Backup } | { problem: string }> {
   if (file.size > MOST_MB * 1_000_000) {
     return {
@@ -277,7 +278,7 @@ export async function readBackup(
     return { problem: "It isn't a trendline backup, or it's damaged." };
   }
   try {
-    return { backup: check(found, now) };
+    return { backup: check(found) };
   } catch (error) {
     if (error instanceof Problem) return { problem: error.message };
     throw error;

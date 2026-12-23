@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import {
   card,
   comeBack,
@@ -101,7 +101,7 @@ for (const unit of ["kg", "lb"] as const) {
     const empty = await context.newPage();
     await empty.clock.setFixedTime(on(47));
     await empty.goto("/");
-    await empty.getByRole("link", { name: "restore it" }).click();
+    await empty.getByRole("link", { name: "Restore a backup" }).click();
     await picker(empty).setInputFiles(upload(text));
     await expect(question(empty)).toBeFocused();
     await expect(question(empty)).toContainText("It has 47 days and 2 weekly targets.");
@@ -174,6 +174,87 @@ test("restores everything the app can save", async ({ page }) => {
   }
 });
 
+/** Saves a backup from the app, and restores it into another browser. */
+async function move(page: Page, browser: Browser, day: number) {
+  await openBackup(page);
+  const { text } = await download(page);
+  const before = await records(page);
+  const context = await browser.newContext();
+  const empty = await context.newPage();
+  await empty.clock.setFixedTime(on(day));
+  await restore(empty, text);
+  expect(await records(empty)).toEqual(before);
+  await context.close();
+  return before;
+}
+
+test("restores what's logged and accepted while the date was wrong", async ({
+  page,
+  browser,
+}) => {
+  await page.clock.setFixedTime(on(30));
+  await setUp(page, { burn: "2500" });
+  await page.getByRole("button", { name: "Accept" }).click();
+  await expect(card(page, "This week's target")).toContainText(
+    "The next one is due on",
+  );
+  await openBackup(page);
+  const { text } = await download(page);
+  const early = await records(page);
+
+  await page.clock.setFixedTime(on(0));
+  const { days, weeks } = await move(page, browser, 0);
+  expect(days).toMatchObject([{ date: date(30) }]);
+  expect(weeks).toMatchObject([{ start: date(30), since: date(30) }]);
+  // The one they made before putting the date right works too.
+  await restore(page, text);
+  expect(await records(page)).toEqual(early);
+
+  // It offers that week again, so it's given long before it starts.
+  await page.getByRole("button", { name: "Accept" }).click();
+  await expect
+    .poll(async () => (await database(page)).weeks)
+    .toMatchObject([{ start: date(30), since: date(0) }]);
+  await move(page, browser, 0);
+});
+
+test("restores a target far from what they burn", async ({ page, browser }) => {
+  await page.clock.setFixedTime(on(0));
+  await setUp(page, { burn: "2500", floor: "800000" });
+  await page.getByRole("button", { name: "Accept" }).click();
+  await expect(card(page, "This week's target")).toContainText("800,000 kcal a day");
+  const { weeks } = await move(page, browser, 0);
+  expect((weeks[0] as { change_kg: number }).change_kg).toBeGreaterThan(700);
+});
+
+for (const [name, first] of [
+  ["one day near each end", null],
+  ["every day", "1950-01-01"],
+] as const) {
+  test(`still works with ${name} of the dates it takes`, async ({ page }) => {
+    test.slow();
+    await page.clock.setFixedTime(on(0));
+    const all: object[] = [];
+    const [start, end] = [Date.parse("1950-01-01"), Date.parse("2099-12-31")];
+    for (let at = start; at <= end; at += first ? 864e5 : end - start) {
+      const day = new Date(at).toISOString().slice(0, 10);
+      all.push({ date: day, weight_kg: 80 + Math.sin(at / 4e9), kcal: 2200 });
+    }
+    await restore(page, { ...file, days: all });
+    await expect(card(page, "TDEE")).toContainText("kcal");
+    const everything = page.getByRole("button", { name: "Everything" });
+    const took = await everything.evaluate(async (button: HTMLElement) => {
+      const before = performance.now();
+      button.click();
+      await new Promise((next) => setTimeout(next));
+      return performance.now() - before;
+    });
+    // Safari took over a minute to draw these, and it's one or two seconds now.
+    expect(took).toBeLessThan(15_000);
+    await expect(page.locator(".plot .dot")).toHaveCount(all.length);
+  });
+}
+
 test("works with a large history", async ({ page }) => {
   test.slow();
   const first = -20 * 365;
@@ -243,8 +324,8 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
     ["month 13", oneDay({ date: "2025-13-01" }), "a date that doesn't exist"],
     ["date as a number", oneDay({ date: 20260105 }), "a date that doesn't exist"],
     ["date with a time", oneDay({ date: "2026-01-05T00:00" }), "doesn't exist"],
-    ["1949", oneDay({ date: "1949-12-31" }), "from 1950 up to today"],
-    ["the future", oneDay({ date: date(23) }), "from 1950 up to today"],
+    ["1949", oneDay({ date: "1949-12-31" }), "from 1950 to 2099"],
+    ["2100", oneDay({ date: "2100-01-01" }), "from 1950 to 2099"],
     ["twice", { ...file, days: [day, day] }, "Mon 5 January 2026 is there twice"],
     ["nothing", oneDay({ weight_kg: null, kcal: null }), "has nothing logged"],
     [
@@ -280,9 +361,13 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
     ["low week", oneWeek({ kcal: 1199 }), "from 1,200"],
     ["low floor", oneWeek({ floor_kcal: 1000 }), "calorie floor can't be used"],
     ["limit", oneWeek({ limit: "moon" }), "a rule this app doesn't know"],
-    ["given early", oneWeek({ since: date(11) }), "a day outside that week"],
-    ["given late", oneWeek({ since: date(21) }), "a day outside that week"],
-    ["change", oneWeek({ change_kg: -701 }), "up to 700 kg either way"],
+    ["given late", oneWeek({ since: date(21) }), "was given after it ended"],
+    [
+      "change",
+      raw('"weeks":[]', `"weeks":[${JSON.stringify(week).replace("-0.4", "1e999")}]`),
+      "the change expected can't be used",
+    ],
+    ["no change", oneWeek({ change_kg: null }), "the change expected isn't a number"],
   ];
   for (const [name, content, says] of wrong) {
     await picker(page).setInputFiles(upload(content, `${name}.json`));
@@ -429,11 +514,26 @@ test("shares the file on an iPhone, and only counts it if it's finished", async 
   await button.click();
   await expect(page.getByText("This couldn't be shared.")).toBeVisible();
   await expect(none).toBeVisible();
-  // From the question too, as that's where they'd be looking.
+  // Only the button that failed offers it, and it says so there.
   await picker(page).setInputFiles(upload(file));
+  const instead = (where: Locator) =>
+    where.getByRole("button", { name: "Download it instead" });
+  const top = card(page, "Save a backup");
+  await expect(instead(top)).toBeVisible();
+  await expect(instead(question(page))).toBeHidden();
+  await answer("AbortError");
+  await button.click();
+  await expect(top).toContainText("The share sheet was closed");
+  await expect(instead(top)).toBeHidden();
+
+  await answer("NotAllowedError");
   await page.getByRole("button", { name: "Back up what's here now" }).click();
-  const instead = question(page).getByRole("button", { name: "Download it instead" });
-  await Promise.all([page.waitForEvent("download"), instead.click()]);
+  await expect(question(page)).toContainText("This couldn't be shared.");
+  await expect(instead(page.getByRole("main"))).toHaveCount(1);
+  await Promise.all([page.waitForEvent("download"), instead(question(page)).click()]);
+  await expect(question(page)).toContainText("Check that it's there.");
+  await expect(page.getByText("This couldn't be shared.")).toBeHidden();
+  await expect(top).toContainText("The share sheet was closed");
   await expect(page.getByText("Last backup: Sun 25 January.")).toBeVisible();
 
   await page.clock.setFixedTime(on(21));

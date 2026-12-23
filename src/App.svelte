@@ -153,19 +153,13 @@ start();
         Weekly calorie targets, worked out from the weight and food you log. There's no
         account.
       </p>
-      {#if way === "home screen"}
+      {#if way && way !== "button"}
         <p>
-          If you want this on your Home Screen, add it before you start: tap your
-          browser's Share button, then Add to Home Screen. It doesn't share entries with
-          your browser.
-        </p>
-      {:else if way === "dock"}
-        <p>
-          If you want this in your Dock, add it before you start: in Safari's menus,
-          choose File, then Add to Dock. It doesn't share entries with Safari.
+          If you want this {way.on} your {way.name}, add it before you start. {way.add}
+          It doesn't share entries with {way.browser}.
         </p>
       {/if}
-      <p>If you have a backup, <a href="#backup">restore it</a> instead.</p>
+      <p>Used this before? <a href="#backup">Restore a backup</a></p>
     {/if}
     <Setup settings={saved.settings} {latest_kg} onsaved={settingsSaved} />
     {#if page === "settings"}

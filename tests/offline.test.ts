@@ -198,6 +198,80 @@ test("moves to a new version while it's out of sight", async ({
   await expect(other.getByRole("heading", { name: "Logged days" })).toBeVisible();
 });
 
+test("looks for a new version when they come back after an hour", async ({
+  page,
+  live,
+}) => {
+  await begin(page, live.url);
+  await ready(page);
+  await page.reload();
+  await shows(page, "first");
+  // The browser looks by itself when a page opens, so that has to be over.
+  await page.waitForTimeout(2500);
+  live.deploy("second");
+  live.asked.length = 0;
+  const comeBack = async (minutes: number) => {
+    await page.evaluate((minutes) => {
+      const { now } = Date;
+      Date.now = () => now() + minutes * 60_000;
+    }, minutes);
+    await look(page, "hidden");
+    await look(page, "visible");
+    await page.waitForTimeout(500);
+  };
+  await comeBack(50);
+  expect(live.asked).toEqual([]);
+  await comeBack(15);
+  await expect.poll(() => wait(page)).toBe("installed");
+  await look(page, "hidden");
+  await shows(page, "second");
+});
+
+test("keeps what they're typing when a worker doesn't wait", async ({ page, live }) => {
+  await begin(page, live.url);
+  await ready(page);
+  await page.reload();
+  await calories(page).fill("1987");
+  await mark(page);
+  // Turning offline use off can't wait, as it may be replacing a broken one.
+  live.deploy("off");
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    // Firefox says if it removed itself before this finished.
+    await registration?.update().catch(() => {});
+  });
+  const registered = () =>
+    page.evaluate(
+      async () => (await navigator.serviceWorker.getRegistrations()).length,
+    );
+  await expect.poll(registered).toBe(0);
+  // The page can wait a second before it reloads.
+  await page.waitForTimeout(1500);
+  await look(page, "hidden");
+  await page.waitForTimeout(500);
+  await look(page, "visible");
+  expect(await isMarked(page)).toBe(true);
+  await shows(page, "first");
+  await expect(calories(page)).toHaveValue("1987");
+  await save(page);
+  await expect(saved(page)).toBeVisible();
+  await look(page, "hidden");
+  await shows(page, "off");
+  await expect(card(page, "Log")).toContainText("1,987 kcal");
+});
+
+test("still gives the site's own page for an address it doesn't have", async ({
+  page,
+  live,
+}) => {
+  await begin(page, live.url);
+  await ready(page);
+  await page.reload();
+  await shows(page, "first");
+  const response = await page.goto(`${live.url}nothing-here`);
+  expect(response?.status()).toBe(404);
+});
+
 test("never saves files from two versions", async ({ page, live }) => {
   await begin(page, live.url);
   await ready(page);
@@ -286,10 +360,23 @@ test("never reloads during setup, in a dialog or with a backup chosen", async ({
   await page.getByRole("button", { name: "Close" }).click();
   await page.getByRole("link", { name: "Back up", exact: true }).click();
   // Choosing a file covers the page on a phone.
+  // This is as soon after they press it as anything can run, so before it covers the page.
+  await page.evaluate(() =>
+    addEventListener("click", () => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => "hidden",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }),
+  );
+  await mark(page);
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
     picker(page).click(),
   ]);
+  await stillWaits(page);
+  expect(await isMarked(page)).toBe(true);
   await stays("choosing a file");
   await chooser.setFiles(upload("{}"));
   await expect(page.getByRole("alert")).toContainText("isn't a trendline backup");

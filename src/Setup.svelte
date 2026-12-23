@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onMount, tick } from "svelte";
+import { tick } from "svelte";
 import { hold } from "./busy";
 import Choices from "./Choices.svelte";
 import { today } from "./days";
@@ -52,11 +52,8 @@ type Name = "weight" | "goal" | "rate" | "otherRate" | "guess" | "floor" | "targ
 let problems = $state<Partial<Record<Name, string>>>({});
 let failed = $state("");
 let form: HTMLFormElement;
-let release: (() => void) | undefined;
-const typing = () => {
-  release ??= hold();
-};
-onMount(() => () => release?.());
+let typing = $state(false);
+$effect(() => (typing ? hold() : undefined));
 
 const kg = $derived.by(() => {
   if (old) return latest_kg;
@@ -116,7 +113,15 @@ async function submit(event: SubmitEvent) {
 }
 </script>
 
-<form bind:this={form} class="card" onsubmit={submit} oninput={typing} novalidate>
+<form
+  bind:this={form}
+  class="card"
+  onsubmit={submit}
+  oninput={() => {
+    typing = true;
+  }}
+  novalidate
+>
   <Choices
     label="Unit for weight"
     inline

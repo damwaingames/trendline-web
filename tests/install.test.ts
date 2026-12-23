@@ -10,6 +10,7 @@ import {
   on,
   openBackup,
   pretend,
+  restore,
   setUp,
 } from "./app";
 
@@ -18,6 +19,12 @@ const EDGE_ON_MAC =
 const FIREFOX_ON_MAC =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:146.0) Gecko/20100101 Firefox/146.0";
 const IPAD = IPHONE.replaceAll("iPhone", "iPad");
+
+const ADD = {
+  "Home Screen":
+    "Tap your browser's Share button, which may be in its ⋯ menu. Choose Add to Home Screen, and leave Open as Web App on.",
+  Dock: "In Safari's menus, choose File, then Add to Dock.",
+};
 
 const home = (page: Page) => card(page, "Put this on your Home Screen");
 const dock = (page: Page) => card(page, "Put this in your Dock");
@@ -46,10 +53,14 @@ for (const [name, userAgent, touches, place] of [
   test(`has the right steps on ${name}`, async ({ page }) => {
     await pretend(page, userAgent, touches);
     await page.goto("/");
-    await expect(page.getByRole("link", { name: "restore it" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Restore a backup" })).toBeVisible();
     const early = page.getByText("add it before you start");
-    if (place) await expect(early).toContainText(`your ${place}`);
-    else await expect(early).toBeHidden();
+    if (place) {
+      await expect(early).toContainText(
+        `${place === "Dock" ? "in" : "on"} your ${place}`,
+      );
+      await expect(early).toContainText(ADD[place]);
+    } else await expect(early).toBeHidden();
     await setUp(page);
     await comeBack(page, entries(3));
     await expect(lastBackup(page)).toBeVisible();
@@ -63,6 +74,9 @@ for (const [name, userAgent, touches, place] of [
       page,
       `Put this ${place === "Dock" ? "in" : "on"} your ${place}`,
     );
+    await expect(steps.getByRole("listitem").nth(1)).toHaveText(ADD[place]);
+    // What the first page in the installed app says.
+    await expect(steps.getByRole("listitem").nth(2)).toContainText("Restore a backup");
     const last = steps.getByRole("listitem").last();
     await expect(last).toContainText(
       `only use the one ${place === "Dock" ? "in" : "on"} your ${place}`,
@@ -108,7 +122,7 @@ for (const how of ["navigator.standalone", "display-mode"]) {
       };
     }, how);
     await page.goto("/");
-    await expect(page.getByRole("link", { name: "restore it" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Restore a backup" })).toBeVisible();
     await expect(page.getByText("add it before you start")).toBeHidden();
     await setUp(page);
     await comeBack(page, entries(4));
@@ -170,30 +184,45 @@ test("has a button to install it in Chrome", async ({ page }) => {
   await expect(chrome(page)).toBeHidden();
 });
 
-test("asks the browser to keep everything once there's something to keep", async ({
-  page,
-  browserName,
-}) => {
-  await page.addInitScript(() => {
-    Object.assign(window, { asked: 0 });
-    StorageManager.prototype.persisted = async () => false;
-    StorageManager.prototype.persist = async () => {
-      (window as unknown as { asked: number }).asked += 1;
-      return true;
-    };
+for (const how of ["setup", "restoring a backup"]) {
+  test(`asks the browser to keep everything after ${how}`, async ({
+    page,
+    browserName,
+  }) => {
+    await page.addInitScript(() => {
+      Object.assign(window, { asked: 0 });
+      StorageManager.prototype.persisted = async () => false;
+      StorageManager.prototype.persist = async () => {
+        (window as unknown as { asked: number }).asked += 1;
+        return true;
+      };
+    });
+    const asked = () =>
+      page.evaluate(() => (window as unknown as { asked: number }).asked);
+    // Firefox would show a pop-up.
+    const once = browserName === "firefox" ? 0 : 1;
+    await page.goto("/");
+    await expect(page.getByLabel("Weight today")).toBeVisible();
+    expect(await asked()).toBe(0);
+    if (how === "setup") {
+      await setUp(page);
+    } else {
+      const plan = { kind: "supervised", kcal: 1000 };
+      await restore(page, {
+        app: "trendline",
+        format: 1,
+        made: date(0),
+        settings: { unit: "kg", guess_kcal: null, plan },
+        days: entries(1),
+        weeks: [],
+      });
+    }
+    await expect.poll(asked).toBe(once);
+    await page.reload();
+    await expect(card(page, "Log")).toBeVisible();
+    await expect.poll(asked).toBe(once);
   });
-  const asked = () =>
-    page.evaluate(() => (window as unknown as { asked: number }).asked);
-  await page.goto("/");
-  await expect(page.getByLabel("Weight today")).toBeVisible();
-  expect(await asked()).toBe(0);
-  await setUp(page);
-  // Firefox would show a pop-up.
-  await expect.poll(asked).toBe(browserName === "firefox" ? 0 : 1);
-  await page.reload();
-  await expect(card(page, "Log")).toBeVisible();
-  await expect.poll(asked).toBe(browserName === "firefox" ? 0 : 1);
-});
+}
 
 test("has the icons that phones need", async ({ page }) => {
   const sizeOf = async (path: string) => {

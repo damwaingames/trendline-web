@@ -10,7 +10,6 @@ export const USUAL_FLOOR = 1500;
 export type Read = { value: number } | { problem: string };
 
 export const isWeight = (kg: number) => kg > 0 && kg < MAX_KG;
-export const isChange = (kg: number) => Math.abs(kg) <= MAX_KG;
 export const isKcal = (value: number, least: number, most = MAX_KCAL) =>
   Number.isInteger(value) && value >= least && value <= most;
 export const isRate = (percent: number) => percent > 0 && percent <= 100;
@@ -30,7 +29,6 @@ export const weightLimit = (unit: Unit) =>
   `Weight has to be above 0 and under ${format(MAX_KG / KG_PER[unit], 0, 0)} ${unit}.`;
 export const kcalLimit = (least: number, most = MAX_KCAL) =>
   `This has to be from ${format(least, 0, 0)} to ${showKcal(most)}.`;
-export const CHANGE_LIMIT = `This has to be up to ${format(MAX_KG, 0, 0)} kg either way.`;
 export const RATE_LIMIT = "This has to be above 0% and up to 100% a week.";
 
 /** What goes in a box to be changed, so it has no unit or commas. */
