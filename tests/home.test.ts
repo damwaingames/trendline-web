@@ -182,7 +182,9 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
     const wide = await page.evaluate(() =>
       [
         document.documentElement,
-        ...document.querySelectorAll("dialog, .card, button, a, .plot"),
+        ...document.querySelectorAll(
+          "dialog, .card, .tick, .choices label, button, a, .plot",
+        ),
       ]
         .filter((one) => one.scrollWidth > one.clientWidth + 1 && one.clientWidth)
         .map((one) => one.className || one.tagName),
@@ -197,6 +199,8 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       const enlarge = () =>
         page.evaluate((size) => {
           document.documentElement.style.fontSize = size;
+          // Some phones have wider letters than the font here.
+          document.body.style.letterSpacing = "0.08em";
         }, size);
       await page.goto("/#home");
       await enlarge();
@@ -212,6 +216,9 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       await page.goto("/#settings");
       await enlarge();
       await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+      await page.getByRole("checkbox", { name: "medical supervision" }).check();
+      await fits(`supervised settings ${where}`);
+      await page.getByRole("checkbox", { name: "medical supervision" }).uncheck();
       await fits(`settings ${where}`);
       colours.add(
         await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
