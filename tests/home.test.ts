@@ -3,6 +3,8 @@ import {
   calories,
   card,
   comeBack,
+  csv,
+  csvPicker,
   database,
   date,
   dialog,
@@ -310,6 +312,17 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       await page.getByLabel("Backup file").setInputFiles(upload(backup));
       await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
       await fits(`backup ${where}`);
+      await page.goto("/#import");
+      await enlarge();
+      await csvPicker(page).setInputFiles(csv(`date,${"x".repeat(50)}`));
+      await expect(page.getByRole("alert")).toContainText("this app doesn't know");
+      await fits(`wrong CSV file ${where}`);
+      // Something new, filled in, different, unlikely, rounded and left out.
+      await csvPicker(page).setInputFiles(
+        csv(`date,weight_kg,kcal,fat_g\n${date(1)},690,21000.5,9\n${date(-1)},690,`),
+      );
+      await expect(page.getByRole("button", { name: "Keep mine" })).toBeVisible();
+      await fits(`import ${where}`);
       colours.add(
         await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
       );

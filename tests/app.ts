@@ -165,6 +165,28 @@ export const isHeld = (page: Page, mode: Mode) =>
     .poll(() => page.evaluate(() => (window as unknown as { slow: Held }).slow.waiting))
     .toContain(mode);
 
+/**
+ * Makes saving fail partway through, once what this returns is called. It goes before the
+ * page opens.
+ */
+export async function failLater(page: Page, how: "throws" | "aborts") {
+  await page.addInitScript((how) => {
+    const { put } = IDBObjectStore.prototype;
+    let left = Number.POSITIVE_INFINITY;
+    addEventListener("fail", () => {
+      left = 12;
+    });
+    IDBObjectStore.prototype.put = function (value, key) {
+      left -= 1;
+      if (left === 0 && how === "throws") throw new DOMException("Full", "DataError");
+      const request = put.call(this, value, key);
+      if (left === 0) this.transaction.abort();
+      return request;
+    };
+  }, how);
+  return () => page.evaluate(() => dispatchEvent(new Event("fail")));
+}
+
 export const picker = (page: Page) => page.getByLabel("Backup file");
 export const lastBackup = (page: Page) =>
   page.getByText(/^(Last backup: .*|No backup yet)$/);
@@ -174,6 +196,16 @@ export const upload = (content: string | object, name = "backup.json"): Upload =
   mimeType: "application/json",
   buffer: Buffer.from(typeof content === "string" ? content : JSON.stringify(content)),
 });
+export const csvPicker = (page: Page) => page.getByLabel("CSV file");
+export const csv = (content: string): Upload => ({
+  name: "history.csv",
+  mimeType: "text/csv",
+  buffer: Buffer.from(content),
+});
+export async function openImport(page: Page) {
+  await page.goto("/#import");
+  await expect(csvPicker(page)).toBeVisible();
+}
 export async function openBackup(page: Page) {
   await page.goto("/#backup");
   await expect(picker(page)).toBeVisible();

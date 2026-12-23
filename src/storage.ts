@@ -109,6 +109,10 @@ export const readAll = (): Promise<Saved> =>
     });
   });
 
+/** Everything they'd want kept, to notice if another tab changes it. */
+export const asText = ({ settings, days, weeks }: Saved) =>
+  JSON.stringify([settings, [...days], weeks]);
+
 /** Changes only what's given, and removes any day that has nothing left. */
 function change(days: IDBObjectStore, changes: Changes) {
   for (const [date, change] of changes) {

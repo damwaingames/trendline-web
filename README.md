@@ -6,7 +6,9 @@ What you log is only saved on your device, so save a backup now and then. It nev
 
 It works without a connection after your first visit, and you can install it. On an iPhone, iPad or Mac, the installed app doesn't share entries with Safari, so the app has steps for moving them.
 
-The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which [the terminal app](https://github.com/damwaingames/trendline-tui) uses too.
+You can import weights and calories from [the terminal app](https://github.com/damwaingames/trendline-tui).
+
+The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
 
 ## Work on the code
 
@@ -30,6 +32,8 @@ pnpm dev
 uv run --locked --script scripts/people.py
 ```
 
+`tests/history.csv` is a file of made-up entries that the terminal app exported, and `tests/history.json` has what it shows for them. `scripts/history.py` writes both, in the same way. It only opens a temporary folder, never your own data.
+
 When the checks pass on `main`, GitHub Actions puts that build on <https://trendline.damwaingames.co.uk>.
 
 `src/model.ts` is the only module that uses trendline-core. `package.json` only accepts patch updates to trendline-core (`~1.0.0`), because a new minor version can change people's numbers. To change what's saved, add a step to `upgrade` in `src/storage.ts`, so nobody loses what they have.
@@ -37,6 +41,12 @@ When the checks pass on `main`, GitHub Actions puts that build on <https://trend
 `public/icon.svg` is the icon. If you change it, run `node scripts/icons.ts` to draw the sizes that phones need.
 
 The page's content security policy, in `vite.config.ts`, blocks requests to other sites.
+
+## Importing
+
+The import page reads what the terminal app's `trendline export history.csv` writes, or a file made from [its CSV template](https://github.com/damwaingames/trendline-tui#csv-template). It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything.
+
+`src/csv.ts` reads the file and refuses it if anything is wrong. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the page.
 
 ## Backup files
 
@@ -46,7 +56,7 @@ A backup is a JSON file with the settings, every logged day and every accepted w
 
 ## Updates and offline use
 
-`offline/worker.ts` is the service worker. It saves every file from one build and serves only those, so a page never mixes two versions. When there's a new build, the browser saves it in the background. The app moves to it the next time it's opened or out of sight, but not while someone is typing, saving, choosing a backup or has a dialog open in any tab.
+`offline/worker.ts` is the service worker. It saves every file from one build and serves only those, so a page never mixes two versions. When there's a new build, the browser saves it in the background. The app moves to it the next time it's opened or out of sight, but not while someone is typing, saving, restoring, importing or has a dialog open in any tab.
 
 ### Turn the service worker off
 

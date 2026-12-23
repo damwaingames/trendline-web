@@ -2,7 +2,14 @@
 import { addDays, type Day } from "./days";
 import type { Model, TrendDay } from "./model";
 import { LOWEST_FLOOR, showKcal, showWeight } from "./numbers";
-import { type Days, isPossible, type Settings, type Unit, type Week } from "./records";
+import {
+  type Days,
+  isPossible,
+  type Records,
+  type Settings,
+  type Unit,
+  type Week,
+} from "./records";
 
 /**
  * How long it takes without a first guess. Any sooner, someone partway through a crash
@@ -66,6 +73,21 @@ export function findTargets(
     eats_more_unlogged:
       week !== null && model.eatsMoreUnlogged(trend, days, weeks, week),
   };
+}
+
+/** The trend, or null if the calculations can't use all of these for the main screen. */
+export function tryTrend(
+  model: Model,
+  { settings, days, weeks }: Records,
+  today: Day,
+): TrendDay[] | null {
+  try {
+    const trend = model.trend(days, settings.guess_kcal);
+    findTargets(model, settings, days, weeks, trend, today);
+    return trend;
+  } catch {
+    return null;
+  }
 }
 
 /**

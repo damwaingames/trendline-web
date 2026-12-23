@@ -6,6 +6,7 @@ import {
   database,
   date,
   download,
+  failLater,
   IPHONE,
   lastBackup,
   on,
@@ -444,30 +445,17 @@ test("asks again if something's logged in another tab first", async ({
   await expect(page.getByText("Restored 20 days")).toBeFocused();
 });
 
-for (const how of ["throws", "aborts"]) {
+for (const how of ["throws", "aborts"] as const) {
   test(`changes nothing if saving ${how} partway through`, async ({ page }) => {
     await page.clock.setFixedTime(on(20));
-    await page.addInitScript((how) => {
-      const { put } = IDBObjectStore.prototype;
-      let left = Number.POSITIVE_INFINITY;
-      addEventListener("fail", () => {
-        left = 12;
-      });
-      IDBObjectStore.prototype.put = function (value, key) {
-        left -= 1;
-        if (left === 0 && how === "throws") throw new DOMException("Full", "DataError");
-        const request = put.call(this, value, key);
-        if (left === 0) this.transaction.abort();
-        return request;
-      };
-    }, how);
+    const fail = await failLater(page, how);
     await setUp(page);
     await comeBack(page, [{ date: date(19), weight_kg: 81, kcal: 1900 }]);
     await openBackup(page);
     const before = await database(page);
     await picker(page).setInputFiles(upload(file));
     await expect(question(page)).toBeVisible();
-    await page.evaluate(() => dispatchEvent(new Event("fail")));
+    await fail();
     await page.getByRole("button", { name: "Replace everything" }).click();
     await expect(
       page.getByText("couldn't be restored, so nothing has changed"),

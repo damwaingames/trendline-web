@@ -2,6 +2,8 @@ import { expect, type Page } from "@playwright/test";
 import {
   calories,
   card,
+  csv,
+  csvPicker,
   database,
   download,
   fillIn,
@@ -114,6 +116,11 @@ test("opens and works with no connection after the first visit", async ({
     days: before.days,
     weeks: before.weeks,
   });
+  await later.goto(`${live.url}#import`);
+  await csvPicker(later).setInputFiles(csv("date,kcal\n2026-01-05,2000"));
+  await later.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(later.getByText("Added 1 day.")).toBeVisible();
+  expect((await database(later)).days).toHaveLength(3);
   expect(problems).toEqual([]);
 });
 
@@ -335,7 +342,7 @@ test("never reloads while they're typing, in any tab", async ({
   await expect(card(page, "Log")).toContainText("1,987 kcal");
 });
 
-test("never reloads during setup, in a dialog or with a backup chosen", async ({
+test("never reloads during setup, in a dialog or with a file chosen", async ({
   page,
   live,
 }) => {
@@ -380,6 +387,16 @@ test("never reloads during setup, in a dialog or with a backup chosen", async ({
   await stays("choosing a file");
   await chooser.setFiles(upload("{}"));
   await expect(page.getByRole("alert")).toContainText("isn't a trendline backup");
+  // A click would count as looking away, from here on.
+  await page.evaluate(() => {
+    location.hash = "#import";
+  });
+  // They can drop a file on it without pressing it.
+  await csvPicker(page).setInputFiles(csv("date,kcal\n2026-01-05,2000"));
+  const answer = page.getByRole("button", { name: "Import", exact: true });
+  await expect(answer).toBeVisible();
+  await stays("importing a file");
+  await expect(answer).toBeVisible();
   await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect(card(page, "Log")).toBeVisible();
   await look(page, "hidden");
