@@ -16,6 +16,12 @@ pnpm prek install
 pnpm dev
 ```
 
+`pnpm test` builds the site and tests it in Chromium, Firefox and WebKit. Run `pnpm playwright install` first to download them. WebKit only starts on some Linux distributions, but GitHub Actions runs all three on every push. To test in one, run `pnpm test --project chromium`.
+
+When the checks pass on `main`, GitHub Actions puts that build on <https://trendline.damwaingames.co.uk>.
+
+`package.json` only accepts patch updates to trendline-core (`~1.0.0`), because a new minor version can change people's numbers. The page's content security policy, in `vite.config.ts`, blocks requests to other sites.
+
 ## Licence
 
 [AGPL-3.0](LICENSE)
