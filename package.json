@@ -1,0 +1,22 @@
+{
+  "name": "trendline-web",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --fail-on-warnings && tsc -p tsconfig.node.json"
+  },
+  "packageManager": "pnpm@12.29.0",
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@j178/prek": "^0.6.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/node": "^26.6.12",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.5"
+  }
+}

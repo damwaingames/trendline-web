@@ -1,0 +1,43 @@
+minimum_prek_version = "0.6.1"
+
+# Lower runs first. Hooks with the same priority run at the same time.
+[priorities]
+guard = 0
+format = 10
+check = 20
+
+[[repos]]
+repo = "builtin"
+hooks = [
+  { id = "detect-private-key", priority = "guard" },
+  { id = "check-added-large-files", priority = "guard" },
+  { id = "check-merge-conflict", priority = "guard" },
+]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "no-health-data"
+name = "no files from data/"
+entry = "data/ is for your own test data and must never be committed. Unstage it with: git restore --staged data/"
+language = "fail"
+files = { glob = "data/**" }
+priority = "guard"
+
+[[repos.hooks]]
+id = "biome"
+name = "biome"
+entry = "pnpm biome check --write --error-on-warnings --no-errors-on-unmatched"
+language = "system"
+files = { glob = "**/*.{ts,js,json,css,html,svelte}" }
+priority = "format"
+
+[[repos.hooks]]
+id = "svelte-check"
+name = "svelte-check"
+entry = "pnpm check"
+language = "system"
+files = { glob = ["**/*.{ts,svelte}", "package.json", "pnpm-lock.yaml", "tsconfig.json"] }
+pass_filenames = false
+priority = "check"
