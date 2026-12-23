@@ -16,7 +16,7 @@ let unloaded = $state("");
 // The main screen's day, and what's typed there for it. They're kept here so that looking
 // at another page doesn't lose what's typed, or move it to another day.
 let now = $state(today());
-const typed = $state<Typed>({});
+let typed = $state<Typed>({});
 let hash = $state(location.hash);
 let heading: HTMLElement;
 
@@ -120,7 +120,7 @@ start();
       {...saved}
       settings={saved.settings}
       {model}
-      {typed}
+      bind:typed
       bind:now
       onchanged={refresh}
     />
