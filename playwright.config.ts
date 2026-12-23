@@ -5,7 +5,13 @@ const site = "http://localhost:4173";
 export default defineConfig({
   testDir: "tests",
   forbidOnly: Boolean(process.env.CI),
-  use: { baseURL: site, locale: "en-GB", timezoneId: "Europe/London" },
+  use: {
+    baseURL: site,
+    locale: "en-GB",
+    timezoneId: "Europe/London",
+    // So that every test gets the files as they are now. The offline ones allow them.
+    serviceWorkers: "block",
+  },
   projects: [
     { name: "chromium", use: devices["Pixel 7"] },
     { name: "firefox", use: devices["Desktop Firefox"] },

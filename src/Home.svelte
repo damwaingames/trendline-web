@@ -4,16 +4,20 @@ import DayDialog from "./DayDialog.svelte";
 import { addDays, type Day, showDay, today } from "./days";
 import EntryForm from "./EntryForm.svelte";
 import Graph from "./Graph.svelte";
+import Install from "./Install.svelte";
+import { wayToInstall } from "./install.svelte";
 import type { Model } from "./model";
 import { KG_PER, showKcal, showNumber } from "./numbers";
 import type { Days, Settings, Typed, Week } from "./records";
-import { saveWeek } from "./storage";
+import { saveWeek, stopSuggestingInstall } from "./storage";
 import { explain, findTargets, findWait } from "./targets";
 
 type Props = {
   days: Days;
   settings: Settings;
   weeks: readonly Week[];
+  last_backup: Day | null;
+  suggest_install: boolean;
   model: Model;
   /** The day it's showing, and what's typed for it that isn't saved. */
   now: Day;
@@ -24,12 +28,28 @@ let {
   days,
   settings,
   weeks,
+  last_backup,
+  suggest_install,
   model,
   now = $bindable(),
   typed = $bindable(),
   onchanged,
 }: Props = $props();
 const id = $props.id();
+
+/** Enough to tell that they're staying, and that there's something to lose. */
+const DAYS_BEFORE_INSTALL = 3;
+const way = $derived(
+  suggest_install && days.size >= DAYS_BEFORE_INSTALL ? wayToInstall() : null,
+);
+let backup: HTMLElement;
+async function hideInstall() {
+  await stopSuggestingInstall();
+  await onchanged();
+  await tick();
+  // The button they pressed has gone.
+  backup.focus();
+}
 
 let another = $state(false);
 let status = $state("");
@@ -237,6 +257,17 @@ async function pressAccept(seen: Week) {
     </p>
   {/if}
 </section>
+
+{#if way}
+  <Install {way} onhide={hideInstall} />
+{/if}
+
+<p class="links" tabindex="-1" bind:this={backup}>
+  <span
+    >{last_backup ? `Last backup: ${showDay(last_backup, now)}` : "No backup yet"}</span
+  >
+  <a href="#backup">Back up</a>
+</p>
 
 {#if another}
   <DayDialog

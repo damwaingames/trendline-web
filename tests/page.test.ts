@@ -13,6 +13,9 @@ import {
   weight,
 } from "./app";
 
+// These see what a visitor gets, with the service worker.
+test.use({ serviceWorkers: "allow" });
+
 test("has no errors in the console all the way through", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
@@ -35,19 +38,24 @@ test("has no errors in the console all the way through", async ({ page }) => {
   await expect(logged(page)).toHaveCount(2);
   await logged(page).first().getByRole("button").click();
   await page.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("link", { name: "Back" }).click();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(card(page, "This week's target")).toBeVisible();
   expect(problems).toEqual([]);
 });
 
-test("says it isn't ready and that entries could be lost", async ({ page }) => {
-  const notice = page.getByRole("complementary", { name: "Not ready yet" });
+test("says it isn't finished, and links to backups", async ({ page }) => {
+  const notice = page.getByRole("complementary", { name: "Not finished yet" });
   await page.goto("/");
-  await expect(notice).toContainText("This app isn't ready yet.");
+  await expect(notice).toContainText("This app isn't finished yet.");
+  await expect(notice).toContainText("only saved on this device");
+  // Following a link would lose what's typed, with nothing to back up yet.
+  await expect(notice.getByRole("link")).toBeHidden();
   await setUp(page);
-  await expect(notice).toContainText("an update could lose it");
+  await notice.getByRole("link", { name: "save a backup" }).click();
+  await expect(card(page, "Save a backup")).toBeVisible();
+  await expect(notice.getByRole("link")).toBeHidden();
 });
 
 test("deletes the database from the placeholder page", async ({ page }) => {

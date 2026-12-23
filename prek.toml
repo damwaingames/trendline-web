@@ -34,6 +34,15 @@ files = { glob = "**/*.{ts,js,json,css,html,svelte}" }
 priority = "format"
 
 [[repos.hooks]]
+id = "playwright-image"
+name = "Playwright's image matches its package"
+entry = "node scripts/check-image.ts"
+language = "system"
+files = { glob = [".github/workflows/*.yml", "package.json", "pnpm-lock.yaml"] }
+pass_filenames = false
+priority = "check"
+
+[[repos.hooks]]
 id = "svelte-check"
 name = "svelte-check"
 entry = "pnpm check"

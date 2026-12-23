@@ -1,8 +1,10 @@
 # trendline-web
 
-A web app that works out your trend weight, TDEE (the calories you burn in a day) and weekly calorie targets from your own weigh-ins and food totals. It isn't ready to use yet: there's no backup, and an update could lose what you've logged.
+A web app that works out your trend weight, TDEE (the calories you burn in a day) and weekly calorie targets from your own weigh-ins and food totals. It isn't finished yet.
 
-What you log is only saved in your browser. It never asks for your sex or gender.
+What you log is only saved on your device, so save a backup now and then. It never asks for your sex or gender.
+
+It works without a connection after your first visit, and you can install it. On an iPhone, iPad or Mac, the installed app doesn't share entries with Safari, so the app has steps for moving them.
 
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which [the terminal app](https://github.com/damwaingames/trendline-tui) uses too.
 
@@ -18,6 +20,8 @@ pnpm prek install
 pnpm dev
 ```
 
+`pnpm dev` has no service worker. To try the app offline or install it, run `pnpm preview` and open <http://localhost:4173>.
+
 `pnpm test` builds the site and tests it in Chromium, Firefox and WebKit. Run `pnpm playwright install` first to download them. WebKit only starts on some Linux distributions, but GitHub Actions runs all three on every push. To test in one, run `pnpm test --project chromium`.
 
 `tests/people.json` has what [the terminal app](https://github.com/damwaingames/trendline-tui) shows made-up people each day for 16 weeks, and the tests check that this app shows them the same. To change the people, edit `scripts/people.py` and write the file again, which needs [uv](https://docs.astral.sh/uv/getting-started/installation/):
@@ -30,7 +34,30 @@ When the checks pass on `main`, GitHub Actions puts that build on <https://trend
 
 `src/model.ts` is the only module that uses trendline-core. `package.json` only accepts patch updates to trendline-core (`~1.0.0`), because a new minor version can change people's numbers. To change what's saved, add a step to `upgrade` in `src/storage.ts`, so nobody loses what they have.
 
+`public/icon.svg` is the icon. If you change it, run `node scripts/icons.ts` to draw the sizes that phones need.
+
 The page's content security policy, in `vite.config.ts`, blocks requests to other sites.
+
+## Backup files
+
+A backup is a JSON file with the settings, every logged day and every accepted weekly target. Weights are in kg. It isn't encrypted.
+
+`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` is a file from the first format, and every later version has to be able to restore it.
+
+## Updates and offline use
+
+`offline/worker.ts` is the service worker. It saves every file from one build and serves only those, so a page never mixes two versions. When there's a new build, the browser saves it in the background. The app moves to it the next time it's opened or out of sight, but not while someone is typing, saving, choosing a backup or has a dialog open in any tab.
+
+### Turn the service worker off
+
+If a broken one ever goes out:
+
+1. Set `OFFLINE` to `false` in `offline/switch.ts`, and merge that to `main`.
+2. Once it's deployed, open the site and reload it. The footer and entries should be there, and your browser's developer tools should list no service worker for the site.
+
+That build puts a different worker at `/sw.js`. It takes over from the broken one, deletes the files that one saved and removes itself. It doesn't touch anyone's entries. Browsers look for it when someone opens the site, so each person gets it on their next visit, and may have to reload once. Don't delete `sw.js` instead, as browsers can keep using the one they have.
+
+Leave it off until the worker is fixed, then set `OFFLINE` back to `true`. `tests/offline.test.ts` tests this with a working worker and with one that answers everything with an error.
 
 ## Licence
 

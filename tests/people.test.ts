@@ -89,12 +89,15 @@ function explained(
 const cards = (page: Page) =>
   page.evaluate(() =>
     Object.fromEntries(
-      [...document.querySelectorAll("main section:has(h2)")].map((section) => [
-        section.querySelector("h2")?.textContent,
-        [...section.querySelectorAll(":scope > p, :scope > button")].map((line) =>
-          line.textContent?.replace(/\s+/g, " ").trim(),
-        ),
-      ]),
+      // How to install it isn't about them.
+      [...document.querySelectorAll("main section:has(h2):not(:has(ol))")].map(
+        (section) => [
+          section.querySelector("h2")?.textContent,
+          [...section.querySelectorAll(":scope > p, :scope > button")].map((line) =>
+            line.textContent?.replace(/\s+/g, " ").trim(),
+          ),
+        ],
+      ),
     ),
   );
 

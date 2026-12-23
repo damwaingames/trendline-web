@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
+import { hold } from "./busy";
 import { type Day, FIRST_DAY, showDay, today } from "./days";
 import EntryForm from "./EntryForm.svelte";
 import type { Model } from "./model";
@@ -30,7 +31,10 @@ const on = $derived(day ?? chosen);
 // A saved day can be after today, if they've flown west since.
 const possible = $derived(day !== null || (on >= FIRST_DAY && on <= now));
 
-onMount(() => dialog.showModal());
+onMount(() => {
+  dialog.showModal();
+  return hold();
+});
 
 async function changed(what: string) {
   await onchanged(`${what} ${showDay(on, now)}.`);

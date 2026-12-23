@@ -133,7 +133,7 @@ test("works by keyboard alone, and settings can be changed later", async ({
   const press = async (...keys: string[]) => {
     for (const key of keys) await page.keyboard.press(key);
   };
-  await press("Tab", "Tab");
+  await press("Tab", "Tab", "Tab");
   await page.keyboard.type("80.4");
   await press("Tab", "Space", "Tab", "Space", "ArrowDown", "Enter");
   await expect(card(page, "Trend weight")).toBeVisible();
@@ -143,7 +143,7 @@ test("works by keyboard alone, and settings can be changed later", async ({
   await expect(page.getByRole("heading", { name: "Settings" })).toBeFocused();
   await expect(page.getByRole("radio", { name: "Lose weight" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "0.5% a week" })).toBeChecked();
-  await press("Tab", "ArrowDown");
+  await press("Tab", "Tab", "ArrowDown");
   await page.getByRole("button", { name: "Save" }).press("Enter");
   await expect(weight(page)).toHaveValue("177.25");
 });

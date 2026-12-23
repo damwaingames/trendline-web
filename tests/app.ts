@@ -164,3 +164,53 @@ export const isHeld = (page: Page, mode: Mode) =>
   expect
     .poll(() => page.evaluate(() => (window as unknown as { slow: Held }).slow.waiting))
     .toContain(mode);
+
+export const picker = (page: Page) => page.getByLabel("Backup file");
+export const lastBackup = (page: Page) =>
+  page.getByText(/^(Last backup: .*|No backup yet)$/);
+type Upload = { name: string; mimeType: string; buffer: Buffer };
+export const upload = (content: string | object, name = "backup.json"): Upload => ({
+  name,
+  mimeType: "application/json",
+  buffer: Buffer.from(typeof content === "string" ? content : JSON.stringify(content)),
+});
+export async function openBackup(page: Page) {
+  await page.goto("/#backup");
+  await expect(picker(page)).toBeVisible();
+}
+/** Restores a file, whatever's there already, then goes to the main screen. */
+export async function restore(page: Page, content: string | object) {
+  await openBackup(page);
+  await picker(page).setInputFiles(upload(content));
+  await page.getByRole("button", { name: /^(Restore|Replace everything)$/ }).click();
+  await page.getByRole("link", { name: "See your entries" }).click();
+  await expect(card(page, "Trend weight")).toBeVisible();
+}
+/** Saves a backup from the backup page. */
+export async function download(page: Page) {
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Save a backup" }).click(),
+  ]);
+  const { readFile } = await import("node:fs/promises");
+  return {
+    name: file.suggestedFilename(),
+    text: await readFile(await file.path(), "utf8"),
+  };
+}
+
+/** Makes the browser look like another one, before the page opens. */
+export const pretend = (page: Page, userAgent: string, maxTouchPoints = 0) =>
+  page.addInitScript(
+    ([userAgent, maxTouchPoints]) => {
+      Object.defineProperty(Navigator.prototype, "userAgent", { get: () => userAgent });
+      Object.defineProperty(Navigator.prototype, "maxTouchPoints", {
+        get: () => maxTouchPoints,
+      });
+    },
+    [userAgent, maxTouchPoints] as const,
+  );
+const APPLE = "AppleWebKit/605.1.15 (KHTML, like Gecko)";
+export const IPHONE = `Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) ${APPLE} Version/26.0 Mobile/15E148 Safari/604.1`;
+/** What Safari says on a Mac, and on an iPad. */
+export const MAC = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${APPLE} Version/26.0 Safari/605.1.15`;
