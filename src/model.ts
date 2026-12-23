@@ -99,7 +99,7 @@ export async function loadModel() {
       const settings = {
         today: toNumber(today),
         phase: PHASES[plan.goal],
-        rate: orNaN(plan.rate),
+        rate: plan.goal === "stay" ? Number.NaN : plan.rate,
         calorie_floor: plan.floor_kcal,
         extra: EXTRA,
       };

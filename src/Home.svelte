@@ -1,7 +1,7 @@
 <script lang="ts">
 import { tick } from "svelte";
 import DayDialog from "./DayDialog.svelte";
-import { addDays, type Day, showDay } from "./days";
+import { addDays, type Day, showDay, today } from "./days";
 import EntryForm from "./EntryForm.svelte";
 import type { Model } from "./model";
 import { showKcal, showWeight } from "./numbers";
@@ -12,11 +12,9 @@ type Props = {
   days: Days;
   settings: Settings;
   model: Model;
-  now: Day;
-  typing: boolean;
   onchanged: () => Promise<void>;
 };
-let { days, settings, model, now, typing = $bindable(), onchanged }: Props = $props();
+let { days, settings, model, onchanged }: Props = $props();
 
 const MORE = 30;
 let shown = $state(MORE);
@@ -24,9 +22,22 @@ let open = $state<{ day: Day | null } | null>(null);
 let status = $state("");
 let heading: HTMLElement;
 
+let now = $state(today());
+let entry: EntryForm;
 const yesterday = $derived(addDays(now, -1));
 const logged = $derived([...days].sort(([a], [b]) => (a < b ? 1 : -1)));
 const targets = $derived(findTargets(model, settings, days, now));
+
+function movedOn(): boolean {
+  const before = now;
+  now = today();
+  return now !== before;
+}
+
+/** Not under someone's fingers, as the day is part of what they're filling in. */
+function comeBack() {
+  if (document.visibilityState === "visible" && !entry.isTyping()) movedOn();
+}
 
 async function closed() {
   const { day } = open ?? {};
@@ -37,20 +48,21 @@ async function closed() {
 }
 </script>
 
+<svelte:document onvisibilitychange={comeBack} />
+
 <section class="card" aria-label="Log">
-  {#key now}
-    <EntryForm
-      weightLabel="Weight today, {showDay(now, now)}"
-      weightOn={now}
-      kcalLabel="Calories yesterday, {showDay(yesterday, now)}"
-      kcalOn={yesterday}
-      {days}
-      {settings}
-      {model}
-      bind:typing
-      onsaved={onchanged}
-    />
-  {/key}
+  <EntryForm
+    bind:this={entry}
+    weightLabel="Weight today, {showDay(now, now)}"
+    weightOn={now}
+    kcalLabel="Calories yesterday, {showDay(yesterday, now)}"
+    kcalOn={yesterday}
+    {days}
+    {settings}
+    {model}
+    {movedOn}
+    onsaved={onchanged}
+  />
 </section>
 
 <section class="card">

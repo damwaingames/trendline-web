@@ -1,15 +1,13 @@
 import type { Day } from "./days";
 
 export type Unit = "kg" | "lb";
-export type Goal = "lose" | "stay" | "gain";
 
-/** The app works out targets. rate is the % of body weight a week. */
-export interface OwnPlan {
-  kind: "own";
-  goal: Goal;
-  rate: number | null;
-  floor_kcal: number;
-}
+/** rate is the % of body weight a week. */
+export type Aim = { goal: "stay" } | { goal: "lose" | "gain"; rate: number };
+export type Goal = Aim["goal"];
+
+/** The app works out targets. */
+export type OwnPlan = Aim & { kind: "own"; floor_kcal: number };
 
 /** A care team gives the target, so there's nothing here to work one out from. */
 export interface SupervisedPlan {

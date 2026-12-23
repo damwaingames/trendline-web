@@ -16,8 +16,8 @@ type Props = {
   days: Days;
   settings: Settings;
   model: Model;
-  /** Whether there's anything typed that isn't saved. */
-  typing?: boolean;
+  /** Puts the days right if they're out of date, and says whether they were. */
+  movedOn?: () => boolean;
   onsaved: () => void;
   extra?: Snippet;
 };
@@ -29,7 +29,7 @@ let {
   days,
   settings,
   model,
-  typing = $bindable(false),
+  movedOn,
   onsaved,
   extra,
 }: Props = $props();
@@ -38,8 +38,8 @@ const id = $props.id();
 type Name = keyof Logged;
 let typed = $state<Partial<Record<Name, string>>>({});
 let problems = $state<Partial<Record<Name, string>>>({});
-let asked = $state<string[]>([]);
-let status = $state("");
+// These are about one day, so they go if another is chosen.
+let said = $state<{ on: Day; asked: string[]; status: string }>();
 let form: HTMLFormElement;
 let question = $state<HTMLElement>();
 
@@ -48,11 +48,24 @@ const saved = $derived({
   kcal: typedNumber(days.get(kcalOn)?.kcal ?? null),
 });
 
+const asked = $derived(said?.on === weightOn ? said.asked : []);
+const status = $derived(said?.on === weightOn ? said.status : "");
+const say = (status: string, asked: string[] = []) => {
+  said = { on: weightOn, asked, status };
+};
+
+/** Whether anything typed is different from what's saved. */
+export function isTyping(): boolean {
+  for (const name of ["weight_kg", "kcal"] as const) {
+    if (typed[name]?.trim() === saved[name]) delete typed[name];
+  }
+  return Object.keys(typed).length > 0;
+}
+
 function type(name: Name, text: string) {
   typed[name] = text;
-  typing = true;
-  asked = [];
-  status = "";
+  isTyping();
+  say("");
 }
 
 /** Only what's different, so a weight typed in lb isn't rounded by saving it again. */
@@ -72,6 +85,14 @@ function read() {
 }
 
 async function save(sure: boolean) {
+  if (movedOn?.()) {
+    say(
+      "It's a new day, so the dates above have changed. Check them, then save again.",
+    );
+    await tick();
+    form.querySelector("input")?.focus();
+    return;
+  }
   const { changes, found } = read();
   problems = found;
   if (Object.keys(found).length) {
@@ -80,11 +101,12 @@ async function save(sure: boolean) {
     return;
   }
   if (!changes.size) {
-    status = "There's nothing new to save.";
+    say("There's nothing new to save.");
     return;
   }
-  asked = sure ? [] : questions(model, settings, days, changes);
-  if (asked.length) {
+  const unlikely = sure ? [] : questions(model, settings, days, changes);
+  if (unlikely.length) {
+    say("", unlikely);
     await tick();
     question?.focus();
     return;
@@ -92,12 +114,11 @@ async function save(sure: boolean) {
   try {
     await saveDays(changes);
   } catch {
-    status = "This couldn't be saved. What you typed is still here.";
+    say("This couldn't be saved. What you typed is still here.");
     return;
   }
   typed = {};
-  typing = false;
-  status = "Saved.";
+  say("Saved.");
   onsaved();
 }
 
@@ -107,7 +128,7 @@ function submit(event: SubmitEvent) {
 }
 
 async function goBack() {
-  asked = [];
+  say("");
   await tick();
   form.querySelector("input")?.focus();
 }

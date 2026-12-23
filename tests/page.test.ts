@@ -48,6 +48,15 @@ test("deletes the database from the placeholder page", async ({ page }) => {
   await expect.poll(names).toEqual(["trendline"]);
 });
 
+test("opens even if the placeholder's database can't be deleted", async ({ page }) => {
+  await page.addInitScript(() => {
+    IDBFactory.prototype.deleteDatabase = () => {
+      throw new DOMException("No", "SecurityError");
+    };
+  });
+  await setUp(page);
+});
+
 test("only loads files from its own site", async ({ page, baseURL }) => {
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));

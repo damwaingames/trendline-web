@@ -45,7 +45,8 @@ export function readWeight(text: string, unit: Unit): Read {
 
 function readWhole(text: string, least: number): Read {
   const value = toNumber(text);
-  if (!Number.isInteger(value)) {
+  // In much of Europe, 2.000 is two thousand.
+  if (!Number.isInteger(value) || /\.\d{3}$/.test(text.trim())) {
     return { problem: "Type calories as a whole number, like 2100." };
   }
   if (value >= least && value <= MAX_KCAL) return { value };

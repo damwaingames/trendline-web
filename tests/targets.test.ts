@@ -66,13 +66,18 @@ test("gives no targets for three weeks partway through an 800 kcal diet", async 
   await expect(page.getByText("There's enough here to work them out.")).toBeVisible();
 });
 
-test("gives targets straight away with a first guess", async ({ page }) => {
-  await page.clock.setFixedTime(on(0));
-  await setUp(page, { weight: "95", burn: "2600" });
-  const found = await targets(page, date(0));
-  // 0.5% of 95 kg a week is about 520 kcal a day.
-  expect(found.week?.kcal).toBeCloseTo(2600 - (0.475 * 7700) / 7, -1);
-});
+for (const [goal, way] of [
+  ["Lose weight", -1],
+  ["Gain weight", 1],
+] as const) {
+  test(`gives targets straight away with a first guess: ${goal}`, async ({ page }) => {
+    await page.clock.setFixedTime(on(0));
+    await setUp(page, { goal, weight: "95", burn: "2600" });
+    const found = await targets(page, date(0));
+    // 0.5% of 95 kg a week is about 520 kcal a day.
+    expect(found.week?.kcal).toBeCloseTo(2600 + (way * 0.475 * 7700) / 7, -1);
+  });
+}
 
 test("doesn't count time away towards the three weeks", async ({ page }) => {
   await page.clock.setFixedTime(on(0));
@@ -117,7 +122,7 @@ test("never sets a target below 1,200", async ({ page }) => {
                     const days = new Map(${JSON.stringify(
                       Array.from({ length: 40 }, (_, day) => date(day)),
                     )}.map((day, n) => [day, { weight_kg: kg * (1 - n / 1000), kcal }]));
-                    const plan = { kind: "own", goal, rate: goal === "stay" ? null : rate, floor_kcal };
+                    const plan = { kind: "own", goal, floor_kcal, ...(goal === "stay" ? {} : { rate }) };
                     const found = findTargets(model, { unit: "kg", guess_kcal, plan }, days, "${date(40)}");
                     all.push(found.week.kcal - Math.max(1200, floor_kcal));
                   }

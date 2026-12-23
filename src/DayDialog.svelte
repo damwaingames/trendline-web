@@ -64,6 +64,7 @@ async function remove() {
           type="date"
           min={FIRST_DAY}
           max={now}
+          disabled={removing}
           bind:value={chosen}
           aria-describedby="{id}-limits"
         >
@@ -91,26 +92,26 @@ async function remove() {
       </button>
     </div>
     <p role="status">{problem}</p>
-  {:else if possible}
-    {#key on}
-      <EntryForm
-        weightLabel="Weight"
-        weightOn={on}
-        kcalLabel="Calories"
-        kcalOn={on}
-        {days}
-        {settings}
-        {model}
-        onsaved={() => changed("Saved")}
-      >
-        {#snippet extra()}
-          {#if days.has(on)}
-            <button type="button" class="quiet" onclick={askToRemove}>Remove</button>
-          {/if}
-        {/snippet}
-      </EntryForm>
-    {/key}
   {/if}
+  <!-- Hidden, so it still has what they typed if the date is only half typed. -->
+  <div hidden={removing || !possible}>
+    <EntryForm
+      weightLabel="Weight"
+      weightOn={on}
+      kcalLabel="Calories"
+      kcalOn={on}
+      {days}
+      {settings}
+      {model}
+      onsaved={() => changed("Saved")}
+    >
+      {#snippet extra()}
+        {#if days.has(on)}
+          <button type="button" class="quiet" onclick={askToRemove}>Remove</button>
+        {/if}
+      {/snippet}
+    </EntryForm>
+  </div>
   <button type="button" class="quiet close" onclick={() => dialog.close()}>
     Close
   </button>

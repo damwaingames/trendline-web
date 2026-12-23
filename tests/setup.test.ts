@@ -50,6 +50,28 @@ test("says what each limit is", async ({ page }) => {
   await expect(page.getByLabel("Weight today")).toBeFocused();
 });
 
+test("doesn't read 2.000 as two calories in any box", async ({ page }) => {
+  const whole = "Type calories as a whole number, like 2100.";
+  await page.goto("/");
+  await fillIn(page, { burn: "2.000", floor: "2.000" });
+  await start(page);
+  await expect(problems(page)).toHaveText([whole, whole]);
+  await fillIn(page, { careTeam: "1.000" });
+  await start(page);
+  await expect(problems(page)).toHaveText(whole);
+});
+
+test("fills in another rate when settings opens", async ({ page }) => {
+  await page.goto("/");
+  await fillIn(page);
+  await page.getByRole("radio", { name: "Another number" }).check();
+  await page.getByLabel("% of your weight").fill("0.4");
+  await start(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Another number" })).toBeChecked();
+  await expect(page.getByLabel("% of your weight")).toHaveValue("0.4");
+});
+
 test("shows how fast in their unit, and asks for no rate to stay the same", async ({
   page,
 }) => {
@@ -61,6 +83,15 @@ test("shows how fast in their unit, and asks for no rate to stay the same", asyn
   await expect(page.getByText("about 0.9 lb a week")).toBeVisible();
   await page.getByRole("radio", { name: "Stay about the same" }).check();
   await expect(page.getByRole("group", { name: "How fast" })).toBeHidden();
+  await start(page);
+  await expect(logged(page)).toHaveCount(1);
+  expect((await database(page)).settings).toEqual([
+    {
+      unit: "lb",
+      guess_kcal: null,
+      plan: { kind: "own", goal: "stay", floor_kcal: 1500 },
+    },
+  ]);
 });
 
 test("swaps the app's targets for the care team's", async ({ page }) => {

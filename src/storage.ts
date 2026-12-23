@@ -107,5 +107,9 @@ export const saveSettings = (settings: Settings, changes?: Changes): Promise<voi
 
 /** The page that was here before the app saved when it was first opened. */
 export function deletePlaceholder() {
-  indexedDB.deleteDatabase("trendline-placeholder");
+  try {
+    indexedDB.deleteDatabase("trendline-placeholder");
+  } catch {
+    // Firefox throws if it's set to block cookies. There's nothing to delete then.
+  }
 }

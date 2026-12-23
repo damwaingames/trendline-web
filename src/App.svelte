@@ -1,6 +1,5 @@
 <script lang="ts">
 import { tick } from "svelte";
-import { today } from "./days";
 import Home from "./Home.svelte";
 import { loadModel, type Model } from "./model";
 import Setup from "./Setup.svelte";
@@ -10,8 +9,6 @@ let model = $state.raw<Model>();
 let saved = $state.raw<Saved>();
 let unsaved = $state("");
 let unloaded = $state("");
-let now = $state(today());
-let typing = $state(false);
 let hash = $state(location.hash);
 let heading: HTMLElement;
 
@@ -26,8 +23,6 @@ const latest_kg = $derived(
 );
 
 async function refresh() {
-  // Not under someone's fingers, as the day is part of what they're filling in.
-  if (!typing) now = today();
   try {
     saved = await readAll();
     unsaved = "";
@@ -51,7 +46,6 @@ async function start() {
 
 async function show(where: string) {
   hash = where;
-  typing = false;
   await tick();
   scrollTo(0, 0);
   heading.focus();
@@ -96,14 +90,7 @@ start();
   {:else if !saved || !model}
     <p>Opening…</p>
   {:else if page === "home" && saved.settings}
-    <Home
-      days={saved.days}
-      settings={saved.settings}
-      {model}
-      {now}
-      bind:typing
-      onchanged={refresh}
-    />
+    <Home days={saved.days} settings={saved.settings} {model} onchanged={refresh} />
   {:else}
     {#if page === "setup"}
       <p>

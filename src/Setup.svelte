@@ -15,7 +15,7 @@ import {
   typedNumber,
   USUAL_FLOOR,
 } from "./numbers";
-import type { Goal, Settings, Unit } from "./records";
+import type { Aim, Goal, Settings, Unit } from "./records";
 import { saveSettings } from "./storage";
 
 type Props = {
@@ -33,7 +33,7 @@ const RATES = ["0.25", "0.5", "0.75"];
 // svelte-ignore state_referenced_locally
 const old = settings;
 const own = old?.plan.kind === "own" ? old.plan : null;
-const oldRate = typedNumber(own?.rate ?? null);
+const oldRate = own && own.goal !== "stay" ? typedNumber(own.rate) : "";
 
 let unit = $state<Unit>(old?.unit ?? "kg");
 let weight = $state("");
@@ -77,15 +77,15 @@ function read(): { found: Settings | null; weight_kg: number | null } {
   if (supervised) {
     plan = { kind: "supervised", kcal: value("target", readDaily(target)) };
   } else {
-    let percent: number | null = null;
+    let aim: Aim = { goal: "stay" };
     if (!goal) problems.goal = "Choose one.";
     else if (goal !== "stay") {
       if (!rate) problems.rate = "Choose one.";
-      else if (rate === "other") percent = value("otherRate", readRate(otherRate));
-      else percent = Number(rate);
+      const percent =
+        rate === "other" ? value("otherRate", readRate(otherRate)) : Number(rate);
+      aim = { goal, rate: percent };
     }
-    const floor_kcal = value("floor", readFloor(floor));
-    plan = { kind: "own", goal: goal ?? "stay", rate: percent, floor_kcal };
+    plan = { kind: "own", ...aim, floor_kcal: value("floor", readFloor(floor)) };
   }
   const right = Object.keys(problems).length === 0;
   return { found: right ? { unit, guess_kcal, plan } : null, weight_kg };
