@@ -1,0 +1,169 @@
+import { expect, type Page, test } from "@playwright/test";
+import { card, comeBack, date, type Entry, graph, on, setUp } from "./app";
+
+/** 120 days of losing 0.05 kg a day from 90 kg, with a typo on day 100. */
+const days: Entry[] = Array.from({ length: 120 }, (_, day) => ({
+  date: date(day),
+  weight_kg: day === 100 ? 58.5 : Math.round((90 - day * 0.05) * 10) / 10,
+  kcal: 2100,
+}));
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(on(119));
+  await setUp(page, { weight: "84.1", burn: "2500" });
+  await comeBack(page, days);
+});
+
+const readout = (page: Page) => page.locator(".readout");
+const dots = (page: Page) => page.locator(".plot .dot");
+
+test("chooses a day by keyboard", async ({ page }) => {
+  await expect(graph(page)).toHaveAttribute(
+    "aria-valuetext",
+    /^Mon 4 May\. Trend 84\.\d kg\. Weigh-in 84\.\d kg\.$/,
+  );
+  await graph(page).focus();
+  const steps: [key: string, day: string][] = [
+    ["ArrowLeft", "Sun 3 May"],
+    ["PageUp", "Sun 26 April"],
+    ["ArrowRight", "Mon 27 April"],
+    ["PageDown", "Mon 4 May"],
+    ["ArrowRight", "Mon 4 May"],
+    ["Home", "Tue 3 February"],
+    ["ArrowLeft", "Tue 3 February"],
+    ["End", "Mon 4 May"],
+  ];
+  for (const [key, day] of steps) {
+    await page.keyboard.press(key);
+    await expect(readout(page)).toContainText(day);
+    await expect(graph(page)).toHaveAttribute("aria-valuetext", new RegExp(`^${day}`));
+  }
+});
+
+test("chooses a day by pointing", async ({ page }) => {
+  await graph(page).scrollIntoViewIfNeeded();
+  const box = await graph(page).boundingBox();
+  if (!box) throw new Error("no graph");
+  await page.mouse.click(box.x + box.width - 2, box.y + 50);
+  await expect(readout(page)).toContainText("Mon 4 May");
+  await page.mouse.move(box.x + 2, box.y + 60, { steps: 4 });
+  await expect(readout(page)).toContainText("Tue 3 February");
+});
+
+test("lets a finger choose a day across it, and scroll the page up or down", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chromium can be sent real touches");
+  await graph(page).scrollIntoViewIfNeeded();
+  const box = await graph(page).boundingBox();
+  if (!box) throw new Error("no graph");
+  const session = await page.context().newCDPSession(page);
+  const [x, y] = [box.x + box.width * 0.75, box.y + box.height * 0.75];
+  const swipe = async (right: number, down: number) => {
+    const at = (n: number) => [{ x: x + (right * n) / 8, y: y + (down * n) / 8 }];
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: at(0),
+    });
+    for (let n = 1; n <= 8; n++) {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: at(n),
+      });
+    }
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  };
+  const scrolled = () => page.evaluate(() => scrollY);
+
+  const start = await scrolled();
+  await swipe(-box.width * 0.6, 10);
+  await expect(readout(page)).not.toContainText("Mon 4 May");
+  expect(await scrolled()).toBe(start);
+
+  await graph(page).press("End");
+  await swipe(5, -120);
+  await expect.poll(scrolled).toBeGreaterThan(start + 60);
+  await expect(readout(page)).toContainText("Mon 4 May");
+});
+
+test("opens on 3 months, and shows less or everything", async ({ page }) => {
+  const button = (name: string) => page.getByRole("button", { name });
+  await expect(button("3 months")).toHaveAttribute("aria-pressed", "true");
+  await expect(dots(page)).toHaveCount(90);
+  await button("1 month").click();
+  await expect(dots(page)).toHaveCount(29);
+  await expect(button("1 month")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("3 months")).toHaveAttribute("aria-pressed", "false");
+  await button("Everything").click();
+  await expect(dots(page)).toHaveCount(119);
+});
+
+test("marks weigh-ins the trend left out by shape and in words", async ({ page }) => {
+  await expect(page.locator(".plot .cross")).toHaveCount(1);
+  await expect(page.locator(".key")).toContainText("Weigh-in left out of the trend");
+  // A typo doesn't squash the rest.
+  await expect(page.locator(".plot text").first()).toHaveText(/^8\d$/);
+  await graph(page).focus();
+  for (let day = 119; day > 100; day--) await page.keyboard.press("ArrowLeft");
+  await expect(readout(page)).toContainText("Weigh-in 58.5 kg, left out");
+  await expect(graph(page)).toHaveAttribute("aria-valuetext", /58\.5 kg, left out\.$/);
+
+  await page.getByRole("button", { name: "1 month" }).click();
+  await comeBack(page, [{ ...days[100], weight_kg: 85 }]);
+  await expect(page.locator(".plot .cross")).toHaveCount(0);
+  await expect(page.locator(".key")).not.toContainText("left out");
+});
+
+test("has the same numbers as a table, in their unit", async ({ page }) => {
+  await comeBack(page, [{ ...days[118], weight_kg: null }], {
+    unit: "lb",
+    guess_kcal: 2500,
+    plan: { kind: "own", goal: "stay", floor_kcal: 1500 },
+  });
+  await expect(card(page, "Trend weight")).toContainText(/18\d\.\d lb/);
+  await page.getByText("Show as a table").click();
+  const rows = page.getByRole("table").getByRole("row");
+  await expect(rows).toHaveCount(92);
+  await expect(rows.nth(1)).toHaveText(/^\s*Mon 4 May\s*18\d\.\d\s*185\.4\s*$/);
+  await expect(rows.nth(2)).toHaveText(/^\s*Sun 3 May\s*18\d\.\d\s*$/);
+  await expect(rows.nth(20)).toHaveText(
+    /^\s*Wed 15 April\s*18\d\.\d\s*129\.0\s*\(left out\)\s*$/,
+  );
+});
+
+test("can be seen in light and dark", async ({ page }) => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const contrasts = await graph(page).evaluate((plot) => {
+      const light = (colour: string) => {
+        const [r, g, b] = (colour.match(/\d+/g) ?? []).map((part) => {
+          const share = Number(part) / 255;
+          return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const behind = light(
+        getComputedStyle(plot.closest(".card") ?? plot).backgroundColor,
+      );
+      return (
+        [
+          [".trend", "stroke"],
+          [".dot", "fill"],
+          [".cross", "stroke"],
+          ["text", "fill"],
+        ] as const
+      ).map(([name, part]) => {
+        const mark = plot.querySelector(name);
+        const front = mark ? light(getComputedStyle(mark)[part]) : behind;
+        return (Math.max(front, behind) + 0.05) / (Math.min(front, behind) + 0.05);
+      });
+    });
+    const [trend, dot, cross, text] = contrasts;
+    for (const mark of [trend, dot, cross]) expect(mark).toBeGreaterThanOrEqual(3);
+    expect(text).toBeGreaterThanOrEqual(4.5);
+  }
+});

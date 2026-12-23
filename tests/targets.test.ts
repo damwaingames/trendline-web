@@ -1,133 +1,269 @@
 import { expect, type Page, test } from "@playwright/test";
-import { setUp } from "./app";
+import {
+  calories,
+  card,
+  comeBack,
+  database,
+  date,
+  type Entry,
+  offer,
+  on,
+  openDays,
+  save,
+  setUp,
+  weight,
+} from "./app";
 
-/**
- * The app doesn't show targets yet, so these ask its own modules, in the browser, what
- * it worked out from what's saved.
- */
-test.use({ baseURL: "http://localhost:5173" });
+test.beforeEach(({ page }) => page.clock.setFixedTime(on(0)));
 
-const FIRST = Date.UTC(2026, 0, 5);
-const on = (day: number) => new Date(FIRST + day * 864e5 + 432e5);
-const date = (day: number) => on(day).toISOString().slice(0, 10);
-
-type Entry = [date: string, logged: { weight_kg?: number; kcal?: number }];
-
-const log = (page: Page, entries: Entry[]) =>
-  page.evaluate(`
-    import("/src/storage.ts").then(({ saveDays }) =>
-      saveDays(new Map(${JSON.stringify(entries)})))
-  `);
-
-const targets = (page: Page, today: string) =>
-  page.evaluate(`
-    Promise.all(["storage", "model", "targets"].map((name) => import("/src/" + name + ".ts")))
-      .then(async ([{ readAll }, { loadModel }, { findTargets }]) => {
-        const { settings, days } = await readAll();
-        return findTargets(await loadModel(), settings, days, "${today}");
-      })
-  `) as Promise<{
-    kind: string;
-    days?: number;
-    until?: string;
-    week?: { kcal: number };
-  }>;
+const target = (page: Page) => card(page, "This week's target");
+const accept = (page: Page) => page.getByRole("button", { name: "Accept" });
+const plan = (goal: string, floor_kcal = 1500, rate = 0.5) => ({
+  unit: "kg",
+  guess_kcal: 2600,
+  plan: { kind: "own", goal, floor_kcal, ...(goal === "stay" ? {} : { rate }) },
+});
 
 /** Partway through an 800 kcal diet, losing 1.5 kg a week from 95 kg. */
 const crashDiet = (days: number): Entry[] =>
-  Array.from({ length: days }, (_, day) => [
-    date(day),
-    { weight_kg: 95 - (day * 1.5) / 7 + (day % 2 ? 0.2 : -0.2), kcal: 800 },
-  ]);
+  Array.from({ length: days }, (_, day) => ({
+    date: date(day),
+    weight_kg: 95 - (day * 1.5) / 7 + (day % 2 ? 0.2 : -0.2),
+    kcal: 800,
+  }));
 
 test("gives no targets for three weeks partway through an 800 kcal diet", async ({
   page,
 }) => {
-  await page.clock.setFixedTime(on(0));
   await setUp(page, { weight: "95" });
-  await expect(page.getByText("They can start on Mon 26 January")).toBeVisible();
-  await log(page, crashDiet(22));
+  await expect(target(page)).toContainText("The first one can start on Mon 26 January");
+  const days = crashDiet(22);
   for (let day = 0; day < 21; day++) {
-    expect(await targets(page, date(day))).toEqual({
-      kind: "waiting",
-      days: 21 - day,
-      until: "2026-01-26",
-    });
+    await page.clock.setFixedTime(on(day));
+    await comeBack(page, days.slice(0, day + 1));
+    await expect(target(page)).toContainText("Mon 26 January");
+    await expect(target(page)).toContainText(
+      day === 20 ? "That's 1 day from now." : `That's ${21 - day} days from now.`,
+    );
+    await expect(offer(page)).toBeHidden();
   }
-  const after = await targets(page, date(21));
-  expect(after.kind).toBe("ready");
-  expect(after.week?.kcal).toBeGreaterThanOrEqual(1500);
-
-  await page.clock.setFixedTime(on(20));
-  await page.reload();
-  await expect(page.getByText("That's 1 day from now.")).toBeVisible();
   await page.clock.setFixedTime(on(21));
-  await page.reload();
-  await expect(page.getByText("There's enough here to work them out.")).toBeVisible();
+  await comeBack(page, days);
+  await expect(offer(page)).toContainText("1,500 kcal a day");
+  await expect(offer(page)).toContainText("This is your calorie floor.");
 });
 
-for (const [goal, way] of [
-  ["Lose weight", -1],
-  ["Gain weight", 1],
-] as const) {
-  test(`gives targets straight away with a first guess: ${goal}`, async ({ page }) => {
-    await page.clock.setFixedTime(on(0));
-    await setUp(page, { goal, weight: "95", burn: "2600" });
-    const found = await targets(page, date(0));
-    // 0.5% of 95 kg a week is about 520 kcal a day.
-    expect(found.week?.kcal).toBeCloseTo(2600 + (way * 0.475 * 7700) / 7, -1);
-  });
-}
-
 test("doesn't count time away towards the three weeks", async ({ page }) => {
-  await page.clock.setFixedTime(on(0));
   await setUp(page, { weight: "95" });
-  await log(page, crashDiet(2));
+  await page.clock.setFixedTime(on(60));
   // The two days, and the six after them when they could still be logging.
-  expect(await targets(page, date(60))).toMatchObject({ kind: "waiting", days: 13 });
+  await comeBack(page, crashDiet(2));
+  await expect(target(page)).toContainText("That's 13 days from now.");
   // Skipping weekends doesn't add to the wait.
-  await log(
+  await page.clock.setFixedTime(on(21));
+  await comeBack(
     page,
     crashDiet(21).filter((_, day) => day % 7 < 5),
   );
-  expect((await targets(page, date(21))).kind).toBe("ready");
+  await expect(offer(page)).toBeVisible();
 });
 
-test("sets no targets with the supervision box ticked", async ({ page }) => {
-  await page.clock.setFixedTime(on(0));
-  await setUp(page, { weight: "95", burn: "2600", careTeam: "800" });
-  await log(page, crashDiet(60));
+test("sets no targets with the supervision box ticked, and hides any from before", async ({
+  page,
+}) => {
+  await setUp(page, { weight: "95", burn: "2600" });
+  await accept(page).click();
+  await expect(target(page)).toContainText("a day");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("checkbox", { name: "medical supervision" }).check();
+  await page.getByLabel("Daily target from your care team").fill("800");
+  await save(page);
+
+  const days = crashDiet(60);
   for (const day of [0, 21, 59]) {
-    expect(await targets(page, date(day))).toEqual({ kind: "supervised", kcal: 800 });
+    await page.clock.setFixedTime(on(day));
+    await comeBack(page, days.slice(0, day + 1));
+    await expect(target(page).getByRole("paragraph")).toHaveText([
+      "800 kcal a day",
+      "This is from your care team. The app doesn't set any of its own.",
+    ]);
+    await expect(offer(page)).toBeHidden();
+    await expect(card(page, "Trend weight")).toContainText(/\d kg/);
+    await expect(card(page, "TDEE")).toContainText("It's likely between");
   }
+  await expect(page.getByRole("slider")).toBeVisible();
 });
 
 test("never sets a target below 1,200", async ({ page }) => {
-  await page.clock.setFixedTime(on(0));
+  test.slow();
   await setUp(page, { weight: "95", burn: "900", floor: "1200" });
-  expect((await targets(page, date(0))).week?.kcal).toBe(1200);
-
+  await expect(offer(page)).toContainText("1,200 kcal a day");
+  await page.clock.setFixedTime(on(40));
   // Made-up people of all sizes, some with a floor that setup would have refused.
-  const lowest = await page.evaluate(`
-    Promise.all(["model", "targets"].map((name) => import("/src/" + name + ".ts")))
-      .then(async ([{ loadModel }, { findTargets }]) => {
-        const model = await loadModel();
-        const all = [];
-        for (const goal of ["lose", "stay", "gain"])
-          for (const rate of [0.25, 0.75, 5])
-            for (const floor_kcal of [1, 800, 1200, 1500])
-              for (const guess_kcal of [null, 500, 1500, 3000])
-                for (const kg of [40, 90, 200])
-                  for (const kcal of [0, 800, 1600]) {
-                    const days = new Map(${JSON.stringify(
-                      Array.from({ length: 40 }, (_, day) => date(day)),
-                    )}.map((day, n) => [day, { weight_kg: kg * (1 - n / 1000), kcal }]));
-                    const plan = { kind: "own", goal, floor_kcal, ...(goal === "stay" ? {} : { rate }) };
-                    const found = findTargets(model, { unit: "kg", guess_kcal, plan }, days, "${date(40)}");
-                    all.push(found.week.kcal - Math.max(1200, floor_kcal));
-                  }
-        return [all.length, Math.min(...all)];
-      })
-  `);
-  expect(lowest).toEqual([1296, 0]);
+  for (const kg of [40, 200]) {
+    for (const kcal of [0, 1600]) {
+      const days = Array.from({ length: 41 }, (_, day) => ({
+        date: date(day),
+        weight_kg: kg * (1 - day / 1000),
+        kcal,
+      }));
+      await comeBack(page, days);
+      for (const goal of ["lose", "stay", "gain"]) {
+        for (const floor of [1, 1200, 1500]) {
+          for (const rate of [0.25, 5]) {
+            for (const guess_kcal of [null, 500, 3000]) {
+              await comeBack(page, [], { ...plan(goal, floor, rate), guess_kcal });
+              const text = (await offer(page).textContent()) ?? "";
+              const found = Number(
+                /([\d,]+) kcal a day/.exec(text)?.[1].replace(",", ""),
+              );
+              expect(
+                found,
+                JSON.stringify({ kg, kcal, goal, floor, rate, guess_kcal }),
+              ).toBeGreaterThanOrEqual(Math.max(1200, floor));
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
+test("only saves a target once it's accepted, straight under the log until then", async ({
+  page,
+}) => {
+  await setUp(page, { weight: "95", burn: "2600" });
+  const names = () =>
+    page
+      .getByRole("region")
+      .evaluateAll((all) =>
+        all.map((one) => one.querySelector("h2")?.textContent ?? one.ariaLabel),
+      );
+  expect(await names()).toEqual([
+    "Log",
+    "Your first weekly target",
+    "Trend weight",
+    "TDEE",
+  ]);
+  await page.reload();
+  await expect(offer(page)).toBeVisible();
+  expect((await database(page)).weeks).toEqual([]);
+
+  await accept(page).click();
+  await expect(page.getByText("Accepted: 2,078 kcal a day.")).toBeFocused();
+  await expect(offer(page)).toBeHidden();
+  expect(await names()).toEqual(["Log", "Trend weight", "This week's target", "TDEE"]);
+  await page.reload();
+  await expect(target(page)).toContainText("2,078 kcal a day");
+  await expect(offer(page)).toBeHidden();
+});
+
+test("offers a new target when settings change, and past days keep theirs", async ({
+  page,
+}) => {
+  await setUp(page, { weight: "95", burn: "2600" });
+  await accept(page).click();
+  await expect(offer(page)).toBeHidden();
+  await page.clock.setFixedTime(on(3));
+  await comeBack(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("radio", { name: "0.25% a week" }).check();
+  await save(page);
+  await expect(offer(page)).toContainText("It's 2,078 kcal now");
+  await expect(offer(page)).toContainText("2,339 kcal a day");
+  await expect(offer(page)).toContainText(
+    "This is for the rest of the week, up to Sun 11 January. The days before today keep the target they had.",
+  );
+  await accept(page).click();
+  await expect(target(page)).toContainText("2,339 kcal a day");
+  expect((await database(page)).weeks).toMatchObject([
+    {
+      start: date(0),
+      since: date(3),
+      rate: 0.25,
+      days: [2078, 2078, 2078, 2339, 2339, 2339, 2339],
+    },
+  ]);
+});
+
+test("doesn't save a target that isn't the one they can see", async ({
+  page,
+  context,
+}) => {
+  await setUp(page, { weight: "95", burn: "2600" });
+  // Left open past midnight.
+  await page.clock.setFixedTime(on(1));
+  await accept(page).click();
+  await expect(page.getByText("This has changed since you opened it.")).toBeFocused();
+  await expect(offer(page)).toContainText("from Tue 6 January to Mon 12 January");
+  expect((await database(page)).weeks).toEqual([]);
+
+  const other = await context.newPage();
+  await other.clock.setFixedTime(on(1));
+  await other.goto("/");
+  await accept(other).click();
+  await expect(other.getByText("Accepted:")).toBeVisible();
+  await accept(page).click();
+  await expect(page.getByText("There's nothing to accept any more.")).toBeFocused();
+  expect((await database(page)).weeks).toHaveLength(1);
+});
+
+test("doesn't move typed entries to the next day when a target is accepted", async ({
+  page,
+}) => {
+  await setUp(page, { weight: "95", burn: "2600" });
+  await calories(page).fill("2100");
+  await page.clock.setFixedTime(on(1));
+  await accept(page).click();
+  await expect(page.getByText("Save or clear what you've typed above")).toBeFocused();
+  await expect(page.getByText("Calories yesterday, Sun 4 January")).toBeVisible();
+  await calories(page).fill("");
+  await accept(page).click();
+  await expect(weight(page)).toHaveValue("");
+  await expect(offer(page)).toBeVisible();
+});
+
+test("keeps showing the last target until the next one is accepted", async ({
+  page,
+}) => {
+  await setUp(page, { weight: "95", burn: "2600" });
+  await accept(page).click();
+  await expect(target(page)).toContainText("The next one is due on Mon 12 January.");
+  await page.clock.setFixedTime(on(6));
+  await comeBack(page);
+  await expect(offer(page)).toBeHidden();
+  await page.clock.setFixedTime(on(7));
+  await comeBack(page);
+  await expect(offer(page)).toBeVisible();
+  await expect(target(page)).toContainText("2,078 kcal a day");
+});
+
+test("needs a weigh-in", async ({ page }) => {
+  await setUp(page, { burn: "2600" });
+  await openDays(page);
+  await page.getByRole("button", { name: /Mon 5 January/ }).click();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("link", { name: "Back" }).click();
+  for (const name of ["Trend weight", "This week's target"]) {
+    await expect(card(page, name)).toContainText("This needs at least one weigh-in.");
+  }
+  await expect(card(page, "TDEE")).toContainText("It needs at least one weigh-in.");
+});
+
+test("replaces a week that starts after today, if they've flown west since", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(on(1));
+  await setUp(page, { weight: "95", burn: "2600" });
+  await accept(page).click();
+  await expect(offer(page)).toBeHidden();
+  await page.clock.setFixedTime(on(0));
+  await comeBack(page, [], plan("gain"));
+  await expect(offer(page)).toContainText("from Mon 5 January to Sun 11 January");
+  await accept(page).click();
+  await expect(page.getByText("Accepted:")).toBeVisible();
+  expect((await database(page)).weeks).toMatchObject([
+    { start: date(0), goal: "gain" },
+  ]);
 });

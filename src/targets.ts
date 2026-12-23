@@ -1,8 +1,8 @@
-/** Whether there can be weekly targets yet, and what they'd be. */
+/** Whether there can be weekly targets yet, what they are, and how to explain one. */
 import { addDays, type Day } from "./days";
-import type { Model, Week } from "./model";
-import { LOWEST_FLOOR } from "./numbers";
-import type { Days, Settings } from "./records";
+import type { Model, TrendDay } from "./model";
+import { LOWEST_FLOOR, showKcal, showWeight } from "./numbers";
+import type { Days, Settings, Unit, Week } from "./records";
 
 /**
  * How long it takes without a first guess. Any sooner, someone partway through a crash
@@ -14,12 +14,21 @@ export type Targets =
   | { kind: "supervised"; kcal: number }
   | { kind: "waiting"; days: number; until: Day }
   | { kind: "no weight" }
-  | { kind: "ready"; week: Week };
+  | {
+      kind: "ready";
+      /** The one they're on, which carries on until they accept another. */
+      accepted: Week | null;
+      /** A new one that's due, for them to accept. */
+      offer: Week | null;
+      eats_more_unlogged: boolean;
+    };
 
 export function findTargets(
   model: Model,
   { plan, guess_kcal }: Settings,
   days: Days,
+  weeks: readonly Week[],
+  trend: readonly TrendDay[],
   today: Day,
 ): Targets {
   if (plan.kind === "supervised") return { kind: "supervised", kcal: plan.kcal };
@@ -27,10 +36,20 @@ export function findTargets(
     const left = WAIT - daysLogging(days, today);
     if (left > 0) return { kind: "waiting", days: left, until: addDays(today, left) };
   }
+  if (!trend.length) return { kind: "no weight" };
   // Setup refuses a lower floor, but one could come from anywhere it's saved.
   const floor_kcal = Math.max(LOWEST_FLOOR, plan.floor_kcal);
-  const week = model.week(days, guess_kcal, { ...plan, floor_kcal }, today);
-  return week ? { kind: "ready", week } : { kind: "no weight" };
+  const own = { ...plan, floor_kcal };
+  const offer = model.week(trend, days, guess_kcal, own, weeks, today);
+  const accepted = weeks.findLast(({ start }) => start <= today) ?? null;
+  const week = offer ?? accepted;
+  return {
+    kind: "ready",
+    accepted,
+    offer,
+    eats_more_unlogged:
+      week !== null && model.eatsMoreUnlogged(trend, days, weeks, week),
+  };
 }
 
 /**
@@ -53,4 +72,27 @@ function daysLogging(days: Days, today: Day): number {
     if (weighed > weekAgo && ate > weekAgo) count += 1;
   }
   return count;
+}
+
+/** Which rule set a week's target, and what to expect from it. */
+export function explain(week: Week, unit: Unit): string[] {
+  const without = showKcal(week.without_kcal);
+  const why = {
+    results: `Over the last 4 weeks you lost weight close to the rate you chose, or faster, on this much, so it stays. Without that, this would be ${without}.`,
+    "too fast": `Over the last 4 weeks you lost weight much faster than the rate you chose, so this is higher. Without that, this would be ${without}. It goes up by at most 150 kcal a week.`,
+    floor: `This is your calorie floor. Without it, this would be ${without}.`,
+    cap: `Targets change by at most 150 kcal a week. Without that, this would be ${without}.`,
+    none:
+      week.goal === "stay"
+        ? "This is your TDEE, to stay about the same."
+        : "This comes from your TDEE and the rate you chose.",
+  }[week.limit ?? "none"];
+  // Their own results set these two, and TDEE hasn't caught up with those yet.
+  if (week.limit === "results" || week.limit === "too fast") return [why];
+  const amount = Math.abs(week.change_kg);
+  const change =
+    amount < 0.005
+      ? "about the same weight"
+      : `${week.change_kg < 0 ? "lose" : "gain"} about ${showWeight(amount, unit)} a week`;
+  return [why, `Expected: ${change}.`];
 }

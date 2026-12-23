@@ -28,6 +28,25 @@ export interface Logged {
   kcal: number | null;
 }
 
+/** The rule that set a week's target, if it wasn't just their TDEE and goal. */
+export type Limit = "cap" | "results" | "too fast" | "floor";
+
+/** A week's target. It's only saved once they accept it. */
+export type Week = Aim & {
+  start: Day;
+  /** The day it was given. That's after the start if it replaced another that week. */
+  since: Day;
+  kcal: number;
+  /** Each day's calories. Any from before it was given are what they were then. */
+  days: number[];
+  floor_kcal: number;
+  limit: Limit | null;
+  /** What it would have been without that limit, but with the others. */
+  without_kcal: number;
+  /** What they'd gain in a week at that TDEE, or lose if it's negative. */
+  change_kg: number;
+};
+
 export type Days = ReadonlyMap<Day, Logged>;
 export type Changes = ReadonlyMap<Day, Partial<Logged>>;
 

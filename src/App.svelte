@@ -1,5 +1,6 @@
 <script lang="ts">
 import { tick } from "svelte";
+import Days from "./Days.svelte";
 import Home from "./Home.svelte";
 import { loadModel, type Model } from "./model";
 import Setup from "./Setup.svelte";
@@ -12,9 +13,16 @@ let unloaded = $state("");
 let hash = $state(location.hash);
 let heading: HTMLElement;
 
-const page = $derived(
-  !saved?.settings ? "setup" : hash === "#settings" ? "settings" : "home",
-);
+const TITLES = {
+  setup: "trendline",
+  home: "trendline",
+  days: "Logged days",
+  settings: "Settings",
+};
+const page = $derived.by(() => {
+  if (!saved?.settings) return "setup";
+  return hash === "#settings" ? "settings" : hash === "#days" ? "days" : "home";
+});
 const latest_kg = $derived(
   [...(saved?.days ?? [])]
     .filter(([, { weight_kg }]) => weight_kg !== null)
@@ -69,10 +77,12 @@ start();
 
 <header>
   <h1 tabindex="-1" bind:this={heading}>
-    {page === "settings" ? "Settings" : "trendline"}
+    {TITLES[page]}
   </h1>
   {#if page === "home"}
     <a class="button quiet" href="#settings">Settings</a>
+  {:else if page === "days"}
+    <a class="button quiet" href="#home">Back</a>
   {/if}
 </header>
 
@@ -90,7 +100,9 @@ start();
   {:else if !saved || !model}
     <p>Opening…</p>
   {:else if page === "home" && saved.settings}
-    <Home days={saved.days} settings={saved.settings} {model} onchanged={refresh} />
+    <Home {...saved} settings={saved.settings} {model} onchanged={refresh} />
+  {:else if page === "days" && saved.settings}
+    <Days days={saved.days} settings={saved.settings} {model} onchanged={refresh} />
   {:else}
     {#if page === "setup"}
       <p>

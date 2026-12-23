@@ -15,6 +15,7 @@ const format = (value: number, least: number, most: number) =>
     maximumFractionDigits: most,
   }).format(value);
 
+export const showNumber = (value: number, places = 0) => format(value, places, places);
 export const showKcal = (kcal: number) => `${format(kcal, 0, 0)} kcal`;
 export const showWeight = (kg: number, unit: Unit, most = 2) =>
   `${format(kg / KG_PER[unit], 1, most)} ${unit}`;

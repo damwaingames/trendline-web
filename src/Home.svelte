@@ -1,32 +1,40 @@
 <script lang="ts">
 import { tick } from "svelte";
 import DayDialog from "./DayDialog.svelte";
-import { addDays, type Day, showDay, today } from "./days";
+import { addDays, showDay, today } from "./days";
 import EntryForm from "./EntryForm.svelte";
+import Graph from "./Graph.svelte";
 import type { Model } from "./model";
-import { showKcal, showWeight } from "./numbers";
-import type { Days, Settings } from "./records";
-import { findTargets } from "./targets";
+import { KG_PER, showKcal, showNumber } from "./numbers";
+import type { Days, Settings, Week } from "./records";
+import { saveWeek } from "./storage";
+import { explain, findTargets } from "./targets";
 
 type Props = {
   days: Days;
   settings: Settings;
+  weeks: readonly Week[];
   model: Model;
   onchanged: () => Promise<void>;
 };
-let { days, settings, model, onchanged }: Props = $props();
+let { days, settings, weeks, model, onchanged }: Props = $props();
+const id = $props.id();
 
-const MORE = 30;
-let shown = $state(MORE);
-let open = $state<{ day: Day | null } | null>(null);
+let another = $state(false);
 let status = $state("");
-let heading: HTMLElement;
+/** About accepting a target, which only makes sense until the next day. */
+let accepting = $state({ on: "", says: "" });
+let said = $state<HTMLElement>();
 
 let now = $state(today());
 let entry: EntryForm;
 const yesterday = $derived(addDays(now, -1));
-const logged = $derived([...days].sort(([a], [b]) => (a < b ? 1 : -1)));
-const targets = $derived(findTargets(model, settings, days, now));
+const trend = $derived(model.trend(days, settings.guess_kcal));
+const latest = $derived(trend.at(-1));
+const tdee = $derived(model.tdee(trend, days, settings.guess_kcal));
+const targets = $derived(findTargets(model, settings, days, weeks, trend, now));
+const offer = $derived(targets.kind === "ready" ? targets.offer : null);
+const accepted = $derived(targets.kind === "ready" ? targets.accepted : null);
 
 function movedOn(): boolean {
   const before = now;
@@ -39,12 +47,34 @@ function comeBack() {
   if (document.visibilityState === "visible" && !entry.isTyping()) movedOn();
 }
 
-async function closed() {
-  const { day } = open ?? {};
-  open = null;
+/** Only what they can see, in case it's a new day or another tab has changed something. */
+async function accept(seen: Week) {
+  if (now !== today() && entry.isTyping()) {
+    return say(
+      "It's a new day. Save or clear what you've typed above, then come back.",
+    );
+  }
+  await onchanged();
+  movedOn();
   await tick();
-  // Its button has gone, so there's nothing for the browser to go back to.
-  if (day && !days.has(day)) heading.focus();
+  if (!offer) return say("There's nothing to accept any more.");
+  if (JSON.stringify(offer) !== JSON.stringify(seen)) {
+    return say("This has changed since you opened it. Check it, then accept it.");
+  }
+  try {
+    await saveWeek(offer);
+  } catch {
+    return say("This couldn't be saved. Try again.");
+  }
+  await onchanged();
+  await say(`Accepted: ${showKcal(seen.kcal)} a day.`);
+}
+
+async function say(says: string) {
+  accepting = { on: now, says };
+  await tick();
+  // The button they pressed may have gone.
+  said?.focus();
 }
 </script>
 
@@ -61,85 +91,131 @@ async function closed() {
     {settings}
     {model}
     {movedOn}
+    shrinks
     onsaved={onchanged}
   />
-</section>
-
-<section class="card">
-  <h2>Targets</h2>
-  {#if targets.kind === "supervised"}
-    <p>
-      Your care team's target is <strong>{showKcal(targets.kcal)}</strong> a day. The
-      app doesn't set any of its own.
-    </p>
-  {:else if targets.kind === "waiting"}
-    <p>
-      They can start on <strong>{showDay(targets.until, now)}</strong> if you keep
-      logging weight and food. That's
-      {targets.days === 1 ? "1 day" : `${targets.days} days`} from now.
-    </p>
-    <p>
-      If you know roughly what you burn a day, add it in
-      <a href="#settings">settings</a>
-      and there's no wait.
-    </p>
-  {:else if targets.kind === "no weight"}
-    <p>These need at least one weigh-in.</p>
-  {:else}
-    <p>There's enough here to work them out. A later version will show them.</p>
-  {/if}
-</section>
-
-<section class="card">
-  <h2 tabindex="-1" bind:this={heading}>Logged days</h2>
-  <button
-    type="button"
-    class="quiet"
-    onclick={() => {
-      open = { day: null };
-    }}
-  >
-    Log another day
-  </button>
+  <div class="links">
+    <button
+      type="button"
+      class="quiet"
+      onclick={() => {
+        another = true;
+      }}
+    >
+      Log another day
+    </button>
+    <a href="#days">Logged days</a>
+  </div>
   <p class="status" role="status">{status}</p>
-  {#if logged.length}
-    <ul class="days">
-      {#each logged.slice(0, shown) as [day, { weight_kg, kcal }] (day)}
-        <li>
-          <button
-            type="button"
-            onclick={() => {
-              open = { day };
-            }}
-          >
-            <span class="day">{showDay(day, now)}</span>
-            <span
-              >{weight_kg === null ? "" : showWeight(weight_kg, settings.unit, 1)}</span
-            >
-            <span>{kcal === null ? "" : showKcal(kcal)}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-    {#if logged.length > shown}
-      <button
-        type="button"
-        class="quiet"
-        onclick={() => {
-          shown += MORE;
-        }}
-      >
-        Show more
-      </button>
+</section>
+
+{#if offer}
+  <section class="card" aria-labelledby="{id}-offer">
+    <h2 id="{id}-offer">
+      {accepted ? "New weekly target" : "Your first weekly target"}
+    </h2>
+    <p class="figure">{showKcal(offer.kcal)} a day</p>
+    {#if accepted}
+      <p>
+        {accepted.kcal === offer.kcal
+          ? "That's the same as now."
+          : `It's ${showKcal(accepted.kcal)} now, and stays that until you accept this.`}
+      </p>
+    {/if}
+    {#each explain(offer, settings.unit) as text (text)}
+      <p>{text}</p>
+    {/each}
+    <p>
+      {offer.start < offer.since
+        ? `This is for the rest of the week, up to ${showDay(addDays(offer.start, 6), now)}. The days before today keep the target they had.`
+        : `This is from ${showDay(offer.start, now)} to ${showDay(addDays(offer.start, 6), now)}.`}
+    </p>
+    <button type="button" onclick={() => accept(offer)}>Accept</button>
+  </section>
+{/if}
+{#if accepting.on === now && accepting.says}
+  <p tabindex="-1" class="said" bind:this={said}>{accepting.says}</p>
+{/if}
+
+<section class="card" aria-labelledby="{id}-trend">
+  <h2 id="{id}-trend">Trend weight</h2>
+  {#if latest}
+    <p class="figure large">
+      {showNumber(latest.trend_kg / KG_PER[settings.unit], 1)}
+      <span>{settings.unit}</span>
+    </p>
+    {#if latest.date !== now}
+      <p>Your last weigh-in was on {showDay(latest.date, now)}.</p>
+    {/if}
+    {#if trend.length > 1}
+      <Graph {trend} unit={settings.unit} {now} />
     {/if}
   {:else}
-    <p>Nothing yet.</p>
+    <p>This needs at least one weigh-in.</p>
   {/if}
 </section>
 
-{#if open}
+{#if !offer || accepted}
+  <section class="card" aria-labelledby="{id}-target">
+    <h2 id="{id}-target">This week's target</h2>
+    {#if targets.kind === "supervised"}
+      <p class="figure">{showKcal(targets.kcal)} a day</p>
+      <p>This is from your care team. The app doesn't set any of its own.</p>
+    {:else if targets.kind === "waiting"}
+      <p>
+        The first one can start on <strong>{showDay(targets.until, now)}</strong> if you
+        keep logging weight and food. That's
+        {targets.days === 1 ? "1 day" : `${targets.days} days`} from now.
+      </p>
+      <p>
+        If you know roughly what you burn a day, add it in
+        <a href="#settings">settings</a>
+        and there's no wait.
+      </p>
+    {:else if targets.kind === "no weight"}
+      <p>This needs at least one weigh-in.</p>
+    {:else if accepted}
+      <p class="figure">{showKcal(accepted.kcal)} a day</p>
+      {#if offer}
+        <p>There's a new one to accept above.</p>
+      {:else}
+        {#each explain(accepted, settings.unit) as text (text)}
+          <p>{text}</p>
+        {/each}
+        <p>The next one is due on {showDay(addDays(accepted.start, 7), now)}.</p>
+      {/if}
+    {/if}
+  </section>
+{/if}
+
+<section class="card" aria-labelledby="{id}-tdee">
+  <h2 id="{id}-tdee">TDEE</h2>
+  {#if tdee}
+    <p class="figure">{showKcal(tdee.kcal)}</p>
+    <p>
+      That's roughly what you burn in a day. It's likely between
+      {showNumber(tdee.low)} and {showKcal(tdee.high)}.
+    </p>
+    {#if tdee.mostly_guess}
+      <p>This is still mostly a guess. Logging your food on more days will help.</p>
+    {/if}
+    {#if targets.kind === "ready" && targets.eats_more_unlogged}
+      <p>
+        On days you don't log, you seem to eat more or move less. Logging them would
+        make this more accurate. Rough figures are fine if they aren't usually too low.
+      </p>
+    {/if}
+  {:else}
+    <p>
+      This is roughly what you burn in a day. It needs
+      {trend.length ? "some food logged" : "at least one weigh-in"}.
+    </p>
+  {/if}
+</section>
+
+{#if another}
   <DayDialog
-    day={open.day}
+    day={null}
     {days}
     {settings}
     {model}
@@ -147,6 +223,8 @@ async function closed() {
       status = what;
       return onchanged();
     }}
-    onclose={closed}
+    onclose={() => {
+      another = false;
+    }}
   />
 {/if}
