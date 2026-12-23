@@ -1,4 +1,4 @@
-import type { Day } from "./days";
+import { addDays, type Day, MOST_AHEAD } from "./days";
 
 export type Unit = "kg" | "lb";
 
@@ -46,6 +46,14 @@ export type Week = Aim & {
   /** What they'd gain in a week at that TDEE, or lose if it's negative. */
   change_kg: number;
 };
+
+/**
+ * Whether a week could have been given by today. If their device's date was ahead when they
+ * accepted one, it starts too late, or was given too late. Before that was noticed here,
+ * the app could offer the same week again, so one can also start long after it was given.
+ */
+export const isPossible = ({ start, since }: Week, today: Day) =>
+  since <= addDays(today, MOST_AHEAD) && start <= addDays(since, MOST_AHEAD);
 
 /** Everything they'd lose without a backup. */
 export interface Records {

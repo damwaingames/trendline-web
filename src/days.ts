@@ -5,6 +5,8 @@
 export type Day = string;
 
 export const FIRST_DAY: Day = "1950-01-01";
+/** How far after today a saved day can be, as people can fly west over the date line. */
+export const MOST_AHEAD = 2;
 const MS = 24 * 60 * 60 * 1000;
 
 export function dayOf(moment: Date): Day {

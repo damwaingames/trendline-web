@@ -210,12 +210,13 @@ test("restores what's logged and accepted while the date was wrong", async ({
   await restore(page, text);
   expect(await records(page)).toEqual(early);
 
-  // It offers that week again, so it's given long before it starts.
-  await page.getByRole("button", { name: "Accept" }).click();
-  await expect
-    .poll(async () => (await database(page)).weeks)
-    .toMatchObject([{ start: date(30), since: date(0) }]);
-  await move(page, browser, 0);
+  // The app used to offer that week again, so it was given long before it starts.
+  await restore(page, {
+    ...file,
+    weeks: [{ ...week, start: date(30), since: date(0) }],
+  });
+  const again = await move(page, browser, 0);
+  expect(again.weeks).toMatchObject([{ start: date(30), since: date(0) }]);
 });
 
 test("restores a target far from what they burn", async ({ page, browser }) => {
