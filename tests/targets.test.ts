@@ -326,7 +326,7 @@ test("needs a weigh-in", async ({ page }) => {
   await page.getByRole("button", { name: /Mon 5 January/ }).click();
   await page.getByRole("button", { name: "Remove" }).click();
   await page.getByRole("button", { name: "Remove" }).click();
-  await page.getByRole("link", { name: "Back" }).click();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
   for (const name of ["Trend weight", "This week's target"]) {
     await expect(card(page, name)).toContainText("This needs at least one weigh-in.");
   }

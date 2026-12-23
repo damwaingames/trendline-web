@@ -15,6 +15,14 @@ export function dayOf(moment: Date): Day {
 
 export const today = () => dayOf(new Date());
 
+/** Whether it's a date that exists, written the way they're saved. */
+export function isDay(value: unknown): value is Day {
+  if (typeof value !== "string" || !/^\d{4}-\d\d-\d\d$/.test(value)) return false;
+  const moment = Date.parse(value);
+  // Some browsers read 30 February as 2 March.
+  return !Number.isNaN(moment) && new Date(moment).toISOString().startsWith(value);
+}
+
 // Every day in UTC is 24 hours long, so these can't be an hour out.
 export const daysBetween = (first: Day, last: Day) =>
   (Date.parse(last) - Date.parse(first)) / MS;

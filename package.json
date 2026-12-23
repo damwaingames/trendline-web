@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "preview": "vite build && vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "test": "vite build && playwright test",
-    "check": "svelte-check --fail-on-warnings && tsc -p tsconfig.node.json"
+    "check": "svelte-check --fail-on-warnings && tsc -p tsconfig.node.json && tsc -p offline"
   },
   "packageManager": "pnpm@12.29.0",
   "devDependencies": {

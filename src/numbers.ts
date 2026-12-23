@@ -9,6 +9,12 @@ export const USUAL_FLOOR = 1500;
 
 export type Read = { value: number } | { problem: string };
 
+export const isWeight = (kg: number) => kg > 0 && kg < MAX_KG;
+export const isChange = (kg: number) => Math.abs(kg) <= MAX_KG;
+export const isKcal = (value: number, least: number, most = MAX_KCAL) =>
+  Number.isInteger(value) && value >= least && value <= most;
+export const isRate = (percent: number) => percent > 0 && percent <= 100;
+
 const format = (value: number, least: number, most: number) =>
   new Intl.NumberFormat("en-GB", {
     minimumFractionDigits: least,
@@ -19,6 +25,13 @@ export const showNumber = (value: number, places = 0) => format(value, places, p
 export const showKcal = (kcal: number) => `${format(kcal, 0, 0)} kcal`;
 export const showWeight = (kg: number, unit: Unit, most = 2) =>
   `${format(kg / KG_PER[unit], 1, most)} ${unit}`;
+
+export const weightLimit = (unit: Unit) =>
+  `Weight has to be above 0 and under ${format(MAX_KG / KG_PER[unit], 0, 0)} ${unit}.`;
+export const kcalLimit = (least: number, most = MAX_KCAL) =>
+  `This has to be from ${format(least, 0, 0)} to ${showKcal(most)}.`;
+export const CHANGE_LIMIT = `This has to be up to ${format(MAX_KG, 0, 0)} kg either way.`;
+export const RATE_LIMIT = "This has to be above 0% and up to 100% a week.";
 
 /** What goes in a box to be changed, so it has no unit or commas. */
 export const typedWeight = (kg: number | null, unit: Unit) =>
@@ -39,9 +52,7 @@ export function readWeight(text: string, unit: Unit): Read {
   if (Number.isNaN(typed))
     return { problem: "Type your weight as a number, like 80.4." };
   const value = typed * KG_PER[unit];
-  if (value > 0 && value < MAX_KG) return { value };
-  const most = format(MAX_KG / KG_PER[unit], 0, 0);
-  return { problem: `Weight has to be above 0 and under ${most} ${unit}.` };
+  return isWeight(value) ? { value } : { problem: weightLimit(unit) };
 }
 
 function readWhole(text: string, least: number): Read {
@@ -50,10 +61,7 @@ function readWhole(text: string, least: number): Read {
   if (!Number.isInteger(value) || /\.\d{3}$/.test(text.trim())) {
     return { problem: "Type calories as a whole number, like 2100." };
   }
-  if (value >= least && value <= MAX_KCAL) return { value };
-  return {
-    problem: `This has to be from ${format(least, 0, 0)} to ${showKcal(MAX_KCAL)}.`,
-  };
+  return isKcal(value, least) ? { value } : { problem: kcalLimit(least) };
 }
 
 export const readFood = (text: string) => readWhole(text, 0);
@@ -64,6 +72,5 @@ export const readFloor = (text: string) => readWhole(text, LOWEST_FLOOR);
 export function readRate(text: string): Read {
   const value = toNumber(text.replace("%", ""));
   if (Number.isNaN(value)) return { problem: "Type a number, like 0.4." };
-  if (value > 0 && value <= 100) return { value };
-  return { problem: "This has to be above 0% and up to 100% a week." };
+  return isRate(value) ? { value } : { problem: RATE_LIMIT };
 }

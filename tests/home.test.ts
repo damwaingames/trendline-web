@@ -7,13 +7,16 @@ import {
   date,
   dialog,
   hold,
+  IPHONE,
   isHeld,
   on,
   openDays,
+  pretend,
   save,
   saved,
   setUp,
   slowDatabase,
+  upload,
   weight,
 } from "./app";
 
@@ -115,7 +118,7 @@ test("keeps what's typed while they look at another page", async ({ page }) => {
   await weight(page).fill("80.1");
   await calories(page).fill("2100");
   await openDays(page);
-  await page.getByRole("link", { name: "Back" }).click();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect(weight(page)).toHaveValue("80.1");
   await expect(calories(page)).toHaveValue("2100");
 
@@ -134,7 +137,7 @@ test("doesn't move what's typed to another day while they look at another page",
   await weight(page).fill("80.1");
   await openDays(page);
   await page.clock.setFixedTime(on(1));
-  await page.getByRole("link", { name: "Back" }).click();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect(page.getByText("Weight today, Mon 5 January")).toBeVisible();
   await expect(weight(page)).toHaveValue("80.1");
   await save(page);
@@ -152,7 +155,7 @@ test("doesn't move what's typed to another day while they look at another page",
   // Nothing's typed now, so it moves on.
   await openDays(page);
   await page.clock.setFixedTime(on(2));
-  await page.getByRole("link", { name: "Back" }).click();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect(page.getByText("Weight today, Wed 7 January")).toBeVisible();
   await expect(weight(page)).toHaveValue("");
 });
@@ -187,7 +190,7 @@ test("logs another day next to a link to the rest", async ({ page }) => {
   await expect(log.getByRole("link", { name: "Logged days" })).toBeVisible();
   await openDays(page);
   await expect(page.getByRole("button", { name: /Sat 3 January/ })).toBeVisible();
-  await page.getByRole("link", { name: "Back" }).click();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect(weight(page)).toBeVisible();
 });
 
@@ -215,8 +218,9 @@ test("reaches everything by keyboard, in order", async ({ page, browserName }) =
     );
   };
   await page.getByRole("link", { name: "Settings", exact: true }).focus();
-  for (let n = 0; n < 9; n++) await next();
+  for (let n = 0; n < 10; n++) await next();
   expect(reached).toEqual([
+    "save a backup",
     "Change today's weight and yesterday's calories",
     "Log another day",
     "Logged days",
@@ -237,6 +241,8 @@ test("reaches everything by keyboard, in order", async ({ page, browserName }) =
 test("fits a narrow phone with text at 200%, in light and dark", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.clock.setFixedTime(on(100));
+  // It has the most to say about installing.
+  await pretend(page, IPHONE, 5);
   await setUp(page, { unit: "lb", weight: "1540.2", burn: "2600" });
   // One left out, so everything on the graph is there.
   const days = Array.from({ length: 100 }, (_, day) => ({
@@ -245,6 +251,14 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
     kcal: 21000,
   }));
   await comeBack(page, days);
+  const backup = {
+    app: "trendline",
+    format: 1,
+    made: date(100),
+    settings: { unit: "kg", guess_kcal: null, plan: { kind: "supervised", kcal: 800 } },
+    days: days.slice(9),
+    weeks: [],
+  };
   const colours = new Set<string>();
   const fits = async (where: string) => {
     const wide = await page.evaluate(() =>
@@ -288,6 +302,14 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       await fits(`supervised settings ${where}`);
       await page.getByRole("checkbox", { name: "medical supervision" }).uncheck();
       await fits(`settings ${where}`);
+      await page.goto("/#backup");
+      await enlarge();
+      await page.getByLabel("Backup file").setInputFiles(upload("{}"));
+      await expect(page.getByRole("alert")).toContainText("isn't a trendline backup");
+      await fits(`wrong file ${where}`);
+      await page.getByLabel("Backup file").setInputFiles(upload(backup));
+      await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+      await fits(`backup ${where}`);
       colours.add(
         await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
       );

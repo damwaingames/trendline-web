@@ -1,18 +1,23 @@
 /** Everything the app saves, in IndexedDB. */
+import { hold } from "./busy";
 import { addDays, type Day } from "./days";
 import {
   type Changes,
-  type Days,
   isEmpty,
   type Logged,
   NOTHING,
+  type Records,
   type Settings,
   type Week,
 } from "./records";
 
 const NAME = "trendline";
 const VERSION = 2;
+// These are all kept in the settings store. The last two are about this browser, so they
+// aren't in backups.
 const SETTINGS = "settings";
+const LAST_BACKUP = "last backup";
+const NO_INSTALL = "don't suggest installing";
 
 type SavedDay = Logged & { date: Day };
 
@@ -52,28 +57,39 @@ async function transact<Result>(
   mode: IDBTransactionMode,
   work: (stores: Stores) => () => Result,
 ): Promise<Result> {
-  const database = await open();
+  const release = mode === "readwrite" ? hold() : () => {};
   try {
-    return await new Promise((resolve, reject) => {
-      const transaction = database.transaction(["days", "settings", "weeks"], mode);
-      const result = work({
-        days: transaction.objectStore("days"),
-        settings: transaction.objectStore("settings"),
-        weeks: transaction.objectStore("weeks"),
+    const database = await open();
+    try {
+      return await new Promise((resolve, reject) => {
+        const transaction = database.transaction(["days", "settings", "weeks"], mode);
+        transaction.onabort = () => reject(transaction.error);
+        try {
+          const result = work({
+            days: transaction.objectStore("days"),
+            settings: transaction.objectStore("settings"),
+            weeks: transaction.objectStore("weeks"),
+          });
+          transaction.oncomplete = () => resolve(result());
+        } catch (error) {
+          // Otherwise, what it did before this would still be saved.
+          reject(error);
+          transaction.abort();
+        }
       });
-      transaction.oncomplete = () => resolve(result());
-      transaction.onabort = () => reject(transaction.error);
-    });
+    } finally {
+      database.close();
+    }
   } finally {
-    database.close();
+    release();
   }
 }
 
-export interface Saved {
+export interface Saved extends Omit<Records, "settings"> {
   settings: Settings | null;
-  days: Days;
-  /** Each week they've accepted a target for, oldest first. */
-  weeks: readonly Week[];
+  /** The day the last backup was made, if there's been one. */
+  last_backup: Day | null;
+  suggest_install: boolean;
 }
 
 export const readAll = (): Promise<Saved> =>
@@ -81,10 +97,14 @@ export const readAll = (): Promise<Saved> =>
     const settings: IDBRequest<Settings | undefined> = stores.settings.get(SETTINGS);
     const days: IDBRequest<SavedDay[]> = stores.days.getAll();
     const weeks: IDBRequest<Week[]> = stores.weeks.getAll();
+    const last: IDBRequest<Day | undefined> = stores.settings.get(LAST_BACKUP);
+    const hidden: IDBRequest<true | undefined> = stores.settings.get(NO_INSTALL);
     return () => ({
       settings: settings.result ?? null,
       days: new Map(days.result.map(({ date, ...logged }) => [date, logged])),
       weeks: weeks.result,
+      last_backup: last.result ?? null,
+      suggest_install: !hidden.result,
     });
   });
 
@@ -120,6 +140,43 @@ export const saveWeek = (week: Week): Promise<void> =>
     stores.weeks.put(week);
     return () => undefined;
   });
+
+export const saveLastBackup = (day: Day): Promise<void> =>
+  transact("readwrite", (stores) => {
+    stores.settings.put(day, LAST_BACKUP);
+    return () => undefined;
+  });
+
+export const stopSuggestingInstall = (): Promise<void> =>
+  transact("readwrite", (stores) => {
+    stores.settings.put(true, NO_INSTALL);
+    return () => undefined;
+  });
+
+/** Swaps everything for what's in a backup, or changes nothing if any of it fails. */
+export const replaceAll = (records: Records, made: Day): Promise<void> =>
+  transact("readwrite", (stores) => {
+    stores.days.clear();
+    stores.weeks.clear();
+    stores.settings.put(records.settings, SETTINGS);
+    stores.settings.put(made, LAST_BACKUP);
+    for (const [date, logged] of records.days) stores.days.put({ ...logged, date });
+    for (const week of records.weeks) stores.weeks.put(week);
+    return () => undefined;
+  });
+
+/**
+ * Asks the browser not to delete everything when it needs space. Firefox shows a pop-up
+ * for this, so it isn't asked.
+ */
+export async function askToKeep() {
+  if (navigator.userAgent.includes("Firefox/")) return;
+  try {
+    if (!(await navigator.storage.persisted())) await navigator.storage.persist();
+  } catch {
+    // It's only a request, so nothing depends on it.
+  }
+}
 
 /** The page that was here before the app saved when it was first opened. */
 export function deletePlaceholder() {

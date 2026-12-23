@@ -1,13 +1,16 @@
 <script lang="ts">
 import { tick } from "svelte";
+import Backup from "./Backup.svelte";
+import { hold } from "./busy";
 import Days from "./Days.svelte";
 import { today } from "./days";
 import Home from "./Home.svelte";
+import { wayToInstall } from "./install.svelte";
 import { loadModel, type Model } from "./model";
 import { readWeight, typedWeight } from "./numbers";
 import type { Typed, Unit } from "./records";
 import Setup from "./Setup.svelte";
-import { deletePlaceholder, readAll, type Saved } from "./storage";
+import { askToKeep, deletePlaceholder, readAll, type Saved } from "./storage";
 
 let model = $state.raw<Model>();
 let saved = $state.raw<Saved>();
@@ -25,8 +28,14 @@ const TITLES = {
   home: "trendline",
   days: "Logged days",
   settings: "Settings",
+  backup: "Backup",
 };
+const way = $derived(wayToInstall());
+const isTyping = $derived(Object.keys(typed).length > 0);
+$effect(() => (isTyping ? hold() : undefined));
+
 const page = $derived.by(() => {
+  if (hash === "#backup") return "backup";
   if (!saved?.settings) return "setup";
   return hash === "#settings" ? "settings" : hash === "#days" ? "days" : "home";
 });
@@ -61,6 +70,7 @@ function changeUnit(from: Unit, to: Unit) {
 async function start() {
   deletePlaceholder();
   await refresh();
+  if (saved?.settings) askToKeep();
   try {
     model = await loadModel();
   } catch {
@@ -77,6 +87,7 @@ async function show(where: string) {
 
 async function settingsSaved() {
   await refresh();
+  askToKeep();
   if (location.hash === "#settings") location.hash = "#home";
   else await show(location.hash);
 }
@@ -97,17 +108,22 @@ start();
   </h1>
   {#if page === "home"}
     <a class="button quiet" href="#settings">Settings</a>
-  {:else if page === "days"}
+  {:else if page === "days" || page === "backup"}
     <a class="button quiet" href="#home">Back</a>
   {/if}
 </header>
 
 <main>
-  <aside class="notice" aria-label="Not ready yet">
+  <aside class="notice" aria-label="Not finished yet">
     <p>
-      <strong>This app isn't ready yet.</strong> What you log is only saved in this
-      browser, and an update could lose it. Keep a copy of anything you need somewhere
-      else.
+      <strong>This app isn't finished yet.</strong> What you log is only saved on this
+      device, so
+      {#if saved?.settings && page !== "backup"}
+        <a href="#backup">save a backup</a>
+      {:else}
+        save a backup
+      {/if}
+      now and then.
     </p>
   </aside>
 
@@ -126,14 +142,32 @@ start();
     />
   {:else if page === "days" && saved.settings}
     <Days days={saved.days} settings={saved.settings} {model} onchanged={refresh} />
+  {:else if page === "backup"}
+    <Backup {saved} {model} onchanged={refresh} />
   {:else}
     {#if page === "setup"}
       <p>
         Weekly calorie targets, worked out from the weight and food you log. There's no
         account.
       </p>
+      {#if way === "home screen"}
+        <p>
+          If you want this on your Home Screen, add it before you start: tap your
+          browser's Share button, then Add to Home Screen. It doesn't share entries with
+          your browser.
+        </p>
+      {:else if way === "dock"}
+        <p>
+          If you want this in your Dock, add it before you start: in Safari's menus,
+          choose File, then Add to Dock. It doesn't share entries with Safari.
+        </p>
+      {/if}
+      <p>If you have a backup, <a href="#backup">restore it</a> instead.</p>
     {/if}
     <Setup settings={saved.settings} {latest_kg} onsaved={settingsSaved} />
+    {#if page === "settings"}
+      <p><a class="button quiet" href="#backup">Back up or restore</a></p>
+    {/if}
   {/if}
 </main>
 

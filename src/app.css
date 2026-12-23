@@ -322,6 +322,44 @@ button,
   font-size: min(1.5rem, 9vw);
 }
 
+input[type="file"] {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  color: inherit;
+  font: inherit;
+}
+
+input[type="file"]::file-selector-button {
+  min-height: 3rem;
+  margin: 0 0.75rem 0 0;
+  padding: 0.5rem min(1.25rem, 5vw);
+  border: 1px solid var(--plum);
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--plum);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+ol {
+  margin: 0.5rem 0 1rem;
+  padding-left: 1.5rem;
+}
+
+li + li {
+  margin-top: 0.375rem;
+}
+
+.question .status:not(:empty) {
+  margin-top: 1rem;
+}
+
+.done {
+  font-weight: 600;
+}
+
 .said {
   padding: 0 1rem;
   font-weight: 600;

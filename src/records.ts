@@ -47,6 +47,14 @@ export type Week = Aim & {
   change_kg: number;
 };
 
+/** Everything they'd lose without a backup. */
+export interface Records {
+  settings: Settings;
+  days: Days;
+  /** Each week they've accepted a target for, oldest first. */
+  weeks: readonly Week[];
+}
+
 /** What's in the boxes for a day, if it isn't what's saved. */
 export type Typed = Partial<Record<keyof Logged, string>>;
 
