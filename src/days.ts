@@ -1,0 +1,35 @@
+/**
+ * A calendar date where the person is, such as "2026-01-31". It isn't a moment in time,
+ * so it stays the same when the clocks change or they travel. They sort as text.
+ */
+export type Day = string;
+
+export const FIRST_DAY: Day = "1950-01-01";
+const MS = 24 * 60 * 60 * 1000;
+
+export function dayOf(moment: Date): Day {
+  const year = String(moment.getFullYear()).padStart(4, "0");
+  const month = String(moment.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}-${String(moment.getDate()).padStart(2, "0")}`;
+}
+
+export const today = () => dayOf(new Date());
+
+// Every day in UTC is 24 hours long, so these can't be an hour out.
+export const daysBetween = (first: Day, last: Day) =>
+  (Date.parse(last) - Date.parse(first)) / MS;
+export const addDays = (day: Day, count: number): Day =>
+  new Date(Date.parse(day) + count * MS).toISOString().slice(0, 10);
+
+/** "Tue 22 December", with the year if it isn't this one. */
+export function showDay(day: Day, now: Day): string {
+  const format = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "long",
+    year: day.slice(0, 4) === now.slice(0, 4) ? undefined : "numeric",
+    timeZone: "UTC",
+  });
+  // Some browsers put a comma after the weekday, but only with a year.
+  return format.format(Date.parse(day)).replace(",", "");
+}

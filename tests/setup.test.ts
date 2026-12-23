@@ -1,0 +1,109 @@
+import { expect, test } from "@playwright/test";
+import { database, fillIn, logged, problems, setUp, start } from "./app";
+
+test("saves setup, with weight in kg whichever unit they use", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 0, 5, 9));
+  await setUp(page, { unit: "lb", weight: "180", burn: "2,400" });
+  await expect(logged(page)).toHaveText(/Mon 5 January\s*180.0 lb/);
+  const { version, days, settings } = await database(page);
+  expect(version).toBe(1);
+  expect(days).toEqual([
+    { date: "2026-01-05", weight_kg: 180 * 0.45359237, kcal: null },
+  ]);
+  expect(settings).toEqual([
+    {
+      unit: "lb",
+      guess_kcal: 2400,
+      plan: { kind: "own", goal: "lose", rate: 0.5, floor_kcal: 1500 },
+    },
+  ]);
+});
+
+test("starts the calorie floor at 1,500 and refuses less than 1,200", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const floor = page.getByLabel("Calorie floor");
+  await expect(floor).toHaveValue("1500");
+  await fillIn(page, { floor: "1199" });
+  await start(page);
+  await expect(problems(page)).toHaveText(
+    "This has to be from 1,200 to 1,000,000 kcal.",
+  );
+  await expect(floor).toBeFocused();
+  await floor.fill("1200");
+  await start(page);
+  await expect(logged(page)).toHaveCount(1);
+});
+
+test("says what each limit is", async ({ page }) => {
+  await page.goto("/");
+  await fillIn(page, { weight: "700", burn: "1000001" });
+  await page.getByRole("radio", { name: "Another number" }).check();
+  await page.getByLabel("% of your weight").fill("101");
+  await start(page);
+  await expect(problems(page)).toHaveText([
+    "Weight has to be above 0 and under 700 kg.",
+    "This has to be above 0% and up to 100% a week.",
+    "This has to be from 1 to 1,000,000 kcal.",
+  ]);
+  await expect(page.getByLabel("Weight today")).toBeFocused();
+});
+
+test("shows how fast in their unit, and asks for no rate to stay the same", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await fillIn(page, { weight: "80" });
+  await expect(page.getByText("about 0.4 kg a week")).toBeVisible();
+  await page.getByRole("radio", { name: "lb", exact: true }).check();
+  await page.getByLabel("Weight today").fill("180");
+  await expect(page.getByText("about 0.9 lb a week")).toBeVisible();
+  await page.getByRole("radio", { name: "Stay about the same" }).check();
+  await expect(page.getByRole("group", { name: "How fast" })).toBeHidden();
+});
+
+test("swaps the app's targets for the care team's", async ({ page }) => {
+  await page.goto("/");
+  await fillIn(page, { careTeam: "800" });
+  for (const name of ["Goal", "How fast"]) {
+    await expect(page.getByRole("group", { name })).toBeHidden();
+  }
+  await expect(page.getByLabel("Calorie floor")).toBeHidden();
+  await start(page);
+  await expect(
+    page.getByText("Your care team's target is 800 kcal a day."),
+  ).toBeVisible();
+  const { settings } = await database(page);
+  expect(settings).toEqual([
+    { unit: "kg", guess_kcal: null, plan: { kind: "supervised", kcal: 800 } },
+  ]);
+});
+
+test("works by keyboard alone, and settings can be changed later", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName === "webkit",
+    "Tab skips links and buttons in Safari by default",
+  );
+  await page.goto("/");
+  await expect(page.getByLabel("Weight today")).toBeVisible();
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key);
+  };
+  await press("Tab", "Tab");
+  await page.keyboard.type("80.4");
+  await press("Tab", "Space", "Tab", "Space", "ArrowDown", "Enter");
+  await expect(logged(page)).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "trendline" })).toBeFocused();
+
+  await press("Tab", "Enter");
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeFocused();
+  await expect(page.getByRole("radio", { name: "Lose weight" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "0.5% a week" })).toBeChecked();
+  await press("Tab", "ArrowDown");
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(logged(page)).toContainText("177.3 lb");
+});

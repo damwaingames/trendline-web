@@ -1,30 +1,51 @@
 import { expect, test } from "@playwright/test";
+import { calories, logged, save, setUp, weight } from "./app";
 
-test("runs trendline-core and has no errors in the console", async ({ page }) => {
+test("has no errors in the console all the way through", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => {
     if (["error", "warning"].includes(message.type())) problems.push(message.text());
   });
 
-  await page.goto("/");
-  await expect(page.getByText("This app isn't ready to use yet.")).toBeVisible();
-  // From trendline-core in Python, with the same entries.
-  await expect(page.getByTestId("example")).toContainText("79.4 kg");
-  await expect(page.getByTestId("example")).toContainText("2,475 kcal");
-  await expect(page.getByTestId("first-opened")).toContainText("you first opened");
+  await setUp(page);
+  await weight(page).fill("80.2");
+  await calories(page).fill("2100");
+  await save(page);
+  await expect(logged(page)).toHaveCount(2);
+  await logged(page).first().getByRole("button").click();
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(logged(page)).toHaveCount(2);
   expect(problems).toEqual([]);
 });
 
-test("still has the saved time after a reload", async ({ page }) => {
-  await page.clock.setFixedTime(new Date(2026, 0, 5, 9, 30));
+test("says it isn't ready and that entries could be lost", async ({ page }) => {
+  const notice = page.getByRole("complementary", { name: "Not ready yet" });
   await page.goto("/");
-  const saved = page.getByTestId("first-opened");
-  await expect(saved).toContainText("5 January 2026 at 09:30");
+  await expect(notice).toContainText("This app isn't ready yet.");
+  await setUp(page);
+  await expect(notice).toContainText("an update could lose it");
+});
 
-  await page.clock.setFixedTime(new Date(2026, 0, 6, 18, 0));
-  await page.reload();
-  await expect(saved).toContainText("5 January 2026 at 09:30");
+test("deletes the database from the placeholder page", async ({ page }) => {
+  await page.goto("/icon.svg");
+  const names = () =>
+    page.evaluate(async () => (await indexedDB.databases()).map(({ name }) => name));
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open("trendline-placeholder", 1);
+        request.onsuccess = () => {
+          request.result.close();
+          resolve();
+        };
+      }),
+  );
+  expect(await names()).toContain("trendline-placeholder");
+  await page.goto("/");
+  await expect.poll(names).toEqual(["trendline"]);
 });
 
 test("only loads files from its own site", async ({ page, baseURL }) => {

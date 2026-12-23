@@ -4,6 +4,10 @@ on:
   push:
     branches: ["**"]
 
+# One at a time for each branch, so an older merge can't deploy over a newer one.
+concurrency:
+  group: checks-${{ github.ref }}
+
 permissions:
   contents: read
 
@@ -47,8 +51,6 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
-    concurrency:
-      group: pages
     steps:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deploy
