@@ -2,5 +2,24 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "formatter": { "indentStyle": "space", "lineWidth": 88 },
-  "html": { "experimentalFullSupportEnabled": true, "formatter": { "enabled": true } }
+  "html": { "experimentalFullSupportEnabled": true, "formatter": { "enabled": true } },
+  "overrides": [
+    {
+      "includes": ["src/**", "!src/model.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "trendline-core": "Ask model.ts instead. It's the only module with day numbers, codes and NaN."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

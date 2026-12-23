@@ -1,0 +1,68 @@
+/** Reading and showing numbers. The limits are trendline-core's, apart from the floor's. */
+import type { Unit } from "./records";
+
+export const KG_PER: Record<Unit, number> = { kg: 1, lb: 0.45359237 };
+const MAX_KG = 700;
+const MAX_KCAL = 1_000_000;
+export const LOWEST_FLOOR = 1200;
+export const USUAL_FLOOR = 1500;
+
+export type Read = { value: number } | { problem: string };
+
+const format = (value: number, least: number, most: number) =>
+  new Intl.NumberFormat("en-GB", {
+    minimumFractionDigits: least,
+    maximumFractionDigits: most,
+  }).format(value);
+
+export const showKcal = (kcal: number) => `${format(kcal, 0, 0)} kcal`;
+export const showWeight = (kg: number, unit: Unit, most = 2) =>
+  `${format(kg / KG_PER[unit], 1, most)} ${unit}`;
+
+/** What goes in a box to be changed, so it has no unit or commas. */
+export const typedWeight = (kg: number | null, unit: Unit) =>
+  kg === null ? "" : String(Number((kg / KG_PER[unit]).toFixed(2)));
+export const typedNumber = (value: number | null) =>
+  value === null ? "" : String(value);
+
+/** 2,100 is two thousand, but 80,5 is eighty and a half, as many keypads type it. */
+function toNumber(text: string): number {
+  let plain = text.replace(/\s/g, "");
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(plain)) plain = plain.replaceAll(",", "");
+  else if (/^-?\d+,\d+$/.test(plain)) plain = plain.replace(",", ".");
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : Number.NaN;
+}
+
+export function readWeight(text: string, unit: Unit): Read {
+  const typed = toNumber(text);
+  if (Number.isNaN(typed))
+    return { problem: "Type your weight as a number, like 80.4." };
+  const value = typed * KG_PER[unit];
+  if (value > 0 && value < MAX_KG) return { value };
+  const most = format(MAX_KG / KG_PER[unit], 0, 0);
+  return { problem: `Weight has to be above 0 and under ${most} ${unit}.` };
+}
+
+function readWhole(text: string, least: number): Read {
+  const value = toNumber(text);
+  // In much of Europe, 2.000 is two thousand.
+  if (!Number.isInteger(value) || /\.\d{3}$/.test(text.trim())) {
+    return { problem: "Type calories as a whole number, like 2100." };
+  }
+  if (value >= least && value <= MAX_KCAL) return { value };
+  return {
+    problem: `This has to be from ${format(least, 0, 0)} to ${showKcal(MAX_KCAL)}.`,
+  };
+}
+
+export const readFood = (text: string) => readWhole(text, 0);
+/** A day's burn, or a care team's target. */
+export const readDaily = (text: string) => readWhole(text, 1);
+export const readFloor = (text: string) => readWhole(text, LOWEST_FLOOR);
+
+export function readRate(text: string): Read {
+  const value = toNumber(text.replace("%", ""));
+  if (Number.isNaN(value)) return { problem: "Type a number, like 0.4." };
+  if (value > 0 && value <= 100) return { value };
+  return { problem: "This has to be above 0% and up to 100% a week." };
+}
