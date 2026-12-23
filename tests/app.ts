@@ -4,15 +4,66 @@ export const weight = (page: Page) => page.getByLabel("Weight today");
 export const calories = (page: Page) => page.getByLabel("Calories yesterday");
 export const save = (page: Page) =>
   page.getByRole("button", { name: "Save", exact: true }).click();
-export const logged = (page: Page) => page.getByRole("listitem");
+export const saved = (page: Page) =>
+  page.getByRole("status").filter({ hasText: /^Saved\.$/ });
+/** A card on the main screen, by its heading. */
+export const card = (page: Page, name: string) =>
+  page.getByRole("region", { name, exact: true });
+export const offer = (page: Page) =>
+  page.getByRole("region", { name: /weekly target$/ });
+export const graph = (page: Page) => page.getByRole("slider");
+
+export const logged = (page: Page) => card(page, "Logged days").getByRole("listitem");
+export async function openDays(page: Page) {
+  await page.getByRole("link", { name: "Logged days" }).click();
+  await expect(page.getByRole("heading", { name: "Logged days" })).toBeVisible();
+}
 export const dialog = (page: Page) => page.getByRole("dialog");
-/** As if they'd come back to a page that was left open. */
-export const comeBack = (page: Page) =>
-  page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+/** The first Monday, at noon, that made-up people start on. */
+export const on = (day: number) => new Date(Date.UTC(2026, 0, 5 + day, 12));
+export const date = (day: number) => on(day).toISOString().slice(0, 10);
+
+export type Entry = { date: string; weight_kg: number | null; kcal: number | null };
+
+/**
+ * Saves things straight to the database, then does what coming back to a page that was
+ * left open does. It's done once the app shows them.
+ */
+export const comeBack = (page: Page, days: Entry[] = [], settings?: object) =>
+  page.evaluate(
+    ([days, settings]) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("trendline");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const database = request.result;
+          const names = ["days", "settings", "weeks"];
+          const before = database.transaction(names, "readwrite");
+          for (const day of days) before.objectStore("days").put(day);
+          if (settings) before.objectStore("settings").put(settings, "settings");
+          before.oncomplete = () => {
+            document.dispatchEvent(new Event("visibilitychange"));
+            // The app is reading by the time this opens, and nothing can be written
+            // until it's read everything.
+            const again = indexedDB.open("trendline");
+            again.onsuccess = () => {
+              const after = again.result.transaction(names, "readwrite");
+              after.objectStore("days").count();
+              after.oncomplete = () => {
+                again.result.close();
+                database.close();
+                requestAnimationFrame(() => resolve());
+              };
+            };
+          };
+        };
+      }),
+    [days, settings] as const,
+  );
 export const problems = (page: Page) => page.locator(".problem:not(:empty)");
 
 interface Answers {
-  goal?: "Lose weight" | "Gain weight";
+  goal?: "Lose weight" | "Stay about the same" | "Gain weight";
   unit?: "kg" | "lb";
   weight?: string;
   burn?: string;
@@ -30,8 +81,11 @@ export async function fillIn(page: Page, answers: Answers = {}) {
     await page.getByLabel("Daily target from your care team").fill(answers.careTeam);
     return;
   }
-  await page.getByRole("radio", { name: answers.goal ?? "Lose weight" }).check();
-  await page.getByRole("radio", { name: "0.5% a week" }).check();
+  const goal = answers.goal ?? "Lose weight";
+  await page.getByRole("radio", { name: goal }).check();
+  if (goal !== "Stay about the same") {
+    await page.getByRole("radio", { name: "0.5% a week" }).check();
+  }
   if (answers.floor) await page.getByLabel("Calorie floor").fill(answers.floor);
 }
 
@@ -42,31 +96,71 @@ export async function setUp(page: Page, answers: Answers = {}) {
   await page.goto("/");
   await fillIn(page, answers);
   await start(page);
-  await expect(page.getByRole("heading", { name: "Logged days" })).toBeVisible();
+  await expect(card(page, "Log")).toBeVisible();
 }
 
 /** What's in the database, whatever the app shows. */
 export const database = (page: Page) =>
   page.evaluate(
     () =>
-      new Promise<{ version: number; days: unknown[]; settings: unknown[] }>(
-        (resolve, reject) => {
-          const request = indexedDB.open("trendline");
-          request.onerror = () => reject(request.error);
-          request.onsuccess = () => {
-            const { result } = request;
-            const transaction = result.transaction(["days", "settings"]);
-            const days = transaction.objectStore("days").getAll();
-            const settings = transaction.objectStore("settings").getAll();
-            transaction.oncomplete = () => {
-              result.close();
-              resolve({
-                version: result.version,
-                days: days.result,
-                settings: settings.result,
-              });
-            };
+      new Promise<{
+        version: number;
+        days: unknown[];
+        settings: unknown[];
+        weeks: unknown[];
+      }>((resolve, reject) => {
+        const request = indexedDB.open("trendline");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const { result } = request;
+          const transaction = result.transaction(["days", "settings", "weeks"]);
+          const days = transaction.objectStore("days").getAll();
+          const settings = transaction.objectStore("settings").getAll();
+          const weeks = transaction.objectStore("weeks").getAll();
+          transaction.oncomplete = () => {
+            result.close();
+            resolve({
+              version: result.version,
+              days: days.result,
+              settings: settings.result,
+              weeks: weeks.result,
+            });
           };
-        },
-      ),
+        };
+      }),
   );
+
+type Mode = "readonly" | "readwrite";
+type Held = { held: Mode[]; waiting: Mode[] };
+
+/** Lets `hold` keep the app waiting for its database. This goes before the page opens. */
+export const slowDatabase = (page: Page) =>
+  page.addInitScript(() => {
+    const slow: Held = { held: [], waiting: [] };
+    Object.assign(window, { slow });
+    const { transaction } = IDBDatabase.prototype;
+    IDBDatabase.prototype.transaction = function (names, mode = "readonly", options) {
+      const found = transaction.call(this, names, mode, options);
+      const wait = () => {
+        if (!slow.held.includes(mode as Mode)) return;
+        slow.waiting.push(mode as Mode);
+        // It can't finish while there's something left to ask it.
+        found.objectStore(found.objectStoreNames[0]).count().onsuccess = wait;
+      };
+      wait();
+      return found;
+    };
+  });
+
+/** Holds up the app's reads or writes, and lets go of any others. */
+export const hold = (page: Page, ...modes: Mode[]) =>
+  page.evaluate((modes) => {
+    Object.assign((window as unknown as { slow: Held }).slow, {
+      held: modes,
+      waiting: [],
+    });
+  }, modes);
+export const isHeld = (page: Page, mode: Mode) =>
+  expect
+    .poll(() => page.evaluate(() => (window as unknown as { slow: Held }).slow.waiting))
+    .toContain(mode);

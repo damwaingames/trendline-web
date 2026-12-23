@@ -3,7 +3,7 @@ import { onMount, tick } from "svelte";
 import { type Day, FIRST_DAY, showDay, today } from "./days";
 import EntryForm from "./EntryForm.svelte";
 import type { Model } from "./model";
-import type { Days, Settings } from "./records";
+import type { Days, Settings, Typed } from "./records";
 import { saveDays } from "./storage";
 
 type Props = {
@@ -21,6 +21,7 @@ const now = today();
 
 let dialog: HTMLDialogElement;
 let chosen = $state(now);
+let typed = $state<Typed>({});
 let removing = $state(false);
 let problem = $state("");
 let keep = $state<HTMLButtonElement>();
@@ -103,6 +104,7 @@ async function remove() {
       {days}
       {settings}
       {model}
+      bind:typed
       onsaved={() => changed("Saved")}
     >
       {#snippet extra()}

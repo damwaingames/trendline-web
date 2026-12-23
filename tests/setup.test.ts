@@ -1,12 +1,23 @@
 import { expect, test } from "@playwright/test";
-import { database, fillIn, logged, problems, setUp, start } from "./app";
+import {
+  card,
+  database,
+  fillIn,
+  logged,
+  openDays,
+  problems,
+  setUp,
+  start,
+  weight,
+} from "./app";
 
 test("saves setup, with weight in kg whichever unit they use", async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 0, 5, 9));
   await setUp(page, { unit: "lb", weight: "180", burn: "2,400" });
+  await openDays(page);
   await expect(logged(page)).toHaveText(/Mon 5 January\s*180.0 lb/);
   const { version, days, settings } = await database(page);
-  expect(version).toBe(1);
+  expect(version).toBe(2);
   expect(days).toEqual([
     { date: "2026-01-05", weight_kg: 180 * 0.45359237, kcal: null },
   ]);
@@ -33,7 +44,7 @@ test("starts the calorie floor at 1,500 and refuses less than 1,200", async ({
   await expect(floor).toBeFocused();
   await floor.fill("1200");
   await start(page);
-  await expect(logged(page)).toHaveCount(1);
+  await expect(card(page, "Trend weight")).toBeVisible();
 });
 
 test("says what each limit is", async ({ page }) => {
@@ -84,7 +95,7 @@ test("shows how fast in their unit, and asks for no rate to stay the same", asyn
   await page.getByRole("radio", { name: "Stay about the same" }).check();
   await expect(page.getByRole("group", { name: "How fast" })).toBeHidden();
   await start(page);
-  await expect(logged(page)).toHaveCount(1);
+  await expect(card(page, "Trend weight")).toBeVisible();
   expect((await database(page)).settings).toEqual([
     {
       unit: "lb",
@@ -102,9 +113,7 @@ test("swaps the app's targets for the care team's", async ({ page }) => {
   }
   await expect(page.getByLabel("Calorie floor")).toBeHidden();
   await start(page);
-  await expect(
-    page.getByText("Your care team's target is 800 kcal a day."),
-  ).toBeVisible();
+  await expect(card(page, "This week's target")).toContainText("800 kcal a day");
   const { settings } = await database(page);
   expect(settings).toEqual([
     { unit: "kg", guess_kcal: null, plan: { kind: "supervised", kcal: 800 } },
@@ -127,7 +136,7 @@ test("works by keyboard alone, and settings can be changed later", async ({
   await press("Tab", "Tab");
   await page.keyboard.type("80.4");
   await press("Tab", "Space", "Tab", "Space", "ArrowDown", "Enter");
-  await expect(logged(page)).toHaveCount(1);
+  await expect(card(page, "Trend weight")).toBeVisible();
   await expect(page.getByRole("heading", { name: "trendline" })).toBeFocused();
 
   await press("Tab", "Enter");
@@ -136,5 +145,5 @@ test("works by keyboard alone, and settings can be changed later", async ({
   await expect(page.getByRole("radio", { name: "0.5% a week" })).toBeChecked();
   await press("Tab", "ArrowDown");
   await page.getByRole("button", { name: "Save" }).press("Enter");
-  await expect(logged(page)).toContainText("177.3 lb");
+  await expect(weight(page)).toHaveValue("177.25");
 });

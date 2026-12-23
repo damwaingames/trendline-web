@@ -1,5 +1,17 @@
 import { expect, test } from "@playwright/test";
-import { calories, logged, save, setUp, weight } from "./app";
+import {
+  calories,
+  card,
+  comeBack,
+  graph,
+  logged,
+  on,
+  openDays,
+  save,
+  saved,
+  setUp,
+  weight,
+} from "./app";
 
 test("has no errors in the console all the way through", async ({ page }) => {
   const problems: string[] = [];
@@ -8,16 +20,25 @@ test("has no errors in the console all the way through", async ({ page }) => {
     if (["error", "warning"].includes(message.type())) problems.push(message.text());
   });
 
-  await setUp(page);
+  await page.clock.setFixedTime(on(0));
+  await setUp(page, { burn: "2500" });
+  await page.clock.setFixedTime(on(1));
+  await comeBack(page);
   await weight(page).fill("80.2");
   await calories(page).fill("2100");
   await save(page);
+  await expect(saved(page)).toBeVisible();
+  await page.getByRole("button", { name: "Accept" }).click();
+  await graph(page).press("ArrowLeft");
+  await page.getByText("Show as a table").click();
+  await openDays(page);
   await expect(logged(page)).toHaveCount(2);
   await logged(page).first().getByRole("button").click();
   await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("link", { name: "Back" }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(logged(page)).toHaveCount(2);
+  await expect(card(page, "This week's target")).toBeVisible();
   expect(problems).toEqual([]);
 });
 

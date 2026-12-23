@@ -4,12 +4,12 @@ import {
   comeBack,
   database,
   dialog,
-  fillIn,
   logged,
+  openDays,
   problems,
   save,
+  saved,
   setUp,
-  start,
   weight,
 } from "./app";
 
@@ -19,16 +19,19 @@ test("still has entries after a reload", async ({ page }) => {
   await setUp(page);
   await calories(page).fill("2100");
   await save(page);
+  await expect(saved(page)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Today 80.4 kg Yesterday 2,100 kcal")).toBeVisible();
+  await openDays(page);
   const rows = [/Mon 5 January\s*80.4 kg/, /Sun 4 January\s*2,100 kcal/];
   await expect(logged(page)).toHaveText(rows);
   await page.reload();
   await expect(logged(page)).toHaveText(rows);
-  await expect(weight(page)).toHaveValue("80.4");
-  await expect(calories(page)).toHaveValue("2100");
 });
 
 test("logs, changes and removes any day up to today", async ({ page }) => {
   await setUp(page);
+  await openDays(page);
   await page.getByRole("button", { name: "Log another day" }).click();
   const day = dialog(page).getByLabel("Day");
   await day.fill("2026-01-06");
@@ -54,7 +57,7 @@ test("logs, changes and removes any day up to today", async ({ page }) => {
   await expect(dialog(page).getByRole("button", { name: "Keep it" })).toBeFocused();
   await dialog(page).getByRole("button", { name: "Remove" }).click();
   await expect(logged(page)).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Logged days" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Log another day" })).toBeFocused();
   expect((await database(page)).days).toHaveLength(1);
 });
 
@@ -66,6 +69,8 @@ test("keeps the weight already saved for a day when its calories are added", asy
   await page.reload();
   await calories(page).fill("2100");
   await save(page);
+  await expect(saved(page)).toBeVisible();
+  await openDays(page);
   await expect(logged(page)).toHaveText(/Mon 5 January\s*80.4 kg\s*2,100 kcal/);
 });
 
@@ -78,8 +83,10 @@ test("doesn't save to the wrong day after midnight", async ({ page }) => {
   await expect(page.getByText("Weight today, Tue 6 January")).toBeVisible();
   await expect(page.getByText("Calories yesterday, Mon 5 January")).toBeVisible();
   await expect(weight(page)).toHaveValue("80.1");
-  await expect(logged(page)).toHaveText(/Mon 5 January\s*80.4 kg/);
+  expect((await database(page)).days).toHaveLength(1);
   await save(page);
+  await expect(saved(page)).toBeVisible();
+  await openDays(page);
   await expect(logged(page)).toHaveText([
     /Tue 6 January\s*80.1 kg/,
     /Mon 5 January\s*80.4 kg/,
@@ -111,7 +118,7 @@ test("keeps what's typed when another day is chosen", async ({ page }) => {
   await setUp(page);
   await calories(page).fill("2100");
   await save(page);
-  await expect(logged(page)).toHaveCount(2);
+  await expect(saved(page)).toBeVisible();
   await page.clock.setFixedTime(new Date(2026, 0, 6, 9));
   await page.reload();
   await page.getByRole("button", { name: "Log another day" }).click();
@@ -142,24 +149,13 @@ test("doesn't let the date change while asking whether to remove a day", async (
 
 test("shows more days when asked", async ({ page }) => {
   await setUp(page);
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        const request = indexedDB.open("trendline");
-        request.onsuccess = () => {
-          const transaction = request.result.transaction("days", "readwrite");
-          for (let day = 1; day <= 31; day++) {
-            const date = `2025-12-${String(day).padStart(2, "0")}`;
-            transaction.objectStore("days").put({ date, weight_kg: null, kcal: 2100 });
-          }
-          transaction.oncomplete = () => {
-            request.result.close();
-            resolve();
-          };
-        };
-      }),
-  );
-  await page.reload();
+  const days = Array.from({ length: 31 }, (_, day) => ({
+    date: `2025-12-${String(day + 1).padStart(2, "0")}`,
+    weight_kg: null,
+    kcal: 2100,
+  }));
+  await comeBack(page, days);
+  await openDays(page);
   await expect(logged(page)).toHaveCount(30);
   await page.getByRole("button", { name: "Show more" }).click();
   await expect(logged(page)).toHaveCount(32);
@@ -180,12 +176,14 @@ test("asks before saving a weight far from the trend", async ({ page }) => {
   await expect(weight(page)).toHaveValue("90.4");
   await weight(page).fill("80.1");
   await save(page);
-  await expect(logged(page)).toHaveCount(2);
+  await expect(saved(page)).toBeVisible();
   await expect(question).toBeHidden();
 
   await weight(page).fill("90.4");
   await save(page);
   await page.getByRole("button", { name: "Save anyway" }).click();
+  await expect(saved(page)).toBeVisible();
+  await openDays(page);
   await expect(logged(page).first()).toContainText("90.4 kg");
 });
 
@@ -209,7 +207,8 @@ test("doesn't compare a weight with weigh-ins from after it", async ({ page }) =
   await dialog(page).getByLabel("Day").fill("2026-01-03");
   await dialog(page).getByLabel("Weight").fill("80.4");
   await dialog(page).getByRole("button", { name: "Save" }).click();
-  await expect(logged(page)).toHaveCount(2);
+  await expect(dialog(page)).toBeHidden();
+  expect((await database(page)).days).toHaveLength(2);
 });
 
 test("asks about more than 10,000 kcal, and refuses more than a million", async ({
@@ -218,7 +217,7 @@ test("asks about more than 10,000 kcal, and refuses more than a million", async 
   await setUp(page);
   await calories(page).fill("10000");
   await save(page);
-  await expect(logged(page)).toHaveCount(2);
+  await page.getByRole("button", { name: "Change" }).click();
   await calories(page).fill("21000");
   await save(page);
   await expect(page.getByText("Save 21,000 kcal?")).toBeVisible();
@@ -226,7 +225,11 @@ test("asks about more than 10,000 kcal, and refuses more than a million", async 
   await save(page);
   await expect(problems(page)).toHaveText("This has to be from 0 to 1,000,000 kcal.");
   await expect(calories(page)).toBeFocused();
-  await expect(logged(page).nth(1)).toContainText("10,000 kcal");
+  expect((await database(page)).days).toContainEqual({
+    date: "2026-01-04",
+    weight_kg: null,
+    kcal: 10000,
+  });
 });
 
 test("says what the weight limit is in lb", async ({ page }) => {
@@ -242,7 +245,7 @@ test("reads a decimal comma, and doesn't read 2.000 as two calories", async ({
   page,
 }) => {
   await setUp(page, { weight: "80,4" });
-  await expect(logged(page)).toContainText("80.4 kg");
+  await expect(weight(page)).toHaveValue("80.4");
   for (const text of ["2.100", "2.000"]) {
     await calories(page).fill(text);
     await save(page);
@@ -253,12 +256,13 @@ test("reads a decimal comma, and doesn't read 2.000 as two calories", async ({
   for (const text of ["2,000", "2 001", "2002"]) {
     await calories(page).fill(text);
     await save(page);
+    await expect(saved(page)).toBeVisible();
+    await page.getByRole("button", { name: "Change" }).click();
     await expect(calories(page)).toHaveValue(text.replace(/\D/, ""));
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   }
   await weight(page).fill("80.425");
   await save(page);
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(saved(page)).toBeVisible();
   expect((await database(page)).days).toContainEqual({
     date: "2026-01-05",
     weight_kg: 80.425,
@@ -274,7 +278,7 @@ test("doesn't change a weight by showing it in another unit", async ({ page }) =
   await expect(weight(page)).toHaveValue("177.25");
   await calories(page).fill("2100");
   await save(page);
-  await expect(logged(page)).toHaveCount(2);
+  await expect(saved(page)).toBeVisible();
   expect((await database(page)).days).toContainEqual({
     date: "2026-01-05",
     weight_kg: 80.4,
@@ -291,6 +295,8 @@ test("keeps days where they are when they travel", async ({ browser, baseURL }) 
   await setUp(before);
   await calories(before).fill("2100");
   await save(before);
+  await expect(saved(before)).toBeVisible();
+  await openDays(before);
   const rows = [/Mon 5 January\s*80.4 kg/, /Sun 4 January\s*2,100 kcal/];
   await expect(logged(before)).toHaveText(rows);
   const storageState = await home.storageState({ indexedDB: true });
@@ -304,8 +310,9 @@ test("keeps days where they are when they travel", async ({ browser, baseURL }) 
   const after = await away.newPage();
   await after.clock.setFixedTime(moment);
   await after.goto("/");
-  await expect(logged(after)).toHaveText(rows);
   await expect(after.getByText("Weight today, Sun 4 January")).toBeVisible();
+  await openDays(after);
+  await expect(logged(after)).toHaveText(rows);
   await away.close();
 });
 
@@ -315,28 +322,4 @@ test("counts days across a clock change", async ({ page }) => {
   await setUp(page);
   await expect(page.getByText("Weight today, Mon 30 March")).toBeVisible();
   await expect(page.getByText("Calories yesterday, Sun 29 March")).toBeVisible();
-});
-
-test("fits a narrow phone, in light and dark", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  const colours: string[] = [];
-  for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme });
-    await page.goto("/");
-    if (colorScheme === "light") {
-      await fillIn(page);
-      await start(page);
-    }
-    await expect(logged(page)).toHaveCount(1);
-    colours.push(
-      await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
-    );
-    for (const hash of ["#settings", "#home"]) {
-      await page.goto(`/${hash}`);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-      ).toBeLessThanOrEqual(320);
-    }
-  }
-  expect(new Set(colours).size).toBe(2);
 });

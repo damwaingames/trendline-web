@@ -1,5 +1,5 @@
 /** Everything the app saves, in IndexedDB. */
-import type { Day } from "./days";
+import { addDays, type Day } from "./days";
 import {
   type Changes,
   type Days,
@@ -7,10 +7,11 @@ import {
   type Logged,
   NOTHING,
   type Settings,
+  type Week,
 } from "./records";
 
 const NAME = "trendline";
-const VERSION = 1;
+const VERSION = 2;
 const SETTINGS = "settings";
 
 type SavedDay = Logged & { date: Day };
@@ -25,6 +26,7 @@ function upgrade(database: IDBDatabase, from: number) {
     database.createObjectStore("days", { keyPath: "date" });
     database.createObjectStore("settings");
   }
+  if (from < 2) database.createObjectStore("weeks", { keyPath: "start" });
 }
 
 function open(): Promise<IDBDatabase> {
@@ -39,6 +41,7 @@ function open(): Promise<IDBDatabase> {
 interface Stores {
   days: IDBObjectStore;
   settings: IDBObjectStore;
+  weeks: IDBObjectStore;
 }
 
 /**
@@ -52,10 +55,11 @@ async function transact<Result>(
   const database = await open();
   try {
     return await new Promise((resolve, reject) => {
-      const transaction = database.transaction(["days", "settings"], mode);
+      const transaction = database.transaction(["days", "settings", "weeks"], mode);
       const result = work({
         days: transaction.objectStore("days"),
         settings: transaction.objectStore("settings"),
+        weeks: transaction.objectStore("weeks"),
       });
       transaction.oncomplete = () => resolve(result());
       transaction.onabort = () => reject(transaction.error);
@@ -68,15 +72,19 @@ async function transact<Result>(
 export interface Saved {
   settings: Settings | null;
   days: Days;
+  /** Each week they've accepted a target for, oldest first. */
+  weeks: readonly Week[];
 }
 
 export const readAll = (): Promise<Saved> =>
   transact("readonly", (stores) => {
     const settings: IDBRequest<Settings | undefined> = stores.settings.get(SETTINGS);
     const days: IDBRequest<SavedDay[]> = stores.days.getAll();
+    const weeks: IDBRequest<Week[]> = stores.weeks.getAll();
     return () => ({
       settings: settings.result ?? null,
       days: new Map(days.result.map(({ date, ...logged }) => [date, logged])),
+      weeks: weeks.result,
     });
   });
 
@@ -102,6 +110,14 @@ export const saveSettings = (settings: Settings, changes?: Changes): Promise<voi
   transact("readwrite", (stores) => {
     stores.settings.put(settings, SETTINGS);
     if (changes) change(stores.days, changes);
+    return () => undefined;
+  });
+
+/** Any that start during it go, so that it lasts all seven days. */
+export const saveWeek = (week: Week): Promise<void> =>
+  transact("readwrite", (stores) => {
+    stores.weeks.delete(IDBKeyRange.bound(week.start, addDays(week.start, 6)));
+    stores.weeks.put(week);
     return () => undefined;
   });
 

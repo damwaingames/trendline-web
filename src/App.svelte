@@ -1,7 +1,11 @@
 <script lang="ts">
 import { tick } from "svelte";
+import Days from "./Days.svelte";
+import { today } from "./days";
 import Home from "./Home.svelte";
 import { loadModel, type Model } from "./model";
+import { readWeight, typedWeight } from "./numbers";
+import type { Typed, Unit } from "./records";
 import Setup from "./Setup.svelte";
 import { deletePlaceholder, readAll, type Saved } from "./storage";
 
@@ -9,12 +13,23 @@ let model = $state.raw<Model>();
 let saved = $state.raw<Saved>();
 let unsaved = $state("");
 let unloaded = $state("");
+// The main screen's day, and what's typed there for it. They're kept here so that looking
+// at another page doesn't lose what's typed, or move it to another day.
+let now = $state(today());
+const typed = $state<Typed>({});
 let hash = $state(location.hash);
 let heading: HTMLElement;
 
-const page = $derived(
-  !saved?.settings ? "setup" : hash === "#settings" ? "settings" : "home",
-);
+const TITLES = {
+  setup: "trendline",
+  home: "trendline",
+  days: "Logged days",
+  settings: "Settings",
+};
+const page = $derived.by(() => {
+  if (!saved?.settings) return "setup";
+  return hash === "#settings" ? "settings" : hash === "#days" ? "days" : "home";
+});
 const latest_kg = $derived(
   [...(saved?.days ?? [])]
     .filter(([, { weight_kg }]) => weight_kg !== null)
@@ -24,7 +39,9 @@ const latest_kg = $derived(
 
 async function refresh() {
   try {
+    const before = saved?.settings?.unit;
     saved = await readAll();
+    if (before && saved.settings) changeUnit(before, saved.settings.unit);
     unsaved = "";
   } catch (error) {
     unsaved =
@@ -32,6 +49,13 @@ async function refresh() {
         ? "This is an old version of the app. Close its other tabs, then reload this one."
         : "This browser won't let the app save anything, so it can't be used here.";
   }
+}
+
+/** So that a weight they've typed is still the same weight. */
+function changeUnit(from: Unit, to: Unit) {
+  if (from === to || !typed.weight_kg) return;
+  const read = readWeight(typed.weight_kg, from);
+  if ("value" in read) typed.weight_kg = typedWeight(read.value, to);
 }
 
 async function start() {
@@ -69,10 +93,12 @@ start();
 
 <header>
   <h1 tabindex="-1" bind:this={heading}>
-    {page === "settings" ? "Settings" : "trendline"}
+    {TITLES[page]}
   </h1>
   {#if page === "home"}
     <a class="button quiet" href="#settings">Settings</a>
+  {:else if page === "days"}
+    <a class="button quiet" href="#home">Back</a>
   {/if}
 </header>
 
@@ -90,7 +116,16 @@ start();
   {:else if !saved || !model}
     <p>Opening…</p>
   {:else if page === "home" && saved.settings}
-    <Home days={saved.days} settings={saved.settings} {model} onchanged={refresh} />
+    <Home
+      {...saved}
+      settings={saved.settings}
+      {model}
+      {typed}
+      bind:now
+      onchanged={refresh}
+    />
+  {:else if page === "days" && saved.settings}
+    <Days days={saved.days} settings={saved.settings} {model} onchanged={refresh} />
   {:else}
     {#if page === "setup"}
       <p>
