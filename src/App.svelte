@@ -11,6 +11,7 @@ import { readWeight, typedWeight } from "./numbers";
 import type { Typed, Unit } from "./records";
 import Setup from "./Setup.svelte";
 import { askToKeep, deletePlaceholder, readAll, type Saved } from "./storage";
+import { keepUpdated } from "./updates";
 
 let model = $state.raw<Model>();
 let saved = $state.raw<Saved>();
@@ -76,6 +77,8 @@ async function start() {
   } catch {
     unloaded = "The calculations couldn't load. Check your connection, then reload.";
   }
+  // Not before, as it fetches the same files. Safari sometimes fails one of the two.
+  keepUpdated();
 }
 
 async function show(where: string) {

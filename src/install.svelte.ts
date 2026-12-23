@@ -19,11 +19,9 @@ const { userAgent, maxTouchPoints } = navigator;
 export const isPhoneOrPad =
   /iPhone|iPad|iPod/.test(userAgent) ||
   (userAgent.includes("Macintosh") && maxTouchPoints > 1);
+// No other browser there says which version of Safari it is.
 const isMacSafari =
-  !isPhoneOrPad &&
-  userAgent.includes("Macintosh") &&
-  userAgent.includes("Version/") &&
-  !/Chrome|Chromium|Firefox/.test(userAgent);
+  !isPhoneOrPad && userAgent.includes("Macintosh") && userAgent.includes("Version/");
 
 const standalone = matchMedia("(display-mode: standalone)");
 const isStandalone = () =>

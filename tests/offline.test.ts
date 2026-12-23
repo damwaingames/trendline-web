@@ -23,10 +23,9 @@ const shows = (page: Page, name: Name) =>
   expect(page.getByRole("contentinfo")).toHaveText(`The ${name} build`);
 /** Once the first visit has saved everything for next time. */
 const ready = (page: Page) =>
+  // Its state isn't checked, as Safari can leave that behind until the next reload.
   page.evaluate(async () => {
-    const { active } = await navigator.serviceWorker.ready;
-    while (active?.state !== "activated")
-      await new Promise((next) => setTimeout(next, 20));
+    await navigator.serviceWorker.ready;
   });
 const caches_ = (page: Page) => page.evaluate(() => caches.keys());
 
@@ -78,6 +77,9 @@ test("opens and works with no connection after the first visit", async ({
   await page.goto(live.url);
   await expect(page.getByLabel("Weight today")).toBeVisible();
   await ready(page);
+  // If both fetch the calculations at once, Safari sometimes fails the page's.
+  const first = live.asked.findIndex((path) => path.endsWith(".wasm"));
+  expect(live.asked.indexOf("/sw.js")).toBeGreaterThan(first);
   await page.close();
   live.offline(true);
 

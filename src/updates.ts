@@ -11,6 +11,20 @@ const HOUR = 60 * 60 * 1000;
 /** Another tab has moved to a new version, but this one was busy. */
 let outdated = false;
 
+/**
+ * Waits until a version has taken over. Any sooner, a reload can need a connection. Safari
+ * can miss this happening until it's reloaded, so it doesn't wait for long.
+ */
+const activated = (worker: ServiceWorker) =>
+  new Promise<void>((resolve) => {
+    const check = () => {
+      if (worker.state === "activated") resolve();
+    };
+    worker.addEventListener("statechange", check);
+    setTimeout(resolve, 1000);
+    check();
+  });
+
 /** Moves to a version that's been saved, if there is one. It's true if it's reloading. */
 export async function update(): Promise<boolean> {
   if (isBusy()) return false;
@@ -23,22 +37,21 @@ export async function update(): Promise<boolean> {
   return navigator.locks.request(BUSY, { ifAvailable: true }, async (lock) => {
     // Without it, someone's typing or saving in another tab.
     if (!lock || isBusy()) return false;
-    const active = await new Promise<boolean>((resolve) => {
-      waiting.addEventListener("statechange", () => {
-        if (waiting.state === "activated") resolve(true);
-      });
-      setTimeout(() => resolve(false), 5000);
-      waiting.postMessage("take over");
-    });
-    if (active) location.reload();
-    return active;
+    waiting.postMessage("take over");
+    await activated(waiting);
+    if (waiting.state === "installed") return false;
+    // They could have come back and started typing by now.
+    outdated = isBusy();
+    if (!outdated) location.reload();
+    return !outdated;
   });
 }
 
 /** Saves the app for offline use, then looks for new versions of it. */
 export async function keepUpdated() {
   if (!workers) return;
-  workers.addEventListener("controllerchange", () => {
+  workers.addEventListener("controllerchange", async () => {
+    if (workers.controller) await activated(workers.controller);
     if (isBusy()) outdated = true;
     else location.reload();
   });

@@ -401,11 +401,15 @@ test("only restores once if it's pressed twice", async ({ page }) => {
   await picker(page).setInputFiles(upload(file));
   await expect(question(page)).toBeVisible();
   await hold(page, "readwrite");
-  await page.getByRole("button", { name: "Replace everything" }).dblclick();
+  await page.getByRole("button", { name: "Replace everything" }).click();
   await isHeld(page, "readwrite");
+  await page.getByRole("button", { name: "Replace everything" }).click();
   await hold(page);
   await expect(page.getByText("Restored 20 days")).toBeFocused();
-  await expect(page.getByRole("alert")).toBeEmpty();
+  // By now, a second one would have found that everything's changed, and asked again.
+  await comeBack(page);
+  await expect(question(page)).toBeHidden();
+  await expect(page.getByText("What's here has changed")).toBeHidden();
 });
 
 test("shares the file on an iPhone, and only counts it if it's finished", async ({
