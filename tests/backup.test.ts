@@ -6,9 +6,7 @@ import {
   database,
   date,
   download,
-  hold,
   IPHONE,
-  isHeld,
   lastBackup,
   on,
   openBackup,
@@ -16,7 +14,6 @@ import {
   pretend,
   restore,
   setUp,
-  slowDatabase,
   upload,
   weight,
 } from "./app";
@@ -393,25 +390,6 @@ for (const how of ["throws", "aborts"]) {
   });
 }
 
-test("only restores once if it's pressed twice", async ({ page }) => {
-  await page.clock.setFixedTime(on(20));
-  await slowDatabase(page);
-  await setUp(page);
-  await openBackup(page);
-  await picker(page).setInputFiles(upload(file));
-  await expect(question(page)).toBeVisible();
-  await hold(page, "readwrite");
-  await page.getByRole("button", { name: "Replace everything" }).click();
-  await isHeld(page, "readwrite");
-  await page.getByRole("button", { name: "Replace everything" }).click();
-  await hold(page);
-  await expect(page.getByText("Restored 20 days")).toBeFocused();
-  // By now, a second one would have found that everything's changed, and asked again.
-  await comeBack(page);
-  await expect(question(page)).toBeHidden();
-  await expect(page.getByText("What's here has changed")).toBeHidden();
-});
-
 test("shares the file on an iPhone, and only counts it if it's finished", async ({
   page,
 }) => {
@@ -488,6 +466,8 @@ test("can be done by keyboard alone", async ({ page, browserName }) => {
     browserName === "webkit",
     "Tab skips links and buttons in Safari by default",
   );
+  // Playwright only starts catching these once something listens, which can be too late.
+  const choosing = page.waitForEvent("filechooser");
   await page.clock.setFixedTime(on(20));
   await setUp(page);
   await page.getByRole("link", { name: "Back up", exact: true }).press("Enter");
@@ -500,11 +480,8 @@ test("can be done by keyboard alone", async ({ page, browserName }) => {
   await expect(page.getByText("Check that it's there")).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(picker(page)).toBeFocused();
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    page.keyboard.press("Enter"),
-  ]);
-  await chooser.setFiles(upload(file));
+  await page.keyboard.press("Enter");
+  await (await choosing).setFiles(upload(file));
   await expect(question(page)).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");

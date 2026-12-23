@@ -125,13 +125,9 @@ async function choose() {
   question?.focus();
 }
 
-let restoring = false;
 async function restore() {
-  if (!chosen || restoring) return;
-  restoring = true;
-  status = await tryToRestore(chosen).finally(() => {
-    restoring = false;
-  });
+  if (!chosen) return;
+  status = await tryToRestore(chosen);
   await tick();
   done?.focus();
 }

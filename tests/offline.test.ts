@@ -61,8 +61,14 @@ const look = (page: Page, state: "hidden" | "visible") =>
     }, state)
     // It can reload before this gets an answer.
     .catch(() => {});
-/** Long enough for it to have reloaded if it was going to. */
-const settle = (page: Page) => page.waitForTimeout(700);
+/**
+ * Checks that the new version hasn't been told to take over. The reload can come a second
+ * after that, so not having reloaded yet wouldn't show much.
+ */
+async function stillWaits(page: Page) {
+  await page.waitForTimeout(500);
+  expect(await wait(page)).toBe("installed");
+}
 /** So that a reload can be told apart from never having reloaded. */
 const mark = (page: Page) =>
   page.evaluate(() => Object.assign(window, { marked: true }));
@@ -74,12 +80,11 @@ test("opens and works with no connection after the first visit", async ({
   live,
 }) => {
   const problems: string[] = [];
+  // Otherwise the browser's own cache could hide something that wasn't saved.
+  live.cacheable(false);
   await page.goto(live.url);
   await expect(page.getByLabel("Weight today")).toBeVisible();
   await ready(page);
-  // If both fetch the calculations at once, Safari sometimes fails the page's.
-  const first = live.asked.findIndex((path) => path.endsWith(".wasm"));
-  expect(live.asked.indexOf("/sw.js")).toBeGreaterThan(first);
   await page.close();
   live.offline(true);
 
@@ -110,6 +115,18 @@ test("opens and works with no connection after the first visit", async ({
     weeks: before.weeks,
   });
   expect(problems).toEqual([]);
+});
+
+test("lets the page load before it saves everything", async ({ page, live }) => {
+  // If both fetch the calculations at once, Safari sometimes fails the page's.
+  const release = live.hold(".wasm");
+  await page.goto(live.url);
+  await expect.poll(() => live.asked.some((path) => path.endsWith(".wasm"))).toBe(true);
+  await page.waitForTimeout(500);
+  expect(live.asked).not.toContain("/sw.js");
+  release();
+  await expect(page.getByLabel("Weight today")).toBeVisible();
+  await expect.poll(() => live.asked).toContain("/sw.js");
 });
 
 test("moves someone from the version before this one", async ({
@@ -146,7 +163,7 @@ test("moves to a new version when it's next opened, all at once", async ({
   // It opens straight away with what it has, then saves the new one by itself.
   await shows(page, "first");
   await expect.poll(() => wait(page), { timeout: 20_000 }).toBe("installed");
-  await settle(page);
+  await stillWaits(page);
   await shows(page, "first");
   live.asked.length = 0;
   await page.reload();
@@ -226,7 +243,7 @@ test("never reloads while they're typing, in any tab", async ({
   await mark(page);
   for (const tab of [page, other]) {
     await look(tab, "hidden");
-    await settle(tab);
+    await stillWaits(tab);
     await shows(tab, "first");
     await look(tab, "visible");
   }
@@ -256,7 +273,7 @@ test("never reloads during setup, in a dialog or with a backup chosen", async ({
   const stays = async (where: string) => {
     await mark(page);
     await look(page, "hidden");
-    await settle(page);
+    await stillWaits(page);
     await look(page, "visible");
     expect(await isMarked(page), where).toBe(true);
     await shows(page, "first");
@@ -296,7 +313,7 @@ test("never reloads while it's saving", async ({ page, live }) => {
   await isHeld(page, "readwrite");
   await mark(page);
   await look(page, "hidden");
-  await settle(page);
+  await stillWaits(page);
   expect(await isMarked(page)).toBe(true);
   await shows(page, "first");
   await hold(page);

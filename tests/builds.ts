@@ -27,6 +27,10 @@ interface Site {
   deploy(name: Name): void;
   /** Answers with part of another build, as can happen during a deploy. */
   mix(path: string, name: Name | null): void;
+  /** Whether browsers can keep files for ten minutes, as GitHub Pages lets them. */
+  cacheable(yes: boolean): void;
+  /** Doesn't answer for files like this until it's told to. */
+  hold(ending: string): () => void;
   /** Stops answering, as if there's no connection. */
   offline(yes: boolean): void;
   /** Everything the server's been asked for. */
@@ -99,22 +103,24 @@ export const test = base.extend<{ live: Site }, { folder: string }>({
   live: async ({ folder }, use) => {
     let now: Name = "first";
     let stopped = false;
+    let cached = true;
+    let held: { ending: string; until: Promise<void> } | undefined;
     const mixed = new Map<string, Name>();
     const asked: string[] = [];
-    const server = createServer((request, response) => {
+    const server = createServer(async (request, response) => {
       const path = new URL(request.url ?? "/", "http://localhost").pathname;
       asked.push(path);
       if (stopped) {
         request.socket.destroy();
         return;
       }
+      if (held && path.endsWith(held.ending)) await held.until;
       const file = path === "/" ? "/index.html" : path;
       try {
         const body = readFileSync(join(folder, mixed.get(path) ?? now, file));
         response.writeHead(200, {
           "content-type": TYPES[extname(file)],
-          // As GitHub Pages does.
-          "cache-control": "max-age=600",
+          "cache-control": cached ? "max-age=600" : "no-store",
         });
         response.end(body);
       } catch {
@@ -130,6 +136,17 @@ export const test = base.extend<{ live: Site }, { folder: string }>({
       mix: (path, name) => {
         if (name) mixed.set(path, name);
         else mixed.delete(path);
+      },
+      cacheable: (yes) => {
+        cached = yes;
+      },
+      hold: (ending) => {
+        let release = () => {};
+        const until = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        held = { ending, until };
+        return release;
       },
       offline: (yes) => {
         stopped = yes;
