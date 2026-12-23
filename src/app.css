@@ -1,0 +1,22 @@
+body {
+  margin: 0;
+  font:
+    1.125rem / 1.6 system-ui,
+    sans-serif;
+}
+
+main {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+h1,
+h2 {
+  line-height: 1.25;
+}
+
+h2 {
+  margin-top: 2.5rem;
+  font-size: 1.25rem;
+}

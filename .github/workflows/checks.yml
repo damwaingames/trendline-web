@@ -19,7 +19,7 @@ jobs:
           require-lockfile: true
       - run: pnpm prek run --all-files --show-diff-on-failure
 
-  build:
+  browsers:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,4 +28,27 @@ jobs:
         with:
           runtime: node@26
           require-lockfile: true
-      - run: pnpm build
+      - run: pnpm playwright install --with-deps chromium firefox webkit
+      - run: pnpm test
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist
+
+  # Puts the files that were just tested on the site.
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: [hooks, browsers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deploy
