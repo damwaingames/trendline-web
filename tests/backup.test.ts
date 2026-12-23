@@ -88,6 +88,8 @@ for (const unit of ["kg", "lb"] as const) {
     await page.clock.setFixedTime(on(47));
     await comeBack(page, days(47).slice(41));
     await page.getByRole("button", { name: "Accept" }).click();
+    // Or the backup could be made before it's saved.
+    await expect(page.getByText("Accepted:")).toBeVisible();
     await openBackup(page);
     const { name, text } = await download(page);
     expect(name).toBe(`trendline-backup-${date(47)}.json`);
