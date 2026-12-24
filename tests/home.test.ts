@@ -267,7 +267,7 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       [
         document.documentElement,
         ...document.querySelectorAll(
-          "dialog, .card, .tick, .choices label, button, a, .plot",
+          "dialog, .card, .tick, .choices label, button, a, .plot, footer, footer span",
         ),
       ]
         .filter((one) => one.scrollWidth > one.clientWidth + 1 && one.clientWidth)

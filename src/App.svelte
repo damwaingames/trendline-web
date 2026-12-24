@@ -180,4 +180,5 @@ start();
 
 <footer>
   <a href="https://github.com/damwaingames/trendline-web">Source code on GitHub</a>
+  <span>Version {__VERSION__}</span>
 </footer>
