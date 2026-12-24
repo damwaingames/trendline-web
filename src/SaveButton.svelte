@@ -1,5 +1,6 @@
 <script lang="ts">
 import { hold } from "./busy";
+import { type Day, today } from "./days";
 import { isPhoneOrPad } from "./install.svelte";
 
 type Props = {
@@ -8,10 +9,10 @@ type Props = {
   what: string;
   /** For when it isn't the main thing to press. */
   quiet?: boolean;
-  /** The file, or why there isn't one. */
-  make: () => Promise<File | string>;
+  /** The file, dated the day it's made, or why there isn't one. */
+  make: (made: Day) => Promise<File | string>;
   /** Once the browser has it. */
-  onsaved?: () => Promise<void>;
+  onsaved?: (made: Day) => Promise<void>;
 };
 let { label, what, quiet = false, make, onsaved }: Props = $props();
 
@@ -35,7 +36,8 @@ async function save(share: boolean): Promise<string> {
   const done = hold();
   unshared = false;
   try {
-    const file = await make();
+    const made = today();
+    const file = await make(made);
     if (typeof file === "string") return file;
     const sharing = share && navigator.canShare?.({ files: [file] });
     if (sharing) {
@@ -49,7 +51,7 @@ async function save(share: boolean): Promise<string> {
         return "This couldn't be shared.";
       }
     } else download(file);
-    await onsaved?.();
+    await onsaved?.(made);
     return sharing
       ? `${what[0].toUpperCase()}${what.slice(1)} made. Check that it's where you saved it.`
       : `The ${what} has gone to your browser's downloads. Check that it's there.`;

@@ -1,6 +1,6 @@
 <script lang="ts">
 import { makeBackup } from "./backup";
-import { today } from "./days";
+import type { Day } from "./days";
 import SaveButton from "./SaveButton.svelte";
 import { readAll, saveLastBackup } from "./storage";
 
@@ -13,16 +13,13 @@ type Props = {
 };
 let { label, quiet, onchanged }: Props = $props();
 
-let made = today();
-
-async function make() {
-  made = today();
+async function make(made: Day) {
   const { settings, days, weeks } = await readAll();
   if (!settings) return "There's nothing to back up yet.";
   return makeBackup({ settings, days, weeks }, made);
 }
 
-async function remember() {
+async function remember(made: Day) {
   await saveLastBackup(made);
   await onchanged();
 }

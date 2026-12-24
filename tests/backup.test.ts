@@ -541,6 +541,29 @@ test("shares the file on an iPhone, and only counts it if it's finished", async 
   expect(JSON.parse(text).days).toEqual((await records(page)).days);
 });
 
+test("dates a backup from when it was made, if the share sheet is open at midnight", async ({
+  page,
+}) => {
+  await pretend(page, IPHONE, 5);
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "canShare", { value: () => true });
+    Object.defineProperty(Navigator.prototype, "share", {
+      value: ({ files }: ShareData) => {
+        document.title = files?.[0].name ?? "";
+        return new Promise((done) => addEventListener("shared", done));
+      },
+    });
+  });
+  await page.clock.setFixedTime(on(20));
+  await setUp(page);
+  await openBackup(page);
+  await page.getByRole("button", { name: "Save a backup" }).click();
+  await expect(page).toHaveTitle(`trendline-backup-${date(20)}.json`);
+  await page.clock.setFixedTime(on(21));
+  await page.evaluate(() => dispatchEvent(new Event("shared")));
+  await expect(page.getByText("Last backup: Sun 25 January.")).toBeVisible();
+});
+
 test("says plainly that the file isn't encrypted", async ({ page }) => {
   await setUp(page);
   await openBackup(page);

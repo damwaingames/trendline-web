@@ -1,15 +1,15 @@
 <script lang="ts">
 import { makeCsv } from "./csv";
-import { today } from "./days";
+import type { Day } from "./days";
 import SaveButton from "./SaveButton.svelte";
 import { readAll } from "./storage";
 
 const id = $props.id();
 
-async function make() {
+async function make(made: Day) {
   const { days } = await readAll();
   if (!days.size) return "Nothing's logged yet, so there's nothing to export.";
-  return makeCsv(days, today());
+  return makeCsv(days, made);
 }
 </script>
 
