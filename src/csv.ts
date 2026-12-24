@@ -1,8 +1,8 @@
-/** Reading the CSV file that trendline's terminal app exports, or one from its template. */
+/** The CSV file that this app and trendline's terminal app both read and write. */
 import { addDays, type Day, FIRST_DAY, isDay, MOST_AHEAD } from "./days";
 import { named, Problem, quoted, readFile } from "./files";
 import { isFood, isWeight, KG_PER, kcalLimit, weightLimit } from "./numbers";
-import { isEmpty, type Logged, NOTHING, type Unit } from "./records";
+import { type Days, isEmpty, type Logged, NOTHING, type Unit } from "./records";
 
 export interface History {
   /** Only days with a weight or calories. */
@@ -163,3 +163,15 @@ function read(text: string, today: Day): History {
 /** What's in a file, or what's wrong with it. */
 export const readHistory = (file: File, today: Day) =>
   readFile(file, "a file from trendline", (text) => read(text, today));
+
+/**
+ * One that either app can read. Numbers are written in full, so they come back exactly the
+ * same.
+ */
+export function makeCsv(days: Days, made: Day): File {
+  const rows = [...days]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([day, { weight_kg, kcal }]) => [day, weight_kg ?? "", kcal ?? ""].join(","));
+  const text = ["date,weight_kg,kcal", ...rows, ""].join("\r\n");
+  return new File([text], `trendline-${made}.csv`, { type: "text/csv" });
+}

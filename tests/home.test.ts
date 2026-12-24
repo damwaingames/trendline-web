@@ -8,6 +8,7 @@ import {
   database,
   date,
   dialog,
+  download,
   hold,
   IPHONE,
   isHeld,
@@ -311,6 +312,8 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       await fits(`wrong file ${where}`);
       await page.getByLabel("Backup file").setInputFiles(upload(backup));
       await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+      await download(page, "Export as CSV");
+      await expect(page.getByText("The CSV file has gone")).toBeVisible();
       await fits(`backup ${where}`);
       await page.goto("/#import");
       await enlarge();

@@ -6,7 +6,7 @@ What you log is only saved on your device, so save a backup now and then. It nev
 
 It works without a connection after your first visit, and you can install it. On an iPhone, iPad or Mac, the installed app doesn't share entries with Safari, so the app has steps for moving them.
 
-You can import weights and calories from [the terminal app](https://github.com/damwaingames/trendline-tui).
+You can move weights and calories to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two apps don't sync.
 
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
 
@@ -48,11 +48,13 @@ The version is at the bottom of every page, and it's only written in `package.js
 
 Before launch, new features raise the middle number and fixes raise the last one. Launch will be 1.0.0.
 
-## Importing
+## Importing and exporting
 
 The import page reads what the terminal app's `trendline export history.csv` writes, or a file made from [its CSV template](https://github.com/damwaingames/trendline-tui#csv-template). It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything. It keeps every decimal of a weight or a day's calories, so both apps work from the same numbers. The app only shows whole calories, except in the box for changing them.
 
-`src/csv.ts` reads the file and refuses it if anything is wrong. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the page.
+"Export as CSV" on the backup page writes `trendline-<date>.csv` with the columns `date`, `weight_kg` and `kcal`, and one row for each logged day. `trendline import` reads it. Either app can import what the other exports without anything changing.
+
+`src/csv.ts` writes the file, reads one and refuses it if anything is wrong. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the import page.
 
 ## Backup files
 

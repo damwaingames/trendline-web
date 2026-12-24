@@ -15,6 +15,7 @@ import {
   pretend,
   restore,
   setUp,
+  shareSheet,
   upload,
   weight,
 } from "./app";
@@ -488,24 +489,7 @@ test("shares the file on an iPhone, and only counts it if it's finished", async 
   page,
 }) => {
   await pretend(page, IPHONE, 5);
-  await page.addInitScript(() => {
-    const shared: unknown[] = [];
-    Object.assign(window, { shared, answer: "" });
-    Object.defineProperty(Navigator.prototype, "canShare", { value: () => true });
-    Object.defineProperty(Navigator.prototype, "share", {
-      value: async (data: ShareData) => {
-        shared.push([
-          Object.keys(data),
-          await data.files?.[0].text(),
-          data.files?.[0].name,
-        ]);
-        const { answer } = window as unknown as { answer: string };
-        if (answer) throw new DOMException("No", answer);
-      },
-    });
-  });
-  const answer = (answer: string) =>
-    page.evaluate((answer) => Object.assign(window, { answer }), answer);
+  const { answer, last } = await shareSheet(page);
   const none = page.getByText("No backup yet.");
   await page.clock.setFixedTime(on(20));
   await setUp(page);
@@ -550,15 +534,11 @@ test("shares the file on an iPhone, and only counts it if it's finished", async 
   await button.click();
   await expect(page.getByText("Check that it's where you saved it.")).toBeVisible();
   await expect(page.getByText("Last backup: Mon 26 January.")).toBeVisible();
-  const [keys, text, name] = await page.evaluate(
-    () =>
-      (window as unknown as { shared: [string[], string, string][] }).shared.at(-1) ??
-      [],
-  );
+  const { keys, name, text } = await last();
   // With a title or text, iPhones save those as another file.
   expect(keys).toEqual(["files"]);
   expect(name).toBe(`trendline-backup-${date(21)}.json`);
-  expect(JSON.parse(text ?? "").days).toEqual((await records(page)).days);
+  expect(JSON.parse(text).days).toEqual((await records(page)).days);
 });
 
 test("says plainly that the file isn't encrypted", async ({ page }) => {

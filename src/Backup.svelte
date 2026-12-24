@@ -3,6 +3,7 @@ import { tick } from "svelte";
 import BackupButton from "./BackupButton.svelte";
 import { type Backup, readBackup } from "./backup";
 import { showDay, today } from "./days";
+import Export from "./Export.svelte";
 import FilePicker from "./FilePicker.svelte";
 import Install from "./Install.svelte";
 import { isPhoneOrPad, wayToInstall } from "./install.svelte";
@@ -172,6 +173,7 @@ async function cancel() {
 </section>
 
 {#if saved.settings}
+  <Export />
   {#if way}
     <Install {way} />
   {/if}
