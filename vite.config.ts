@@ -19,6 +19,10 @@ const policy = [
   "form-action 'none'",
 ].join("; ");
 
+const { version } = JSON.parse(
+  readFileSync(join(import.meta.dirname, "package.json"), "utf8"),
+);
+
 /** Only for builds, as Vite's dev server puts styles inline. */
 const contentSecurityPolicy: Plugin = {
   name: "content-security-policy",
@@ -74,7 +78,7 @@ function serviceWorker(offline: boolean): Plugin {
 
 export const site = (offline: boolean): UserConfig => ({
   plugins: [svelte(), contentSecurityPolicy, serviceWorker(offline)],
-  define: { __OFFLINE__: offline },
+  define: { __OFFLINE__: offline, __VERSION__: JSON.stringify(version) },
   // The policy blocks data: addresses, which Vite uses for small files.
   build: { assetsInlineLimit: 0 },
 });

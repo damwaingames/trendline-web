@@ -42,6 +42,12 @@ When the checks pass on `main`, GitHub Actions puts that build on <https://trend
 
 The page's content security policy, in `vite.config.ts`, blocks requests to other sites.
 
+## Version number
+
+The version is at the bottom of every page, and it's only written in `package.json`. Every merge to `main` goes live, so raise it whenever a branch changes `src/`, `offline/`, `public/`, `index.html`, `vite.config.ts` or `dependencies` in `package.json`. GitHub Actions runs `scripts/check-version.ts` on every branch, which fails if it isn't higher than when the branch left `main`. Changes to only tests, scripts, docs or development tools don't need a new number.
+
+Before launch, new features raise the middle number and fixes raise the last one. Launch will be 1.0.0.
+
 ## Importing
 
 The import page reads what the terminal app's `trendline export history.csv` writes, or a file made from [its CSV template](https://github.com/damwaingames/trendline-tui#csv-template). It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything.

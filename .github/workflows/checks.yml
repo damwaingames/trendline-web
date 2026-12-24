@@ -22,6 +22,12 @@ jobs:
           runtime: node@26
           require-lockfile: true
       - run: pnpm prek run --all-files --show-diff-on-failure
+      # The checkout only has the last commit. This fetches the earlier ones without their
+      # files, and Git then fetches the few that the check reads.
+      - if: github.ref != 'refs/heads/main'
+        run: |
+          git fetch --no-tags --unshallow --filter=tree:0 origin main:refs/remotes/origin/main
+          node scripts/check-version.ts
 
   browsers:
     runs-on: ubuntu-latest

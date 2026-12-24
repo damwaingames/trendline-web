@@ -17,12 +17,15 @@ import {
   upload,
   weight,
 } from "./app";
-import { type Name, test } from "./builds";
+import { type Name, test, versionOf } from "./builds";
 
 test.use({ serviceWorkers: "allow" });
 
-const shows = (page: Page, name: Name) =>
-  expect(page.getByRole("contentinfo")).toHaveText(`The ${name} build`);
+const shows = (page: Page, name: Name, options?: { timeout: number }) =>
+  expect(page.getByRole("contentinfo")).toHaveText(
+    `The ${name} build Version ${versionOf(name)}`,
+    options,
+  );
 /** Once the first visit has saved everything for next time. */
 const ready = (page: Page) =>
   // Its state isn't checked, as Safari can leave that behind until the next reload.
@@ -522,16 +525,12 @@ for (const bad of ["first", "broken"] as const) {
     if (bad === "first") {
       // All they have to do is open it, and it reloads by itself.
       await page.goto(live.url);
-      await expect(page.getByRole("contentinfo")).toHaveText("The off build", {
-        timeout: 20_000,
-      });
+      await shows(page, "off", { timeout: 20_000 });
     } else {
       // There's no app to reload it, so they have to.
       await expect(async () => {
         await page.reload();
-        await expect(page.getByRole("contentinfo")).toHaveText("The off build", {
-          timeout: 1000,
-        });
+        await shows(page, "off", { timeout: 1000 });
       }).toPass({ timeout: 20_000 });
     }
     await expect(weight(page)).toHaveValue("80.4");

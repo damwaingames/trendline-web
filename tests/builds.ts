@@ -21,6 +21,10 @@ export type Name =
   /** What switch.ts makes when it's false. */
   | "off";
 
+const NAMES: Name[] = ["before", "first", "second", "upgraded", "broken", "off"];
+/** Each has its own, so that a page can't show another build's. */
+export const versionOf = (name: Name) => `0.0.${NAMES.indexOf(name) + 1}`;
+
 interface Site {
   url: string;
   /** Puts another build there, as a deploy does. */
@@ -72,6 +76,7 @@ async function make(folder: string, name: Name) {
   await build({
     ...config,
     plugins: [...changes, ...plugins],
+    define: { ...config.define, __VERSION__: JSON.stringify(versionOf(name)) },
     configFile: false,
     logLevel: "error",
     build: { ...config.build, outDir, emptyOutDir: true },
@@ -86,8 +91,6 @@ async function make(folder: string, name: Name) {
     );
   }
 }
-
-const NAMES: Name[] = ["before", "first", "second", "upgraded", "broken", "off"];
 
 export const test = base.extend<{ live: Site }, { folder: string }>({
   folder: [
