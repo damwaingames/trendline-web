@@ -82,8 +82,12 @@ const settingsOf = (plan: OwnPlan | Week) => ({
 
 export type Model = Awaited<ReturnType<typeof loadModel>>;
 
+const compile = () => WebAssembly.compileStreaming(fetch(url));
+
 export async function loadModel() {
-  const core = await load(await WebAssembly.compileStreaming(fetch(url)));
+  // Safari can cut the file short while another tab's service worker is saving it, so this
+  // tries once more.
+  const core = await load(await compile().catch(compile));
 
   /** Up to the last weigh-in, or null without one. */
   function follow(days: Days, guess: number | null) {
