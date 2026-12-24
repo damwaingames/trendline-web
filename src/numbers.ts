@@ -10,6 +10,9 @@ export const USUAL_FLOOR = 1500;
 export type Read = { value: number } | { problem: string };
 
 export const isWeight = (kg: number) => kg > 0 && kg < MAX_KG;
+/** For a day's food, which can have part of a calorie. */
+export const isFood = (kcal: number) => kcal >= 0 && kcal <= MAX_KCAL;
+/** For anything else in calories, such as a target. They're all whole numbers. */
 export const isKcal = (value: number, least: number, most = MAX_KCAL) =>
   Number.isInteger(value) && value >= least && value <= most;
 export const isRate = (percent: number) => percent > 0 && percent <= 100;
@@ -34,9 +37,15 @@ export const kcalLimit = (least: number, most = MAX_KCAL) =>
   `This has to be from ${format(least, 0, 0)} to ${showKcal(most)}.`;
 export const RATE_LIMIT = "This has to be above 0% and up to 100% a week.";
 
-/** What goes in a box to be changed, so it has no unit or commas. */
+/**
+ * What goes in a box to be changed, so it has no unit or commas. A weight or calories can
+ * have more decimals than this. Those are kept unless what's in the box is changed.
+ */
+const typedDecimal = (value: number) => String(Number(value.toFixed(2)));
+export const typedFood = (kcal: number | null) =>
+  kcal === null ? "" : typedDecimal(kcal);
 export const typedWeight = (kg: number | null, unit: Unit) =>
-  kg === null ? "" : String(Number((kg / KG_PER[unit]).toFixed(2)));
+  kg === null ? "" : typedDecimal(kg / KG_PER[unit]);
 export const typedNumber = (value: number | null) =>
   value === null ? "" : String(value);
 
@@ -65,7 +74,14 @@ function readWhole(text: string, least: number): Read {
   return isKcal(value, least) ? { value } : { problem: kcalLimit(least) };
 }
 
-export const readFood = (text: string) => readWhole(text, 0);
+export function readFood(text: string): Read {
+  const value = toNumber(text);
+  // 2.000 could be two thousand here too, but 2018.125 couldn't.
+  if (Number.isNaN(value) || /^-?\d{1,3}\.\d{3}$/.test(text.replace(/\s/g, ""))) {
+    return { problem: "Type calories as a number, like 2100 or 2018.4." };
+  }
+  return isFood(value) ? { value } : { problem: kcalLimit(0) };
+}
 /** A day's burn, or a care team's target. */
 export const readDaily = (text: string) => readWhole(text, 1);
 export const readFloor = (text: string) => readWhole(text, LOWEST_FLOOR);

@@ -61,13 +61,18 @@ test("says what each limit is", async ({ page }) => {
   await expect(page.getByLabel("Weight today")).toBeFocused();
 });
 
-test("doesn't read 2.000 as two calories in any box", async ({ page }) => {
+test("only takes whole calories, and doesn't read 2.000 as two", async ({ page }) => {
   const whole = "Type calories as a whole number, like 2100.";
   await page.goto("/");
-  await fillIn(page, { burn: "2.000", floor: "2.000" });
-  await start(page);
-  await expect(problems(page)).toHaveText([whole, whole]);
+  for (const text of ["2.000", "2000.5"]) {
+    await fillIn(page, { burn: text, floor: text });
+    await start(page);
+    await expect(problems(page)).toHaveText([whole, whole]);
+  }
   await fillIn(page, { careTeam: "1.000" });
+  await start(page);
+  await expect(problems(page)).toHaveText(whole);
+  await fillIn(page, { careTeam: "1000.5" });
   await start(page);
   await expect(problems(page)).toHaveText(whole);
 });

@@ -6,6 +6,7 @@
       "**",
       "!tests/people.json",
       "!tests/backup-1.json",
+      "!tests/backup-2.json",
       "!tests/history.json"
     ]
   },

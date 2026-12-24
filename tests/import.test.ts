@@ -71,7 +71,6 @@ test("imports what the terminal app writes, once, and matches its numbers", asyn
     "It has weights or calories for 34 days, from Mon 5 January 2026 to Mon 9 February 2026.",
     "34 days are new.",
     "The trend would leave out 1 weigh-in as too far from the rest. It may be a typo.",
-    "3 days in it had part of a calorie, so those are rounded.",
     "It also has macros, fibre, body fat and measurements, which this app doesn't keep.",
   ]);
   expect(await database(page)).toEqual(before);
@@ -104,11 +103,10 @@ test("imports what the terminal app writes, once, and matches its numbers", asyn
   await expect(offer(page)).toContainText(`${number(terminal.offer.kcal)} kcal a day`);
   await press(page, "Accept");
   await expect(page.getByText("Accepted:")).toBeVisible();
-  const { change_kg, ...given } = terminal.offer;
-  const [week] = (await database(page)).weeks as { change_kg: number }[];
-  expect(week).toMatchObject(given);
-  // The terminal app still has the parts of calories.
-  expect(week.change_kg).toBeCloseTo(change_kg, 2);
+  const { goal, rate, floor_kcal } = own;
+  expect((await database(page)).weeks).toEqual([
+    { ...terminal.offer, goal, rate, floor_kcal },
+  ]);
 });
 
 test("gives targets straight away after three weeks of weight and food", async ({
@@ -198,6 +196,14 @@ const fine: [name: string, content: string, days?: object[]][] = [
     "only calories",
     "date,kcal\n2026-01-05,0",
     [{ ...first, weight_kg: null, kcal: 0 }],
+  ],
+  [
+    "part calories",
+    "date,weight_kg,kcal\n2026-01-05,80.4,2018.4\n2026-01-06,80.1,2018.125",
+    [
+      { ...first, kcal: 2018.4 },
+      { ...second, kcal: 2018.125 },
+    ],
   ],
   [
     "the least and the most",
@@ -414,7 +420,6 @@ test("fills in what's missing, and asks once about what's different", async ({
     "1 day is new.",
     "2 days here would get a weight or calories that they don't have.",
     "2 days have a different weight or calories here. You can keep yours or use the file's. The rest is added either way.",
-    "1 day in it had part of a calorie, so that's rounded.",
   ]);
   // The safe one comes first, and is the only one that's filled in.
   const buttons = question(page).getByRole("button");
@@ -452,7 +457,7 @@ test("fills in what's missing, and asks once about what's different", async ({
   await press(page, "Use the file's");
   await done(page, "Used the file's numbers for 2 days.");
   const theirs = kept.map((day, n) =>
-    n === 2 ? { ...day, kcal: 1951 } : n === 3 ? { ...day, kcal: 1850 } : day,
+    n === 2 ? { ...day, kcal: 1950.5 } : n === 3 ? { ...day, kcal: 1850 } : day,
   );
   expect(await database(page)).toEqual({ ...before, days: theirs });
   await choose(page, clash);

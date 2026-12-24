@@ -2,6 +2,7 @@
 import { addDays, type Day, FIRST_DAY, isDay } from "./days";
 import { named, Problem, quoted, readFile } from "./files";
 import {
+  isFood,
   isKcal,
   isRate,
   isWeight,
@@ -22,9 +23,10 @@ import {
 
 /**
  * The version of the file, not of the app. If it has to change, add 1 and keep reading
- * the older ones, as people will still have them.
+ * the older ones, as people will still have them. The only difference in 2 is that a day
+ * can have part of a calorie.
  */
-const FORMAT = 1;
+const FORMAT = 2;
 /** The most trendline-core takes for a target. */
 const MOST_TARGET = 1_000_000_000;
 /**
@@ -154,7 +156,8 @@ function readDay(value: unknown, what: string): [Day, Logged] {
       found.weight_kg === null
         ? null
         : number(found.weight_kg, named(day), isWeight, weightLimit("kg")),
-    kcal: found.kcal === null ? null : kcal(found.kcal, named(day), 0),
+    kcal:
+      found.kcal === null ? null : number(found.kcal, named(day), isFood, kcalLimit(0)),
   };
   if (isEmpty(logged)) throw new Problem(`${named(day)} has nothing logged.`);
   return [day, logged];
@@ -236,7 +239,7 @@ function check(text: string): Backup {
       "It's from a newer version of the app. Close the app and open it again to update it, then try again.",
     );
   }
-  if (file.format !== FORMAT) throw new Problem("It isn't a trendline backup.");
+  if (Number(file.format) < 1) throw new Problem("It isn't a trendline backup.");
   const names = ["app", "format", "made", "settings", "days", "weeks"];
   const found = fields(file, "The file", names);
   const made = date(found.made, "The file");

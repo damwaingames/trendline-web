@@ -10,7 +10,7 @@ import {
   readWeight,
   showKcal,
   showWeight,
-  typedNumber,
+  typedFood,
   typedWeight,
 } from "./numbers";
 import type { Days, Logged, Settings, Typed } from "./records";
@@ -64,7 +64,7 @@ const weight_kg = $derived(days.get(weightOn)?.weight_kg ?? null);
 const kcal = $derived(days.get(kcalOn)?.kcal ?? null);
 const saved = $derived({
   weight_kg: typedWeight(weight_kg, settings.unit),
-  kcal: typedNumber(kcal),
+  kcal: typedFood(kcal),
 });
 
 /** The day they pressed Change on, so the next day starts afresh. */
@@ -109,7 +109,7 @@ function type(name: Name, text: string) {
   say("");
 }
 
-/** Only what's different, so a weight typed in lb isn't rounded by saving it again. */
+/** Only what's different, so that saving it again doesn't round anything. */
 function read() {
   const changes = new Map<Day, Partial<Logged>>();
   const found: typeof problems = {};
@@ -235,7 +235,6 @@ async function goBack() {
       <Field
         label={kcalLabel}
         suffix="kcal"
-        whole
         problem={problems.kcal}
         bind:value={() => typed.kcal ?? saved.kcal, (text) => type("kcal", text)}
       />

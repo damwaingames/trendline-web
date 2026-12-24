@@ -50,15 +50,15 @@ Before launch, new features raise the middle number and fixes raise the last one
 
 ## Importing
 
-The import page reads what the terminal app's `trendline export history.csv` writes, or a file made from [its CSV template](https://github.com/damwaingames/trendline-tui#csv-template). It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything.
+The import page reads what the terminal app's `trendline export history.csv` writes, or a file made from [its CSV template](https://github.com/damwaingames/trendline-tui#csv-template). It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything. It keeps every decimal of a weight or a day's calories, so both apps work from the same numbers. The app only shows whole calories, except in the box for changing them.
 
 `src/csv.ts` reads the file and refuses it if anything is wrong. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the page.
 
 ## Backup files
 
-A backup is a JSON file with the settings, every logged day and every accepted weekly target. Weights are in kg. It isn't encrypted.
+A backup is a JSON file with the settings, every logged day and every accepted weekly target. Weights are in kg, and they and each day's calories have every decimal. It isn't encrypted.
 
-`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` is a file from the first format, and every later version has to be able to restore it.
+`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` and `tests/backup-2.json` are files in each format so far, and every later version has to be able to restore them. The only difference is that a day in format 2 can have part of a calorie.
 
 ## Updates and offline use
 
