@@ -1,10 +1,11 @@
 <script lang="ts">
 import { tick } from "svelte";
 import BackupButton from "./BackupButton.svelte";
-import { type History, readHistory } from "./csv";
+import { type History, readCsv } from "./csv";
 import { today } from "./days";
 import FilePicker from "./FilePicker.svelte";
-import { named } from "./files";
+import { isZip, named, readFile } from "./files";
+import { readMacroFactor } from "./macrofactor";
 import { type Merge, merge } from "./merge";
 import type { Model, TrendDay } from "./model";
 import { showCount } from "./numbers";
@@ -48,7 +49,7 @@ const list = (items: string[]) => new Intl.ListFormat("en-GB").format(items);
 
 /** What to know before answering. The trend has the file's numbers wherever they differ. */
 function describe(
-  { days, others }: History,
+  { days, others, leftOut }: History,
   { added, filled, differ, theirs }: Merge,
   trend: TrendDay[],
 ): string[] {
@@ -62,6 +63,7 @@ function describe(
     `It has weights or calories for ${showCount(days.size, "day")}, ${
       first === last ? named(first) : `from ${named(first)} to ${named(last)}`
     }.`,
+    ...leftOut,
     added && `${showCount(added, "day")} ${added === 1 ? "is" : "are"} new.`,
     filled &&
       `${showCount(filled, "day")} here would get a weight or calories that ${filled === 1 ? "it doesn't" : "they don't"} have.`,
@@ -80,9 +82,13 @@ function describe(
 function ask(history: History, says = ""): typeof step {
   const changes = merge(saved.days, history.days);
   if (!changes.theirs.size) {
+    const { leftOut } = history;
+    const all = leftOut.length ? "Everything else" : "Everything";
     return {
       is: "done",
-      says: "Everything in this file is already here. Nothing changed.",
+      says: [...leftOut, `${all} in this file is already here. Nothing changed.`].join(
+        " ",
+      ),
     };
   }
   const tryWith = (some: Changes) =>
@@ -102,7 +108,9 @@ function ask(history: History, says = ""): typeof step {
 async function choose(file: File) {
   step = { is: "choosing" };
   await onchanged();
-  const read = await readHistory(file, today());
+  const read = await readFile(file, "import", (text, bytes) =>
+    isZip(text) ? readMacroFactor(bytes, today()) : readCsv(text, today()),
+  );
   await go(
     "problem" in read
       ? { is: "wrong", says: read.problem, isBackup: read.page === "backup" }
@@ -161,9 +169,15 @@ async function cancel() {
 </script>
 
 <section class="card" aria-labelledby="{id}-import">
-  <h2 id="{id}-import">From trendline's terminal app</h2>
+  <h2 id="{id}-import">Weights and calories</h2>
   <p>
-    Run <code>trendline export history.csv</code>, then choose that file. One made from
+    <strong>From MacroFactor:</strong> go to More, Data Management, Data Export, then
+    Granular Export, and choose the file it makes. Only your scale weights and calories
+    are used, not MacroFactor's trend or expenditure.
+  </p>
+  <p>
+    <strong>From trendline's terminal app:</strong> run
+    <code>trendline export history.csv</code>, then choose that file. One made from
     <a href="https://github.com/damwaingames/trendline-tui#csv-template"
       >its CSV template</a
     >
@@ -175,7 +189,7 @@ async function cancel() {
   </p>
   <FilePicker
     bind:this={picker}
-    label="CSV file"
+    label="File to import"
     problem={step.is === "wrong"
       ? `This file can't be imported, so nothing has changed. ${step.says}`
       : ""}

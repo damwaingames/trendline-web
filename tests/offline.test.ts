@@ -3,11 +3,11 @@ import {
   calories,
   card,
   csv,
-  csvPicker,
   database,
   download,
   fillIn,
   hold,
+  importPicker,
   isHeld,
   picker,
   save,
@@ -121,9 +121,9 @@ test("opens and works with no connection after the first visit", async ({
   });
   const file = await download(later, "Export as CSV");
   await later.goto(`${live.url}#import`);
-  await csvPicker(later).setInputFiles(csv(file.text));
+  await importPicker(later).setInputFiles(csv(file.text));
   await expect(later.getByText("already here. Nothing changed.")).toBeVisible();
-  await csvPicker(later).setInputFiles(csv("date,kcal\n2026-01-05,2000"));
+  await importPicker(later).setInputFiles(csv("date,kcal\n2026-01-05,2000"));
   await later.getByRole("button", { name: "Import", exact: true }).click();
   await expect(later.getByText("Added 1 day.")).toBeVisible();
   expect((await database(later)).days).toHaveLength(3);
@@ -398,7 +398,7 @@ test("never reloads during setup, in a dialog or with a file chosen", async ({
     location.hash = "#import";
   });
   // They can drop a file on it without pressing it.
-  await csvPicker(page).setInputFiles(csv("date,kcal\n2026-01-05,2000"));
+  await importPicker(page).setInputFiles(csv("date,kcal\n2026-01-05,2000"));
   const answer = page.getByRole("button", { name: "Import", exact: true });
   await expect(answer).toBeVisible();
   await stays("importing a file");

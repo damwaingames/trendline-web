@@ -1,6 +1,6 @@
 /** The CSV file that this app and trendline's terminal app both read and write. */
 import { addDays, type Day, FIRST_DAY, isDay, MOST_AHEAD } from "./days";
-import { named, Problem, quoted, readFile } from "./files";
+import { named, Problem, quoted } from "./files";
 import { isFood, isWeight, KG_PER, kcalLimit, weightLimit } from "./numbers";
 import { type Days, isEmpty, type Logged, NOTHING, type Unit } from "./records";
 
@@ -9,6 +9,17 @@ export interface History {
   days: Map<Day, Logged>;
   /** What else is in it, such as "macros". This app doesn't keep any of it. */
   others: string[];
+  /** What isn't in `days` that they might expect, and why. */
+  leftOut: string[];
+}
+
+/** A CSV file, or one sheet of a spreadsheet. */
+export interface Table {
+  sheet?: string;
+  /** The first has the titles. They're numbered as they are in the file. */
+  rows: { number: number; cells: string[] }[];
+  /** Turns a date into one like 2026-01-31, if they aren't written that way. */
+  toDay?: (cell: string) => string;
 }
 
 const WEIGHTS: Record<string, Unit> = {
@@ -54,7 +65,7 @@ const nameOf = (title: string) =>
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_|_$/g, "");
 
-function readColumn(title: string): Column {
+function readColumn(title: string, it: string): Column {
   const name = nameOf(title);
   if (!title) return { is: "unnamed" };
   if (name === "date") return { is: "date" };
@@ -62,19 +73,26 @@ function readColumn(title: string): Column {
   if (Object.hasOwn(WEIGHTS, name)) return { is: "weight", unit: WEIGHTS[name] };
   const other = OTHERS.find(([, names]) => names.test(name));
   if (other) return { is: "other", name: other[0] };
-  throw new Problem(`It has a column this app doesn't know: ${quoted(title)}.`);
+  throw new Problem(
+    `${it} has a column this app doesn't know: ${quoted(title)}. Weights have to be in kg or lb, and calories in kcal.`,
+  );
 }
 
-function readHeader(titles: string[]): Column[] {
+function readHeader(titles: string[], sheet?: string): Column[] {
+  const it = sheet ? `The ${quoted(sheet)} sheet` : "It";
   if (!titles.some((title) => nameOf(title) === "date")) {
+    const names =
+      'the names of its columns in the first row, and one of them has to be "date".';
     throw new Problem(
-      'It has to be a CSV file with the names of its columns in the first row, and one of them has to be "date".',
+      sheet
+        ? `${it} has to have ${names}`
+        : `It has to be a CSV file with ${names} MacroFactor's .xlsx file works too.`,
     );
   }
-  const columns = titles.map(readColumn);
+  const columns = titles.map((title) => readColumn(title, it));
   for (const is of ["date", "weight", "calories"]) {
     if (columns.filter((column) => column.is === is).length > 1) {
-      throw new Problem(`It has two columns for ${is}.`);
+      throw new Problem(`${it} has two columns for ${is}.`);
     }
   }
   return columns;
@@ -105,22 +123,19 @@ function readNumber(cell: string, found: string): number {
   );
 }
 
-function read(text: string, today: Day): History {
-  // Only the first line, and before anything else, as it can have quotes too.
-  if (/^.*;/.test(text)) {
-    throw new Problem(
-      "It has semicolons between its columns. Save it again with commas between them, and with full stops in decimals, like 74.6.",
-    );
-  }
-  const [titles, ...rows] = split(text);
-  const columns = readHeader(titles);
+/** Adds what's in a table to `days` and `others`. */
+function readTable(
+  { sheet, rows: [titles, ...rows], toDay = (cell) => cell }: Table,
+  today: Day,
+  days: History["days"],
+  others: Set<string>,
+) {
+  const columns = readHeader(titles?.cells ?? [], sheet);
   const dated = columns.findIndex(({ is }) => is === "date");
-  const days: History["days"] = new Map();
-  const others = new Set<string>();
-  for (const [n, cells] of rows.entries()) {
+  for (const { number, cells } of rows) {
     if (cells.every((cell) => !cell)) continue;
-    const row = `Row ${n + 2}`;
-    const day = readDate(cells[dated] ?? "", row, today);
+    const row = `Row ${number}${sheet ? ` of ${quoted(sheet)}` : ""}`;
+    const day = readDate(toDay(cells[dated] ?? ""), row, today);
     const logged = { ...(days.get(day) ?? NOTHING) };
     for (const [at, cell] of cells.entries()) {
       if (!cell) continue;
@@ -155,14 +170,27 @@ function read(text: string, today: Day): History {
     }
     if (!isEmpty(logged)) days.set(day, logged);
   }
-  if (!days.size) throw new Problem("It has no weights or calories.");
-  const names = OTHERS.map(([name]) => name).filter((name) => others.has(name));
-  return { days, others: names };
 }
 
-/** What's in a file, or what's wrong with it. */
-export const readHistory = (file: File, today: Day) =>
-  readFile(file, "import", (text) => read(text, today));
+export function readTables(tables: Table[], today: Day): History {
+  const days: History["days"] = new Map();
+  const others = new Set<string>();
+  for (const table of tables) readTable(table, today, days, others);
+  if (!days.size) throw new Problem("It has no weights or calories.");
+  const names = OTHERS.map(([name]) => name).filter((name) => others.has(name));
+  return { days, others: names, leftOut: [] };
+}
+
+export function readCsv(text: string, today: Day): History {
+  // Only the first line, and before anything else, as it can have quotes too.
+  if (/^.*;/.test(text)) {
+    throw new Problem(
+      "It has semicolons between its columns. Save it again with commas between them, and with full stops in decimals, like 74.6.",
+    );
+  }
+  const rows = split(text).map((cells, n) => ({ number: n + 1, cells }));
+  return readTables([{ rows }], today);
+}
 
 /**
  * One that either app can read, from days in order. Numbers are written in full, so they
