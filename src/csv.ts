@@ -1,6 +1,6 @@
 /** The CSV file that this app and trendline's terminal app both read and write. */
 import { addDays, type Day, FIRST_DAY, isDay, MOST_AHEAD } from "./days";
-import { named, Problem, quoted, readFile } from "./files";
+import { isBackup, named, Problem, quoted, readFile } from "./files";
 import { isFood, isWeight, KG_PER, kcalLimit, weightLimit } from "./numbers";
 import { type Days, isEmpty, type Logged, NOTHING, type Unit } from "./records";
 
@@ -106,6 +106,7 @@ function readNumber(cell: string, found: string): number {
 }
 
 function read(text: string, today: Day): History {
+  if (isBackup(text)) throw new Problem("It's a trendline backup.", "backup");
   // Only the first line, and before anything else, as it can have quotes too.
   if (/^.*;/.test(text)) {
     throw new Problem(

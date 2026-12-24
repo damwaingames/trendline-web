@@ -289,7 +289,7 @@ test("refuses a file with anything wrong, says where, and changes nothing", asyn
     `${names}\n2026-01-06,80,2000\n\n${cells}`;
   const wrong: [name: string, content: string, says: string][] = [
     ["empty", "", 'one of them has to be "date"'],
-    ["something else", '{"app":"trendline"}', "It has to be a CSV file"],
+    ["something else", '{"app":"another"}', "It has to be a CSV file"],
     ["no names", "2026-01-05,80,2000", "the names of its columns in the first row"],
     ["misspelt", "date,wieght_kg\n2026-01-05,80", 'know: "wieght_kg"'],
     ["no unit", "date,weight\n2026-01-05,80", 'know: "weight"'],

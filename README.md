@@ -50,7 +50,7 @@ Before launch, new features raise the middle number and fixes raise the last one
 
 ## Importing and exporting
 
-The import page reads what the terminal app's `trendline export history.csv` writes, or a file made from [its CSV template](https://github.com/damwaingames/trendline-tui#csv-template). It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything. It keeps every decimal of a weight or a day's calories, so both apps work from the same numbers. The app only shows whole calories, except in the box for changing them.
+The import page reads what the terminal app's `trendline export history.csv` writes, or a file made from [its CSV template](https://github.com/damwaingames/trendline-tui#csv-template). It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything. If someone chooses a backup there, or a CSV file under "Restore a backup", the app says which page it's for. It keeps every decimal of a weight or a day's calories, so both apps work from the same numbers. The app only shows whole calories, except in the box for changing them.
 
 "Export as CSV" on the backup page writes `trendline-<date>.csv` with the columns `date`, `weight_kg` and `kcal`, and one row for each logged day. `trendline import` reads it. Either app can import what the other exports without anything changing.
 

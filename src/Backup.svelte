@@ -24,6 +24,8 @@ const id = $props.id();
 
 let chosen = $state.raw<{ backup: Backup; over: string }>();
 let problem = $state("");
+/** Whether it's a file for the import page. */
+let isForImport = $state(false);
 let status = $state("");
 let restored = $state("");
 let question = $state<HTMLElement>();
@@ -42,10 +44,12 @@ const way = $derived(wayToInstall());
 async function choose(file: File) {
   chosen = undefined;
   problem = status = restored = "";
+  isForImport = false;
   await onchanged();
   const read = await readBackup(file);
   if ("problem" in read) {
     problem = read.problem;
+    isForImport = read.page === "import";
     return;
   }
   // It can pass every check and still be something the calculations refuse.
@@ -125,7 +129,15 @@ async function cancel() {
     problem={problem &&
       `This file can't be restored, so nothing has changed. ${problem}`}
     onchoose={choose}
-  />
+  >
+    {#snippet elsewhere()}
+      {#if isForImport && saved.settings}
+        <a href="#import">Choose it on the import page instead</a>.
+      {:else if isForImport}
+        Once you've set up, you can import it.
+      {/if}
+    {/snippet}
+  </FilePicker>
   {#if chosen}
     <section
       class="question"

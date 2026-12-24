@@ -34,7 +34,8 @@ type Asking = {
 };
 let step = $state.raw<
   | { is: "choosing" }
-  | { is: "wrong"; says: string }
+  /** isBackup is whether it's a file for the backup page. */
+  | { is: "wrong"; says: string; isBackup?: boolean }
   | Asking
   | { is: "done"; says: string }
 >({ is: "choosing" });
@@ -102,7 +103,11 @@ async function choose(file: File) {
   step = { is: "choosing" };
   await onchanged();
   const read = await readHistory(file, today());
-  await go("problem" in read ? { is: "wrong", says: read.problem } : ask(read.found));
+  await go(
+    "problem" in read
+      ? { is: "wrong", says: read.problem, isBackup: read.page === "backup" }
+      : ask(read.found),
+  );
 }
 
 /** Moves to whatever there is to read next. */
@@ -175,7 +180,13 @@ async function cancel() {
       ? `This file can't be imported, so nothing has changed. ${step.says}`
       : ""}
     onchoose={choose}
-  />
+  >
+    {#snippet elsewhere()}
+      {#if step.is === "wrong" && step.isBackup}
+        <a href="#backup">Choose it on the backup page instead</a>.
+      {/if}
+    {/snippet}
+  </FilePicker>
   {#if asking}
     <section
       class="question"
