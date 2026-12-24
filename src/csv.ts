@@ -1,6 +1,6 @@
 /** The CSV file that this app and trendline's terminal app both read and write. */
 import { addDays, type Day, FIRST_DAY, isDay, MOST_AHEAD } from "./days";
-import { isBackup, named, Problem, quoted, readFile } from "./files";
+import { named, Problem, quoted, readFile } from "./files";
 import { isFood, isWeight, KG_PER, kcalLimit, weightLimit } from "./numbers";
 import { type Days, isEmpty, type Logged, NOTHING, type Unit } from "./records";
 
@@ -106,7 +106,6 @@ function readNumber(cell: string, found: string): number {
 }
 
 function read(text: string, today: Day): History {
-  if (isBackup(text)) throw new Problem("It's a trendline backup.", "backup");
   // Only the first line, and before anything else, as it can have quotes too.
   if (/^.*;/.test(text)) {
     throw new Problem(
@@ -163,16 +162,16 @@ function read(text: string, today: Day): History {
 
 /** What's in a file, or what's wrong with it. */
 export const readHistory = (file: File, today: Day) =>
-  readFile(file, "a file from trendline", (text) => read(text, today));
+  readFile(file, "import", (text) => read(text, today));
 
 /**
- * One that either app can read. Numbers are written in full, so they come back exactly the
- * same.
+ * One that either app can read, from days in order. Numbers are written in full, so they
+ * come back exactly the same.
  */
 export function makeCsv(days: Days, made: Day): File {
-  const rows = [...days]
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([day, { weight_kg, kcal }]) => [day, weight_kg ?? "", kcal ?? ""].join(","));
+  const rows = [...days].map(([day, { weight_kg, kcal }]) =>
+    [day, weight_kg ?? "", kcal ?? ""].join(","),
+  );
   const text = ["date,weight_kg,kcal", ...rows, ""].join("\r\n");
   return new File([text], `trendline-${made}.csv`, { type: "text/csv" });
 }

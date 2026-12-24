@@ -119,6 +119,24 @@ test("says a backup belongs on the backup page, whatever it's called", async ({
   await expect(page.getByText("Restored 48 days")).toBeVisible();
 });
 
+test("doesn't take a backup that's cut off at a date for a CSV file", async ({
+  page,
+}) => {
+  await setUp(page);
+  await openBackup(page);
+  const second = backup.indexOf(',{"date":"') + 1;
+  expect(second).toBeGreaterThan(0);
+  for (const end of ['{"date', '{"date"', '{"date":', '{"date":"']) {
+    await picker(page).setInputFiles(upload(ROWS));
+    await expect(link(page)).toBeVisible();
+    await picker(page).setInputFiles(upload(backup.slice(0, second) + end));
+    await expect(alert(page), end).toHaveText(
+      "This file can't be restored, so nothing has changed. It isn't a trendline backup, or it's damaged.",
+    );
+    await expect(link(page)).toBeHidden();
+  }
+});
+
 test("only sends a file to the other page if it belongs there", async ({ page }) => {
   await setUp(page);
   await openBackup(page);
@@ -128,6 +146,7 @@ test("only sends a file to the other page if it belongs there", async ({ page })
     ["Dear all,\nthe date, as agreed, is Monday.", "or it's damaged."],
     ["date\n2026-01-05", "or it's damaged."],
     ["update,kcal\n1,2", "or it's damaged."],
+    ['["date","kcal"]', "It isn't a trendline backup."],
     ["", "or it's damaged."],
   ]) {
     // The last one's link has to go.

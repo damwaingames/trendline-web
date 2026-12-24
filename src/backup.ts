@@ -1,6 +1,6 @@
 /** Backup files: making them, and checking everything in one before it's restored. */
 import { addDays, type Day, FIRST_DAY, isDay } from "./days";
-import { isCsv, named, Problem, quoted, readFile } from "./files";
+import { named, Problem, quoted, readFile } from "./files";
 import {
   isFood,
   isKcal,
@@ -228,7 +228,6 @@ function check(text: string): Backup {
   try {
     file = JSON.parse(text);
   } catch {
-    if (isCsv(text)) throw new Problem("It looks like a CSV file.", "import");
     throw new Problem("It isn't a trendline backup, or it's damaged.");
   }
   if (!isObject(file) || file.app !== "trendline" || !Number.isInteger(file.format)) {
@@ -262,4 +261,4 @@ function check(text: string): Backup {
 }
 
 /** Everything in a file, or what's wrong with it. */
-export const readBackup = (file: File) => readFile(file, "a trendline backup", check);
+export const readBackup = (file: File) => readFile(file, "backup", check);
