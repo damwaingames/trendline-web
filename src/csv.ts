@@ -1,14 +1,12 @@
-/** Reading the CSV file that trendline's terminal app exports, or one from its template. */
+/** The CSV file that this app and trendline's terminal app both read and write. */
 import { addDays, type Day, FIRST_DAY, isDay, MOST_AHEAD } from "./days";
 import { named, Problem, quoted, readFile } from "./files";
-import { isKcal, isWeight, KG_PER, kcalLimit, weightLimit } from "./numbers";
-import { isEmpty, type Logged, NOTHING, type Unit } from "./records";
+import { isFood, isWeight, KG_PER, kcalLimit, weightLimit } from "./numbers";
+import { type Days, isEmpty, type Logged, NOTHING, type Unit } from "./records";
 
 export interface History {
   /** Only days with a weight or calories. */
   days: Map<Day, Logged>;
-  /** How many days had part of a calorie, which this app doesn't keep. */
-  rounded: number;
   /** What else is in it, such as "macros". This app doesn't keep any of it. */
   others: string[];
 }
@@ -119,7 +117,6 @@ function read(text: string, today: Day): History {
   const dated = columns.findIndex(({ is }) => is === "date");
   const days: History["days"] = new Map();
   const others = new Set<string>();
-  let rounded = 0;
   for (const [n, cells] of rows.entries()) {
     if (cells.every((cell) => !cell)) continue;
     const row = `Row ${n + 2}`;
@@ -151,22 +148,30 @@ function read(text: string, today: Day): History {
             `${row} has a second number of calories for ${named(day)}.`,
           );
         }
-        const kcal = readNumber(cell, found);
-        if (kcal < 0 || !isKcal(Math.ceil(kcal), 0)) {
-          throw new Problem(`${found}. ${kcalLimit(0)}`);
-        }
         // Adding 0 is for "-0".
-        logged.kcal = Math.round(kcal) + 0;
-        if (logged.kcal !== kcal) rounded += 1;
+        logged.kcal = readNumber(cell, found) + 0;
+        if (!isFood(logged.kcal)) throw new Problem(`${found}. ${kcalLimit(0)}`);
       }
     }
     if (!isEmpty(logged)) days.set(day, logged);
   }
   if (!days.size) throw new Problem("It has no weights or calories.");
   const names = OTHERS.map(([name]) => name).filter((name) => others.has(name));
-  return { days, rounded, others: names };
+  return { days, others: names };
 }
 
 /** What's in a file, or what's wrong with it. */
 export const readHistory = (file: File, today: Day) =>
-  readFile(file, "a file from trendline", (text) => read(text, today));
+  readFile(file, "import", (text) => read(text, today));
+
+/**
+ * One that either app can read, from days in order. Numbers are written in full, so they
+ * come back exactly the same.
+ */
+export function makeCsv(days: Days, made: Day): File {
+  const rows = [...days].map(([day, { weight_kg, kcal }]) =>
+    [day, weight_kg ?? "", kcal ?? ""].join(","),
+  );
+  const text = ["date,weight_kg,kcal", ...rows, ""].join("\r\n");
+  return new File([text], `trendline-${made}.csv`, { type: "text/csv" });
+}

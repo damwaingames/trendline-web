@@ -218,11 +218,11 @@ export async function restore(page: Page, content: string | object) {
   await page.getByRole("link", { name: "See your entries" }).click();
   await expect(card(page, "Trend weight")).toBeVisible();
 }
-/** Saves a backup from the backup page. */
-export async function download(page: Page) {
+/** Saves a file from the backup page. */
+export async function download(page: Page, button = "Save a backup") {
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Save a backup" }).click(),
+    page.getByRole("button", { name: button }).click(),
   ]);
   const { readFile } = await import("node:fs/promises");
   return {
@@ -242,6 +242,40 @@ export const pretend = (page: Page, userAgent: string, maxTouchPoints = 0) =>
     },
     [userAgent, maxTouchPoints] as const,
   );
+interface Shared {
+  keys: string[];
+  name: string;
+  text: string;
+}
+/** A share sheet that keeps what it's given. It goes before the page opens. */
+export async function shareSheet(page: Page) {
+  await page.addInitScript(() => {
+    const shared: Shared[] = [];
+    Object.assign(window, { shared, answer: "" });
+    Object.defineProperty(Navigator.prototype, "canShare", { value: () => true });
+    Object.defineProperty(Navigator.prototype, "share", {
+      value: async (data: ShareData) => {
+        const [file] = data.files ?? [];
+        shared.push({
+          keys: Object.keys(data),
+          name: file.name,
+          text: await file.text(),
+        });
+        const { answer } = window as unknown as { answer: string };
+        if (answer) throw new DOMException("No", answer);
+      },
+    });
+  });
+  return {
+    /** What it does from now on: the name of an error, or nothing if they share it. */
+    answer: (answer: string) =>
+      page.evaluate((answer) => Object.assign(window, { answer }), answer),
+    last: () =>
+      page.evaluate(
+        () => (window as unknown as { shared: Shared[] }).shared.at(-1) as Shared,
+      ),
+  };
+}
 const APPLE = "AppleWebKit/605.1.15 (KHTML, like Gecko)";
 export const IPHONE = `Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) ${APPLE} Version/26.0 Mobile/15E148 Safari/604.1`;
 /** What Safari says on a Mac, and on an iPad. */

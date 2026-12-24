@@ -8,6 +8,7 @@ import {
   database,
   date,
   dialog,
+  download,
   hold,
   IPHONE,
   isHeld,
@@ -306,20 +307,29 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       await fits(`settings ${where}`);
       await page.goto("/#backup");
       await enlarge();
-      await page.getByLabel("Backup file").setInputFiles(upload("{}"));
-      await expect(page.getByRole("alert")).toContainText("isn't a trendline backup");
+      await page.getByLabel("Backup file").setInputFiles(upload("date,kcal"));
+      await expect(page.getByRole("alert")).toContainText(
+        "Choose it on the import page",
+      );
       await fits(`wrong file ${where}`);
       await page.getByLabel("Backup file").setInputFiles(upload(backup));
       await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+      await download(page, "Export as CSV");
+      await expect(page.getByText("The CSV file has gone")).toBeVisible();
       await fits(`backup ${where}`);
       await page.goto("/#import");
       await enlarge();
       await csvPicker(page).setInputFiles(csv(`date,${"x".repeat(50)}`));
       await expect(page.getByRole("alert")).toContainText("this app doesn't know");
       await fits(`wrong CSV file ${where}`);
-      // Something new, filled in, different, unlikely, rounded and left out.
+      await csvPicker(page).setInputFiles(upload(backup));
+      await expect(page.getByRole("alert")).toContainText(
+        "Choose it on the backup page",
+      );
+      await fits(`backup on the import page ${where}`);
+      // Something new, filled in, different, unlikely and left out.
       await csvPicker(page).setInputFiles(
-        csv(`date,weight_kg,kcal,fat_g\n${date(1)},690,21000.5,9\n${date(-1)},690,`),
+        csv(`date,weight_kg,kcal,fat_g\n${date(1)},690,21000,9\n${date(-1)},690,`),
       );
       await expect(page.getByRole("button", { name: "Keep mine" })).toBeVisible();
       await fits(`import ${where}`);

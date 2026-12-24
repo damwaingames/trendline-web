@@ -5,27 +5,27 @@
     {
       "date": "2026-01-05",
       "weight_kg": null,
-      "kcal": 2224
+      "kcal": 2224.0
     },
     {
       "date": "2026-01-06",
       "weight_kg": null,
-      "kcal": 2310
+      "kcal": 2310.0
     },
     {
       "date": "2026-01-07",
       "weight_kg": null,
-      "kcal": 2110
+      "kcal": 2110.0
     },
     {
       "date": "2026-01-08",
       "weight_kg": 82.0,
-      "kcal": 2010
+      "kcal": 2010.0
     },
     {
       "date": "2026-01-09",
       "weight_kg": 81.8,
-      "kcal": 2018
+      "kcal": 2018.4
     },
     {
       "date": "2026-01-10",
@@ -35,37 +35,37 @@
     {
       "date": "2026-01-11",
       "weight_kg": 81.6,
-      "kcal": 2241
+      "kcal": 2241.0
     },
     {
       "date": "2026-01-12",
       "weight_kg": 81.5,
-      "kcal": 2051
+      "kcal": 2051.0
     },
     {
       "date": "2026-01-13",
       "weight_kg": 81.2,
-      "kcal": 1962
+      "kcal": 1962.0
     },
     {
       "date": "2026-01-14",
       "weight_kg": null,
-      "kcal": 2342
+      "kcal": 2342.0
     },
     {
       "date": "2026-01-15",
       "weight_kg": 80.7,
-      "kcal": 2159
+      "kcal": 2159.0
     },
     {
       "date": "2026-01-16",
       "weight_kg": 81.465189652,
-      "kcal": 2135
+      "kcal": 2135.0
     },
     {
       "date": "2026-01-17",
       "weight_kg": 80.8,
-      "kcal": 2205
+      "kcal": 2204.75
     },
     {
       "date": "2026-01-18",
@@ -75,97 +75,97 @@
     {
       "date": "2026-01-19",
       "weight_kg": 81.7,
-      "kcal": 1987
+      "kcal": 1987.0
     },
     {
       "date": "2026-01-20",
       "weight_kg": 81.2,
-      "kcal": 2249
+      "kcal": 2249.0
     },
     {
       "date": "2026-01-21",
       "weight_kg": null,
-      "kcal": 2477
+      "kcal": 2477.0
     },
     {
       "date": "2026-01-23",
       "weight_kg": 81.0,
-      "kcal": 2186
+      "kcal": 2186.0
     },
     {
       "date": "2026-01-24",
       "weight_kg": 81.5,
-      "kcal": 1994
+      "kcal": 1994.0
     },
     {
       "date": "2026-01-25",
       "weight_kg": 89.7,
-      "kcal": 1929
+      "kcal": 1929.0
     },
     {
       "date": "2026-01-26",
       "weight_kg": 80.6,
-      "kcal": 2067
+      "kcal": 2067.0
     },
     {
       "date": "2026-01-27",
       "weight_kg": 80.5,
-      "kcal": 2253
+      "kcal": 2253.25
     },
     {
       "date": "2026-01-28",
       "weight_kg": 80.9,
-      "kcal": 2209
+      "kcal": 2209.0
     },
     {
       "date": "2026-01-29",
       "weight_kg": 80.5,
-      "kcal": 2082
+      "kcal": 2082.0
     },
     {
       "date": "2026-01-30",
       "weight_kg": 80.0,
-      "kcal": 2194
+      "kcal": 2194.0
     },
     {
       "date": "2026-01-31",
       "weight_kg": 80.7,
-      "kcal": 2100
+      "kcal": 2100.0
     },
     {
       "date": "2026-02-01",
       "weight_kg": 80.0,
-      "kcal": 2035
+      "kcal": 2035.0
     },
     {
       "date": "2026-02-02",
       "weight_kg": 80.6,
-      "kcal": 2301
+      "kcal": 2301.0
     },
     {
       "date": "2026-02-03",
       "weight_kg": 80.6,
-      "kcal": 2024
+      "kcal": 2024.0
     },
     {
       "date": "2026-02-05",
       "weight_kg": 79.9,
-      "kcal": 2033
+      "kcal": 2033.0
     },
     {
       "date": "2026-02-06",
       "weight_kg": 80.7,
-      "kcal": 2217
+      "kcal": 2217.0
     },
     {
       "date": "2026-02-07",
       "weight_kg": 79.6,
-      "kcal": 2208
+      "kcal": 2208.0
     },
     {
       "date": "2026-02-08",
       "weight_kg": 80.1,
-      "kcal": 2178
+      "kcal": 2178.0
     },
     {
       "date": "2026-02-09",

@@ -250,7 +250,7 @@ test("reads a decimal comma, and doesn't read 2.000 as two calories", async ({
     await calories(page).fill(text);
     await save(page);
     await expect(problems(page)).toHaveText(
-      "Type calories as a whole number, like 2100.",
+      "Type calories as a number, like 2100 or 2018.4.",
     );
   }
   for (const text of ["2,000", "2 001", "2002"]) {
@@ -260,6 +260,24 @@ test("reads a decimal comma, and doesn't read 2.000 as two calories", async ({
     await page.getByRole("button", { name: "Change" }).click();
     await expect(calories(page)).toHaveValue(text.replace(/\D/, ""));
   }
+  for (const [text, kcal, box] of [
+    ["2018.4", 2018.4, "2018.4"],
+    ["2019,4", 2019.4, "2019.4"],
+    ["2,020.4", 2020.4, "2020.4"],
+    ["2021.125", 2021.125, "2021.13"],
+    ["0.5", 0.5, "0.5"],
+  ] as const) {
+    await calories(page).fill(text);
+    await save(page);
+    await expect(saved(page)).toBeVisible();
+    expect((await database(page)).days).toContainEqual({
+      date: "2026-01-04",
+      weight_kg: null,
+      kcal,
+    });
+    await page.getByRole("button", { name: "Change" }).click();
+    await expect(calories(page)).toHaveValue(box);
+  }
   await weight(page).fill("80.425");
   await save(page);
   await expect(saved(page)).toBeVisible();
@@ -268,6 +286,43 @@ test("reads a decimal comma, and doesn't read 2.000 as two calories", async ({
     weight_kg: 80.425,
     kcal: null,
   });
+});
+
+test("keeps every decimal of a weight or calories unless it's changed", async ({
+  page,
+}) => {
+  const day = { date: "2026-01-03", weight_kg: 80.42567, kcal: 2018.125 };
+  await setUp(page);
+  await comeBack(page, [day]);
+  await openDays(page);
+  const row = logged(page).filter({ hasText: "Sat 3 January" });
+  await expect(row).toHaveText(/80.4 kg\s*2,018 kcal/);
+  const boxes = { weight_kg: "Weight", kcal: "Calories" };
+  const open = async () => {
+    await row.getByRole("button").click();
+    await expect(dialog(page).getByLabel("Weight")).toHaveValue("80.43");
+    await expect(dialog(page).getByLabel("Calories")).toHaveValue("2018.13");
+  };
+  for (const [name, text, value] of [
+    ["weight_kg", "80.2", 80.2],
+    ["kcal", "1999.5", 1999.5],
+  ] as const) {
+    const box = dialog(page).getByLabel(boxes[name]);
+    await open();
+    await box.fill(text);
+    await save(page);
+    await expect(dialog(page)).toBeHidden();
+    expect((await database(page)).days).toContainEqual({ ...day, [name]: value });
+    await comeBack(page, [day]);
+    // Nor does typing what it showed.
+    await open();
+    await box.fill(text);
+    await box.fill(name === "kcal" ? "2018.13" : "80.43");
+    await save(page);
+    await expect(dialog(page).getByText("There's nothing new to save.")).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+    expect((await database(page)).days).toContainEqual(day);
+  }
 });
 
 test("doesn't change a weight by showing it in another unit", async ({ page }) => {

@@ -6,7 +6,7 @@ What you log is only saved on your device, so save a backup now and then. It nev
 
 It works without a connection after your first visit, and you can install it. On an iPhone, iPad or Mac, the installed app doesn't share entries with Safari, so the app has steps for moving them.
 
-You can import weights and calories from [the terminal app](https://github.com/damwaingames/trendline-tui).
+You can move weights and calories to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two apps don't sync.
 
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
 
@@ -48,17 +48,19 @@ The version is at the bottom of every page, and it's only written in `package.js
 
 Before launch, new features raise the middle number and fixes raise the last one. Launch will be 1.0.0.
 
-## Importing
+## Importing and exporting
 
-The import page reads what the terminal app's `trendline export history.csv` writes, or a file made from [its CSV template](https://github.com/damwaingames/trendline-tui#csv-template). It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything.
+The import page reads what the terminal app's `trendline export history.csv` writes, or a file made from [its CSV template](https://github.com/damwaingames/trendline-tui#csv-template). It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything. If someone chooses a backup there, or a CSV file under "Restore a backup", the app says which page it's for. It keeps every decimal of a weight or a day's calories, so both apps work from the same numbers. The app only shows whole calories, except in the box for changing them.
 
-`src/csv.ts` reads the file and refuses it if anything is wrong. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the page.
+"Export as CSV" on the backup page writes `trendline-<date>.csv` with the columns `date`, `weight_kg` and `kcal`, and one row for each logged day. `trendline import` reads it. Either app can import what the other exports without anything changing.
+
+`src/csv.ts` writes the file, reads one and refuses it if anything is wrong. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the import page.
 
 ## Backup files
 
-A backup is a JSON file with the settings, every logged day and every accepted weekly target. Weights are in kg. It isn't encrypted.
+A backup is a JSON file with the settings, every logged day and every accepted weekly target. Weights are in kg, and they and each day's calories have every decimal. It isn't encrypted.
 
-`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` is a file from the first format, and every later version has to be able to restore it.
+`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` and `tests/backup-2.json` are files in each format so far, and every later version has to be able to restore them. The only difference is that a day in format 2 can have part of a calorie.
 
 ## Updates and offline use
 

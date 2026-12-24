@@ -86,7 +86,7 @@ def kept(found: list[Entry]) -> list[dict[str, object]]:
             if isinstance(entry, WeighIn):
                 day["weight_kg"] = entry.weight_kg
             elif entry.kcal is not None:
-                day["kcal"] = round(entry.kcal)
+                day["kcal"] = entry.kcal
     return [{"date": date, **days[date]} for date in sorted(days)]
 
 

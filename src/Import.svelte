@@ -34,7 +34,8 @@ type Asking = {
 };
 let step = $state.raw<
   | { is: "choosing" }
-  | { is: "wrong"; says: string }
+  /** isBackup is whether it's a file for the backup page. */
+  | { is: "wrong"; says: string; isBackup?: boolean }
   | Asking
   | { is: "done"; says: string }
 >({ is: "choosing" });
@@ -47,7 +48,7 @@ const list = (items: string[]) => new Intl.ListFormat("en-GB").format(items);
 
 /** What to know before answering. The trend has the file's numbers wherever they differ. */
 function describe(
-  { days, rounded, others }: History,
+  { days, others }: History,
   { added, filled, differ, theirs }: Merge,
   trend: TrendDay[],
 ): string[] {
@@ -72,8 +73,6 @@ function describe(
       `The trend would leave out ${showCount(left, "weigh-in")} as too far from the rest. ${left === 1 ? "It may be a typo" : "They may be typos"}.`,
     much &&
       `${showCount(much, "day")} in it ${much === 1 ? "has" : "have"} so many calories that there may be an extra digit.`,
-    rounded &&
-      `${showCount(rounded, "day")} in it had part of a calorie, so ${rounded === 1 ? "that's" : "those are"} rounded.`,
     others.length > 0 && `It also has ${list(others)}, which this app doesn't keep.`,
   ].filter((fact) => typeof fact === "string");
 }
@@ -104,7 +103,11 @@ async function choose(file: File) {
   step = { is: "choosing" };
   await onchanged();
   const read = await readHistory(file, today());
-  await go("problem" in read ? { is: "wrong", says: read.problem } : ask(read.found));
+  await go(
+    "problem" in read
+      ? { is: "wrong", says: read.problem, isBackup: read.page === "backup" }
+      : ask(read.found),
+  );
 }
 
 /** Moves to whatever there is to read next. */
@@ -177,7 +180,13 @@ async function cancel() {
       ? `This file can't be imported, so nothing has changed. ${step.says}`
       : ""}
     onchoose={choose}
-  />
+  >
+    {#snippet elsewhere()}
+      {#if step.is === "wrong" && step.isBackup}
+        <a href="#backup">Choose it on the backup page instead</a>.
+      {/if}
+    {/snippet}
+  </FilePicker>
   {#if asking}
     <section
       class="question"

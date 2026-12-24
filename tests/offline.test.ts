@@ -119,7 +119,10 @@ test("opens and works with no connection after the first visit", async ({
     days: before.days,
     weeks: before.weeks,
   });
+  const file = await download(later, "Export as CSV");
   await later.goto(`${live.url}#import`);
+  await csvPicker(later).setInputFiles(csv(file.text));
+  await expect(later.getByText("already here. Nothing changed.")).toBeVisible();
   await csvPicker(later).setInputFiles(csv("date,kcal\n2026-01-05,2000"));
   await later.getByRole("button", { name: "Import", exact: true }).click();
   await expect(later.getByText("Added 1 day.")).toBeVisible();

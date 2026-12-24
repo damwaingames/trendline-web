@@ -1,13 +1,16 @@
 <script lang="ts">
+import type { Snippet } from "svelte";
 import { hold } from "./busy";
 
 type Props = {
   label: string;
   /** What's wrong with the last one they chose. */
   problem: string;
+  /** Where that file belongs, to go after the problem. */
+  elsewhere?: Snippet;
   onchoose: (file: File) => void;
 };
-let { label, problem, onchoose }: Props = $props();
+let { label, problem, elsewhere, onchoose }: Props = $props();
 const id = $props.id();
 
 let picker: HTMLInputElement;
@@ -40,7 +43,10 @@ export const focus = () => picker.focus();
   >
   <div id="{id}-problem" role="alert">
     {#if problem}
-      <p class="problem">{problem}</p>
+      <p class="problem">
+        {problem}
+        {@render elsewhere?.()}
+      </p>
     {/if}
   </div>
 </div>

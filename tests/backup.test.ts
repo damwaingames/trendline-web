@@ -15,15 +15,18 @@ import {
   pretend,
   restore,
   setUp,
+  shareSheet,
   upload,
   weight,
 } from "./app";
 
 /**
- * Made by the first version of the file. Never change or delete it, as people will still
- * have files like it. If the format changes, add another.
+ * One in each format. Never change or delete them, as people will still have files like
+ * them. If the format changes, add another.
  */
-const sample = readFileSync(new URL("backup-1.json", import.meta.url), "utf8");
+const samples = [1, 2].map((format) =>
+  readFileSync(new URL(`backup-${format}.json`, import.meta.url), "utf8").trim(),
+);
 const MADE = 48;
 
 const days = (count: number) =>
@@ -36,7 +39,7 @@ const own = { kind: "own", goal: "lose", rate: 0.5, floor_kcal: 1500 };
 const settings = { unit: "kg", guess_kcal: 2500, plan: own };
 const file = {
   app: "trendline",
-  format: 1,
+  format: samples.length,
   made: date(20),
   settings,
   days: days(20),
@@ -118,20 +121,24 @@ for (const unit of ["kg", "lb"] as const) {
   });
 }
 
-test("reads the first version's file, and writes the same file in every browser", async ({
-  page,
-}) => {
-  await page.clock.setFixedTime(on(MADE));
-  await setUp(page, { unit: "kg" });
-  await restore(page, sample);
-  const { settings, days, weeks } = JSON.parse(sample);
-  expect(await records(page)).toEqual({ settings: [settings], days, weeks });
-  await expect(card(page, "Trend weight")).toContainText("189.4 lb");
-  await expect(card(page, "TDEE")).toContainText("2,743 kcal");
-  await expect(card(page, "This week's target")).toContainText("2,233 kcal a day");
-  await openBackup(page);
-  expect((await download(page)).text).toBe(sample.trim());
-});
+for (const [n, sample] of samples.entries()) {
+  test(`reads a file in format ${n + 1}, and writes the same one in every browser`, async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(on(MADE));
+    await setUp(page, { unit: "kg" });
+    await restore(page, sample);
+    const { settings, days, weeks } = JSON.parse(sample);
+    expect(await records(page)).toEqual({ settings: [settings], days, weeks });
+    await expect(card(page, "Trend weight")).toContainText("189.4 lb");
+    await expect(card(page, "TDEE")).toContainText("2,743 kcal");
+    await expect(card(page, "This week's target")).toContainText("2,233 kcal a day");
+    await openBackup(page);
+    // Whichever it came from, the new one is in the latest format.
+    const { text } = await download(page);
+    expect(text).toBe(sample.replace(/"format":\d/, `"format":${samples.length}`));
+  });
+}
 
 test("restores everything the app can save", async ({ page }) => {
   await page.clock.setFixedTime(on(20));
@@ -163,6 +170,7 @@ test("restores everything the app can save", async ({ page }) => {
       days: [
         { date: "1950-01-01", weight_kg: 699.999, kcal: 1e6 },
         { date: "1952-02-29", weight_kg: 0.0001, kcal: null },
+        { date: "1952-03-01", weight_kg: 80.42567, kcal: 0.1 + 0.2 },
         { date: date(20), weight_kg: null, kcal: 0 },
       ],
     },
@@ -309,7 +317,7 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
     ["huge", " ".repeat(10_000_001), "over 10 MB"],
     [
       "newer",
-      { app: "trendline", format: 2, new: 1 },
+      { app: "trendline", format: samples.length + 1, new: 1 },
       "It's from a newer version of the app. Close the app and open it again to update it",
     ],
     ["extra", { ...file, secret: 1 }, 'something this app doesn\'t know: "secret"'],
@@ -339,12 +347,23 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
     ],
     ["no weight", oneDay({ weight_kg: 0 }), "above 0 and under 700 kg"],
     ["heavy", oneDay({ weight_kg: 700 }), "above 0 and under 700 kg"],
-    ["infinite", raw('"kcal":2150', '"kcal":1e999'), "isn't a whole number"],
-    ["part of a kcal", oneDay({ kcal: 2000.5 }), "isn't a whole number"],
-    ["below 0", oneDay({ kcal: -1 }), "from 0 to 1,000,000 kcal"],
-    ["too much", oneDay({ kcal: 1_000_001 }), "from 0 to 1,000,000 kcal"],
+    ["infinite", raw('"kcal":2150', '"kcal":1e999'), "from 0 to 1,000,000 kcal"],
+    ["calories as text", oneDay({ kcal: "2000" }), "isn't a number"],
+    ["just below 0", oneDay({ kcal: -0.4 }), "from 0 to 1,000,000 kcal"],
+    ["too much", oneDay({ kcal: 1_000_000.4 }), "from 0 to 1,000,000 kcal"],
     ["unit", { ...file, settings: { ...settings, unit: "st" } }, "a unit this app"],
     ["guess", { ...file, settings: { ...settings, guess_kcal: 0 } }, "from 1 to"],
+    [
+      "part of a kcal in the guess",
+      { ...file, settings: { ...settings, guess_kcal: 2000.5 } },
+      "isn't a whole number",
+    ],
+    [
+      "part of a kcal in the floor",
+      plan({ floor_kcal: 1500.5 }),
+      "isn't a whole number",
+    ],
+    ["part of a kcal in a target", oneWeek({ kcal: 2000.5 }), "isn't a whole number"],
     [
       "floor",
       plan({ floor_kcal: 1199 }),
@@ -470,24 +489,7 @@ test("shares the file on an iPhone, and only counts it if it's finished", async 
   page,
 }) => {
   await pretend(page, IPHONE, 5);
-  await page.addInitScript(() => {
-    const shared: unknown[] = [];
-    Object.assign(window, { shared, answer: "" });
-    Object.defineProperty(Navigator.prototype, "canShare", { value: () => true });
-    Object.defineProperty(Navigator.prototype, "share", {
-      value: async (data: ShareData) => {
-        shared.push([
-          Object.keys(data),
-          await data.files?.[0].text(),
-          data.files?.[0].name,
-        ]);
-        const { answer } = window as unknown as { answer: string };
-        if (answer) throw new DOMException("No", answer);
-      },
-    });
-  });
-  const answer = (answer: string) =>
-    page.evaluate((answer) => Object.assign(window, { answer }), answer);
+  const { answer, last } = await shareSheet(page);
   const none = page.getByText("No backup yet.");
   await page.clock.setFixedTime(on(20));
   await setUp(page);
@@ -532,15 +534,34 @@ test("shares the file on an iPhone, and only counts it if it's finished", async 
   await button.click();
   await expect(page.getByText("Check that it's where you saved it.")).toBeVisible();
   await expect(page.getByText("Last backup: Mon 26 January.")).toBeVisible();
-  const [keys, text, name] = await page.evaluate(
-    () =>
-      (window as unknown as { shared: [string[], string, string][] }).shared.at(-1) ??
-      [],
-  );
+  const { keys, name, text } = await last();
   // With a title or text, iPhones save those as another file.
   expect(keys).toEqual(["files"]);
   expect(name).toBe(`trendline-backup-${date(21)}.json`);
-  expect(JSON.parse(text ?? "").days).toEqual((await records(page)).days);
+  expect(JSON.parse(text).days).toEqual((await records(page)).days);
+});
+
+test("dates a backup from when it was made, if the share sheet is open at midnight", async ({
+  page,
+}) => {
+  await pretend(page, IPHONE, 5);
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "canShare", { value: () => true });
+    Object.defineProperty(Navigator.prototype, "share", {
+      value: ({ files }: ShareData) => {
+        document.title = files?.[0].name ?? "";
+        return new Promise((done) => addEventListener("shared", done));
+      },
+    });
+  });
+  await page.clock.setFixedTime(on(20));
+  await setUp(page);
+  await openBackup(page);
+  await page.getByRole("button", { name: "Save a backup" }).click();
+  await expect(page).toHaveTitle(`trendline-backup-${date(20)}.json`);
+  await page.clock.setFixedTime(on(21));
+  await page.evaluate(() => dispatchEvent(new Event("shared")));
+  await expect(page.getByText("Last backup: Sun 25 January.")).toBeVisible();
 });
 
 test("says plainly that the file isn't encrypted", async ({ page }) => {
