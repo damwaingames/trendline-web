@@ -1,5 +1,6 @@
 /** Backup files: making them, and checking everything in one before it's restored. */
-import { addDays, type Day, FIRST_DAY, isDay, showDay } from "./days";
+import { addDays, type Day, FIRST_DAY, isDay } from "./days";
+import { named, Problem, quoted, readFile } from "./files";
 import {
   isKcal,
   isRate,
@@ -24,8 +25,6 @@ import {
  * the older ones, as people will still have them.
  */
 const FORMAT = 1;
-/** Logging every day since 1950 takes about a third of this. */
-const MOST_MB = 10;
 /** The most trendline-core takes for a target. */
 const MOST_TARGET = 1_000_000_000;
 /**
@@ -54,13 +53,10 @@ export function makeBackup({ settings, days, weeks }: Records, made: Day): File 
   });
 }
 
-class Problem extends Error {}
 type Fields = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-/** With the year, as it can be any. */
-const named = (day: Day) => showDay(day, "");
 
 /** Checks it has these fields and no others, so nothing is dropped without saying so. */
 function fields(value: unknown, what: string, names: string[]): Fields {
@@ -69,8 +65,7 @@ function fields(value: unknown, what: string, names: string[]): Fields {
   if (missing) throw new Problem(`${what} has no "${missing}".`);
   const extra = Object.keys(value).find((name) => !names.includes(name));
   if (extra !== undefined) {
-    const short = extra.length > 40 ? `${extra.slice(0, 40)}…` : extra;
-    throw new Problem(`${what} has something this app doesn't know: "${short}".`);
+    throw new Problem(`${what} has something this app doesn't know: ${quoted(extra)}.`);
   }
   return value;
 }
@@ -225,7 +220,13 @@ function byDate<Item>(items: [Day, Item][], twice: (day: Day) => string) {
   return found;
 }
 
-function check(file: unknown): Backup {
+function check(text: string): Backup {
+  let file: unknown;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    throw new Problem("It isn't a trendline backup, or it's damaged.");
+  }
   if (!isObject(file) || file.app !== "trendline" || !Number.isInteger(file.format)) {
     throw new Problem("It isn't a trendline backup.");
   }
@@ -256,31 +257,5 @@ function check(file: unknown): Backup {
   return { made, records: { settings, days, weeks: [...weeks.values()] } };
 }
 
-/** Everything in a file, or what's wrong with it. The file could be from anyone. */
-export async function readBackup(
-  file: File,
-): Promise<{ backup: Backup } | { problem: string }> {
-  if (file.size > MOST_MB * 1_000_000) {
-    return {
-      problem: `It's over ${MOST_MB} MB, which is too big to be a trendline backup.`,
-    };
-  }
-  let text: string;
-  try {
-    text = await file.text();
-  } catch {
-    return { problem: "This device couldn't open it." };
-  }
-  let found: unknown;
-  try {
-    found = JSON.parse(text);
-  } catch {
-    return { problem: "It isn't a trendline backup, or it's damaged." };
-  }
-  try {
-    return { backup: check(found) };
-  } catch (error) {
-    if (error instanceof Problem) return { problem: error.message };
-    throw error;
-  }
-}
+/** Everything in a file, or what's wrong with it. */
+export const readBackup = (file: File) => readFile(file, "a trendline backup", check);

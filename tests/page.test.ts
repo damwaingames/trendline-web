@@ -3,10 +3,13 @@ import {
   calories,
   card,
   comeBack,
+  csv,
+  csvPicker,
   graph,
   logged,
   on,
   openDays,
+  openImport,
   save,
   saved,
   setUp,
@@ -42,6 +45,10 @@ test("has no errors in the console all the way through", async ({ page }) => {
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(card(page, "This week's target")).toBeVisible();
+  await openImport(page);
+  await csvPicker(page).setInputFiles(csv("date,kcal\n2026-01-01,2000"));
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByText("Added 1 day.")).toBeVisible();
   expect(problems).toEqual([]);
 });
 

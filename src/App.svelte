@@ -5,6 +5,7 @@ import { hold } from "./busy";
 import Days from "./Days.svelte";
 import { today } from "./days";
 import Home from "./Home.svelte";
+import Import from "./Import.svelte";
 import { wayToInstall } from "./install.svelte";
 import { loadModel, type Model } from "./model";
 import { readWeight, typedWeight } from "./numbers";
@@ -30,6 +31,7 @@ const TITLES = {
   days: "Logged days",
   settings: "Settings",
   backup: "Backup",
+  import: "Import",
 };
 const way = $derived(wayToInstall());
 const isTyping = $derived(Object.keys(typed).length > 0);
@@ -38,7 +40,9 @@ $effect(() => (isTyping ? hold() : undefined));
 const page = $derived.by(() => {
   if (hash === "#backup") return "backup";
   if (!saved?.settings) return "setup";
-  return hash === "#settings" ? "settings" : hash === "#days" ? "days" : "home";
+  if (hash === "#settings") return "settings";
+  if (hash === "#days") return "days";
+  return hash === "#import" ? "import" : "home";
 });
 const latest_kg = $derived(
   [...(saved?.days ?? [])]
@@ -111,7 +115,7 @@ start();
   </h1>
   {#if page === "home"}
     <a class="button quiet" href="#settings">Settings</a>
-  {:else if page === "days" || page === "backup"}
+  {:else if page === "days" || page === "backup" || page === "import"}
     <a class="button quiet" href="#home">Back</a>
   {/if}
 </header>
@@ -147,6 +151,8 @@ start();
     <Days days={saved.days} settings={saved.settings} {model} onchanged={refresh} />
   {:else if page === "backup"}
     <Backup {saved} {model} onchanged={refresh} />
+  {:else if page === "import" && saved.settings}
+    <Import {saved} settings={saved.settings} {model} onchanged={refresh} />
   {:else}
     {#if page === "setup"}
       <p>
@@ -160,10 +166,14 @@ start();
         </p>
       {/if}
       <p>Used this before? <a href="#backup">Restore a backup</a></p>
+      <p>You can import from trendline's terminal app once you've set up.</p>
     {/if}
     <Setup settings={saved.settings} {latest_kg} onsaved={settingsSaved} />
     {#if page === "settings"}
-      <p><a class="button quiet" href="#backup">Back up or restore</a></p>
+      <p class="buttons">
+        <a class="button quiet" href="#backup">Back up or restore</a>
+        <a class="button quiet" href="#import">Import entries</a>
+      </p>
     {/if}
   {/if}
 </main>

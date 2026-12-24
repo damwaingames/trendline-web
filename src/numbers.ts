@@ -21,6 +21,9 @@ const format = (value: number, least: number, most: number) =>
   }).format(value);
 
 export const showNumber = (value: number, places = 0) => format(value, places, places);
+/** "1 day" or "2 days". */
+export const showCount = (many: number, what: string) =>
+  `${format(many, 0, 0)} ${what}${many === 1 ? "" : "s"}`;
 export const showKcal = (kcal: number) => `${format(kcal, 0, 0)} kcal`;
 export const showWeight = (kg: number, unit: Unit, most = 2) =>
   `${format(kg / KG_PER[unit], 1, most)} ${unit}`;

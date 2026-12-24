@@ -2,14 +2,15 @@
 import { tick } from "svelte";
 import BackupButton from "./BackupButton.svelte";
 import { type Backup, readBackup } from "./backup";
-import { hold } from "./busy";
 import { showDay, today } from "./days";
+import FilePicker from "./FilePicker.svelte";
 import Install from "./Install.svelte";
 import { isPhoneOrPad, wayToInstall } from "./install.svelte";
 import type { Model } from "./model";
+import { showCount } from "./numbers";
 import type { Records } from "./records";
-import { askToKeep, replaceAll, type Saved } from "./storage";
-import { findTargets } from "./targets";
+import { askToKeep, asText, replaceAll, type Saved } from "./storage";
+import { tryTrend } from "./targets";
 
 type Props = {
   saved: Saved;
@@ -26,27 +27,18 @@ let status = $state("");
 let restored = $state("");
 let question = $state<HTMLElement>();
 let done = $state<HTMLElement>();
-let picker = $state<HTMLInputElement>();
+let picker: FilePicker;
 
-const count = (many: number, what: string) => `${many} ${what}${many === 1 ? "" : "s"}`;
 const contents = ({ days, weeks }: Pick<Records, "days" | "weeks">) =>
-  `${count(days.size, "day")}${weeks.length ? ` and ${count(weeks.length, "weekly target")}` : ""}`;
+  `${showCount(days.size, "day")}${weeks.length ? ` and ${showCount(weeks.length, "weekly target")}` : ""}`;
 
-/** Everything here now, to notice if another tab changes it. */
-const here = () => JSON.stringify([saved.settings, [...saved.days], saved.weeks]);
 const missing = $derived(
   [...saved.days.keys()].filter((day) => !chosen?.backup.records.days.has(day)).length,
 );
 
 const way = $derived(wayToInstall());
 
-// Choosing a file puts the page out of sight on a phone, which isn't a time to reload.
-let choosing = $state(false);
-$effect(() => (choosing ? hold() : undefined));
-
-async function choose() {
-  const file = picker?.files?.[0];
-  if (!file) return;
+async function choose(file: File) {
   chosen = undefined;
   problem = status = restored = "";
   await onchanged();
@@ -55,16 +47,12 @@ async function choose() {
     problem = read.problem;
     return;
   }
-  const { settings, days, weeks } = read.backup.records;
-  try {
-    // A file can pass every check and still be something the calculations refuse.
-    const trend = model.trend(days, settings.guess_kcal);
-    findTargets(model, settings, days, weeks, trend, today());
-  } catch {
+  // It can pass every check and still be something the calculations refuse.
+  if (!tryTrend(model, read.found.records, today())) {
     problem = "The calculations can't use what's in it.";
     return;
   }
-  chosen = { backup: read.backup, over: here() };
+  chosen = { backup: read.found, over: asText(saved) };
   await tick();
   question?.focus();
 }
@@ -78,8 +66,8 @@ async function restore() {
 
 async function tryToRestore({ backup, over }: NonNullable<typeof chosen>) {
   await onchanged();
-  if (here() !== over) {
-    chosen = { backup, over: here() };
+  if (asText(saved) !== over) {
+    chosen = { backup, over: asText(saved) };
     return "What's here has changed since you chose this file. Check the numbers above, then restore it.";
   }
   const { made, records } = backup;
@@ -99,7 +87,7 @@ async function cancel() {
   chosen = undefined;
   status = "";
   await tick();
-  picker?.focus();
+  picker.focus();
 }
 </script>
 
@@ -130,28 +118,13 @@ async function cancel() {
 <section class="card" aria-labelledby="{id}-restore">
   <h2 id="{id}-restore">Restore a backup</h2>
   <p>This puts back everything in a backup file. It asks before it changes anything.</p>
-  <div class="field">
-    <label for="{id}-file">Backup file</label>
-    <input
-      id="{id}-file"
-      type="file"
-      bind:this={picker}
-      onclick={() => {
-        choosing = true;
-        // So that choosing the same file again still counts.
-        if (picker) picker.value = "";
-      }}
-      onchange={choose}
-      aria-describedby="{id}-problem"
-    >
-    <div id="{id}-problem" role="alert">
-      {#if problem}
-        <p class="problem">
-          This file can't be restored, so nothing has changed. {problem}
-        </p>
-      {/if}
-    </div>
-  </div>
+  <FilePicker
+    bind:this={picker}
+    label="Backup file"
+    problem={problem &&
+      `This file can't be restored, so nothing has changed. ${problem}`}
+    onchoose={choose}
+  />
   {#if chosen}
     <section
       class="question"

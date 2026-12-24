@@ -1,0 +1,37 @@
+/** Reading a file they've chosen, which could be from anyone. */
+import { type Day, showDay } from "./days";
+
+/** Logging every day since 1950 takes about half of this, in any file the app reads. */
+const MOST_MB = 10;
+
+/** What's wrong with a file, for whoever chose it. */
+export class Problem extends Error {}
+
+/** With the year, as it can be any. */
+export const named = (day: Day) => showDay(day, "");
+/** Something from the file, which could be any length. */
+export const quoted = (text: string) =>
+  `"${text.length > 40 ? `${text.slice(0, 40)}…` : text}"`;
+
+/** What `read` finds in it, or the first problem that it throws. */
+export async function readFile<Found>(
+  file: File,
+  kind: string,
+  read: (text: string) => Found,
+): Promise<{ found: Found } | { problem: string }> {
+  if (file.size > MOST_MB * 1_000_000) {
+    return { problem: `It's over ${MOST_MB} MB, which is too big to be ${kind}.` };
+  }
+  let text: string;
+  try {
+    text = await file.text();
+  } catch {
+    return { problem: "This device couldn't open it." };
+  }
+  try {
+    return { found: read(text) };
+  } catch (error) {
+    if (error instanceof Problem) return { problem: error.message };
+    throw error;
+  }
+}

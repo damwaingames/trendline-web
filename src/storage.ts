@@ -4,6 +4,7 @@ import { addDays, type Day } from "./days";
 import {
   type Changes,
   isEmpty,
+  isPossible,
   type Logged,
   NOTHING,
   type Records,
@@ -108,6 +109,10 @@ export const readAll = (): Promise<Saved> =>
     });
   });
 
+/** Everything they'd want kept, to notice if another tab changes it. */
+export const asText = ({ settings, days, weeks }: Saved) =>
+  JSON.stringify([settings, [...days], weeks]);
+
 /** Changes only what's given, and removes any day that has nothing left. */
 function change(days: IDBObjectStore, changes: Changes) {
   for (const [date, change] of changes) {
@@ -133,11 +138,21 @@ export const saveSettings = (settings: Settings, changes?: Changes): Promise<voi
     return () => undefined;
   });
 
-/** Any that start during it go, so that it lasts all seven days. */
+/**
+ * Any that start during it go, so that it lasts all seven days. So do any that can't have
+ * been given yet, or they'd count again once their date comes.
+ */
 export const saveWeek = (week: Week): Promise<void> =>
   transact("readwrite", (stores) => {
-    stores.weeks.delete(IDBKeyRange.bound(week.start, addDays(week.start, 6)));
-    stores.weeks.put(week);
+    const last = addDays(week.start, 6);
+    const saved: IDBRequest<Week[]> = stores.weeks.getAll();
+    saved.onsuccess = () => {
+      for (const old of saved.result) {
+        const isDuring = week.start <= old.start && old.start <= last;
+        if (isDuring || !isPossible(old, week.since)) stores.weeks.delete(old.start);
+      }
+      stores.weeks.put(week);
+    };
     return () => undefined;
   });
 

@@ -33,16 +33,19 @@ async function closed() {
 </script>
 
 <section class="card" aria-label="Logged days">
-  <button
-    type="button"
-    class="quiet"
-    bind:this={another}
-    onclick={() => {
-      open = { day: null };
-    }}
-  >
-    Log another day
-  </button>
+  <div class="buttons">
+    <button
+      type="button"
+      class="quiet"
+      bind:this={another}
+      onclick={() => {
+        open = { day: null };
+      }}
+    >
+      Log another day
+    </button>
+    <a class="button quiet" href="#import">Import entries</a>
+  </div>
   <p class="status" role="status">{status}</p>
   {#if logged.length}
     <ul class="days">

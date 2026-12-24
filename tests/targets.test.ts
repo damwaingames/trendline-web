@@ -11,6 +11,7 @@ import {
   offer,
   on,
   openDays,
+  restore,
   save,
   setUp,
   slowDatabase,
@@ -369,6 +370,104 @@ test("stays in this week after flying west, with another that starts tomorrow", 
   await expect(offer(page)).toContainText("the rest of the week, up to Mon 12 January");
   await expect(target(page)).toContainText("2,078 kcal a day");
 });
+
+test("ignores a target accepted while the date was a month ahead", async ({ page }) => {
+  await page.clock.setFixedTime(on(30));
+  await setUp(page, { burn: "2500" });
+  await accept(page).click();
+  await expect(target(page)).toContainText("The next one is due on Wed 11 February.");
+
+  await page.clock.setFixedTime(on(1));
+  await comeBack(page);
+  await weight(page).fill("80.2");
+  await save(page);
+  await expect(offer(page)).toContainText("Your first weekly target");
+  await expect(offer(page)).toContainText("from Tue 6 January to Mon 12 January");
+  await expect(target(page)).toBeHidden();
+  await accept(page).click();
+  await expect(target(page)).toContainText("The next one is due on Tue 13 January.");
+  // The wrong one has gone, so it can't come back in February.
+  expect((await database(page)).weeks).toMatchObject([
+    { start: date(1), since: date(1) },
+  ]);
+  await page.clock.setFixedTime(on(8));
+  await comeBack(page);
+  await expect(offer(page)).toContainText("from Tue 13 January to Mon 19 January");
+});
+
+const given = (start: number, since: number, kcal = 2000) => ({
+  goal: "lose",
+  rate: 0.5,
+  start: date(start),
+  since: date(since),
+  kcal,
+  days: Array(7).fill(kcal),
+  floor_kcal: 1500,
+  limit: null,
+  without_kcal: kcal,
+  change_kg: -0.4,
+});
+const backup = (weeks: object[]) => ({
+  app: "trendline",
+  format: 1,
+  made: date(0),
+  settings: plan("lose"),
+  days: [{ date: date(0), weight_kg: 95, kcal: 2500 }],
+  weeks,
+});
+
+test("ignores a target offered again after the date was corrected, whatever the day", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(on(1));
+  const [real, again] = [given(-7, -7, 2050), given(30, 1, 3000)];
+  await restore(page, backup([real, again]));
+  // Backups still have it.
+  expect((await database(page)).weeks).toEqual([real, again]);
+  // On the last two, it's the week that today is in, or a day or two after it.
+  for (const day of [1, 20, 29, 31]) {
+    await page.clock.setFixedTime(on(day));
+    await comeBack(page);
+    await expect(offer(page), date(day)).toContainText("It's 2,050 kcal now");
+    await expect(target(page), date(day)).toContainText("2,050 kcal a day");
+  }
+  await page.clock.setFixedTime(on(1));
+  await comeBack(page);
+  await expect(offer(page)).toContainText("from Tue 6 January to Mon 12 January");
+  await accept(page).click();
+  await expect(page.getByText("Accepted:")).toBeVisible();
+  // The real one stays.
+  expect((await database(page)).weeks).toMatchObject([
+    { start: date(-7), kcal: 2050 },
+    { start: date(1), since: date(1) },
+  ]);
+});
+
+test("replaces this week's target if it was given on a day that hasn't come", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(on(0));
+  await restore(page, backup([given(0, 5, 3000)]));
+  await expect(offer(page)).toContainText("Your first weekly target");
+  await accept(page).click();
+  await expect(target(page)).toContainText("The next one is due on Mon 12 January.");
+  expect((await database(page)).weeks).toMatchObject([
+    { start: date(0), since: date(0), kcal: 2078 },
+  ]);
+});
+
+for (const [ahead, says] of [
+  [2, "from Wed 7 January to Tue 13 January"],
+  [3, "from Mon 5 January to Sun 11 January"],
+] as const) {
+  test(`${ahead === 2 ? "allows for" : "doesn't allow for"} a week that starts ${ahead} days ahead`, async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(on(0));
+    await restore(page, backup([given(ahead, ahead)]));
+    await expect(offer(page)).toContainText(says);
+  });
+}
 
 const unlogged = (page: Page) =>
   card(page, "TDEE").getByText("On days you don't log, you seem to eat more");

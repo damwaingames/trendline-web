@@ -6,6 +6,7 @@ import {
   database,
   date,
   download,
+  failLater,
   IPHONE,
   lastBackup,
   on,
@@ -87,6 +88,8 @@ for (const unit of ["kg", "lb"] as const) {
     await page.clock.setFixedTime(on(47));
     await comeBack(page, days(47).slice(41));
     await page.getByRole("button", { name: "Accept" }).click();
+    // Or the backup could be made before it's saved.
+    await expect(page.getByText("Accepted:")).toBeVisible();
     await openBackup(page);
     const { name, text } = await download(page);
     expect(name).toBe(`trendline-backup-${date(47)}.json`);
@@ -210,12 +213,13 @@ test("restores what's logged and accepted while the date was wrong", async ({
   await restore(page, text);
   expect(await records(page)).toEqual(early);
 
-  // It offers that week again, so it's given long before it starts.
-  await page.getByRole("button", { name: "Accept" }).click();
-  await expect
-    .poll(async () => (await database(page)).weeks)
-    .toMatchObject([{ start: date(30), since: date(0) }]);
-  await move(page, browser, 0);
+  // The app used to offer that week again, so it was given long before it starts.
+  await restore(page, {
+    ...file,
+    weeks: [{ ...week, start: date(30), since: date(0) }],
+  });
+  const again = await move(page, browser, 0);
+  expect(again.weeks).toMatchObject([{ start: date(30), since: date(0) }]);
 });
 
 test("restores a target far from what they burn", async ({ page, browser }) => {
@@ -443,30 +447,17 @@ test("asks again if something's logged in another tab first", async ({
   await expect(page.getByText("Restored 20 days")).toBeFocused();
 });
 
-for (const how of ["throws", "aborts"]) {
+for (const how of ["throws", "aborts"] as const) {
   test(`changes nothing if saving ${how} partway through`, async ({ page }) => {
     await page.clock.setFixedTime(on(20));
-    await page.addInitScript((how) => {
-      const { put } = IDBObjectStore.prototype;
-      let left = Number.POSITIVE_INFINITY;
-      addEventListener("fail", () => {
-        left = 12;
-      });
-      IDBObjectStore.prototype.put = function (value, key) {
-        left -= 1;
-        if (left === 0 && how === "throws") throw new DOMException("Full", "DataError");
-        const request = put.call(this, value, key);
-        if (left === 0) this.transaction.abort();
-        return request;
-      };
-    }, how);
+    const fail = await failLater(page, how);
     await setUp(page);
     await comeBack(page, [{ date: date(19), weight_kg: 81, kcal: 1900 }]);
     await openBackup(page);
     const before = await database(page);
     await picker(page).setInputFiles(upload(file));
     await expect(question(page)).toBeVisible();
-    await page.evaluate(() => dispatchEvent(new Event("fail")));
+    await fail();
     await page.getByRole("button", { name: "Replace everything" }).click();
     await expect(
       page.getByText("couldn't be restored, so nothing has changed"),
