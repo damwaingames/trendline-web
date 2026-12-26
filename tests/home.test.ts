@@ -4,13 +4,13 @@ import {
   card,
   comeBack,
   csv,
-  csvPicker,
   database,
   date,
   dialog,
   download,
   hold,
   IPHONE,
+  importPicker,
   isHeld,
   on,
   openDays,
@@ -319,16 +319,16 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       await fits(`backup ${where}`);
       await page.goto("/#import");
       await enlarge();
-      await csvPicker(page).setInputFiles(csv(`date,${"x".repeat(50)}`));
+      await importPicker(page).setInputFiles(csv(`date,${"x".repeat(50)}`));
       await expect(page.getByRole("alert")).toContainText("this app doesn't know");
       await fits(`wrong CSV file ${where}`);
-      await csvPicker(page).setInputFiles(upload(backup));
+      await importPicker(page).setInputFiles(upload(backup));
       await expect(page.getByRole("alert")).toContainText(
         "Choose it on the backup page",
       );
       await fits(`backup on the import page ${where}`);
       // Something new, filled in, different, unlikely and left out.
-      await csvPicker(page).setInputFiles(
+      await importPicker(page).setInputFiles(
         csv(`date,weight_kg,kcal,fat_g\n${date(1)},690,21000,9\n${date(-1)},690,`),
       );
       await expect(page.getByRole("button", { name: "Keep mine" })).toBeVisible();

@@ -2,16 +2,16 @@
 import { type Day, showDay } from "./days";
 
 /** Logging every day since 1950 takes about half of this, in any file the app reads. */
-const MOST_MB = 10;
+export const MOST_MB = 10;
 
 /** What's wrong with a file, for whoever chose it. */
 export class Problem extends Error {}
 
 /** The page that reads a kind of file. */
 export type Page = "backup" | "import";
-const KINDS = {
-  backup: { is: "a trendline backup", elsewhere: "It's a trendline backup." },
-  import: { is: "a file from trendline", elsewhere: "It looks like a CSV file." },
+const EXPECTED = {
+  backup: "a trendline backup",
+  import: "a file from MacroFactor or trendline",
 };
 
 /** This comes before any lists in a backup, so it shows even in a damaged or newer one. */
@@ -27,11 +27,16 @@ function isCsv(text: string): boolean {
   return titles.length > 1 && titles.some((title) => /^\W*date\W*$/i.test(title));
 }
 
-/** Where a file belongs, if it's clear. */
-function pageFor(text: string): Page | null {
-  if (isBackup(text)) return "backup";
-  return isCsv(text) ? "import" : null;
-}
+export const isZip = (text: string) => text.startsWith("PK\x03\x04");
+/** The names of the files in a zip aren't packed. */
+const isSpreadsheet = (text: string) => isZip(text) && text.includes("xl/work");
+
+/** The files that are clear, and where each belongs. */
+const KINDS: { fits: (text: string) => boolean; page: Page; says: string }[] = [
+  { fits: isBackup, page: "backup", says: "It's a trendline backup." },
+  { fits: isSpreadsheet, page: "import", says: "It looks like a spreadsheet." },
+  { fits: isCsv, page: "import", says: "It looks like a CSV file." },
+];
 
 /** With the year, as it can be any. */
 export const named = (day: Day) => showDay(day, "");
@@ -46,26 +51,27 @@ export const quoted = (text: string) =>
 export async function readFile<Found>(
   file: File,
   page: Page,
-  read: (text: string) => Found,
+  read: (text: string, bytes: ArrayBuffer) => Found | Promise<Found>,
 ): Promise<{ found: Found } | { problem: string; page?: Page }> {
   if (file.size > MOST_MB * 1_000_000) {
     return {
-      problem: `It's over ${MOST_MB} MB, which is too big to be ${KINDS[page].is}.`,
+      problem: `It's over ${MOST_MB} MB, which is too big to be ${EXPECTED[page]}.`,
     };
   }
-  let text: string;
+  let bytes: ArrayBuffer;
   try {
-    text = await file.text();
+    bytes = await file.arrayBuffer();
   } catch {
     return { problem: "This device couldn't open it." };
   }
+  const text = new TextDecoder().decode(bytes);
   try {
-    return { found: read(text) };
+    return { found: await read(text, bytes) };
   } catch (error) {
     if (!(error instanceof Problem)) throw error;
-    const other = pageFor(text) ?? page;
-    return other === page
-      ? { problem: error.message }
-      : { problem: KINDS[other].elsewhere, page: other };
+    const kind = KINDS.find(({ fits }) => fits(text));
+    return kind && kind.page !== page
+      ? { problem: kind.says, page: kind.page }
+      : { problem: error.message };
   }
 }

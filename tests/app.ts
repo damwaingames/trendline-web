@@ -196,7 +196,7 @@ export const upload = (content: string | object, name = "backup.json"): Upload =
   mimeType: "application/json",
   buffer: Buffer.from(typeof content === "string" ? content : JSON.stringify(content)),
 });
-export const csvPicker = (page: Page) => page.getByLabel("CSV file");
+export const importPicker = (page: Page) => page.getByLabel("File to import");
 export const csv = (content: string): Upload => ({
   name: "history.csv",
   mimeType: "text/csv",
@@ -204,7 +204,7 @@ export const csv = (content: string): Upload => ({
 });
 export async function openImport(page: Page) {
   await page.goto("/#import");
-  await expect(csvPicker(page)).toBeVisible();
+  await expect(importPicker(page)).toBeVisible();
 }
 export async function openBackup(page: Page) {
   await page.goto("/#backup");
@@ -218,6 +218,17 @@ export async function restore(page: Page, content: string | object) {
   await page.getByRole("link", { name: "See your entries" }).click();
   await expect(card(page, "Trend weight")).toBeVisible();
 }
+export const own = { kind: "own", goal: "lose", rate: 0.5, floor_kcal: 1500 };
+/** Someone who's set up, with only these logged. */
+export const begin = (page: Page, days: Entry[] = [], settings: object = {}) =>
+  restore(page, {
+    app: "trendline",
+    format: 2,
+    made: date(0),
+    settings: { unit: "kg", guess_kcal: null, plan: own, ...settings },
+    days,
+    weeks: [],
+  });
 /** Saves a file from the backup page. */
 export async function download(page: Page, button = "Save a backup") {
   const [file] = await Promise.all([

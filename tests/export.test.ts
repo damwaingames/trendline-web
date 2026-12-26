@@ -1,42 +1,27 @@
 import { readFileSync } from "node:fs";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import {
+  begin,
   card,
   csv,
-  csvPicker,
   database,
   date,
   download,
-  type Entry,
   IPHONE,
+  importPicker,
   on,
   openBackup,
   openImport,
   picker,
   pretend,
-  restore,
   setUp,
   shareSheet,
 } from "./app";
 
 const EXPORT = "Export as CSV";
-/** Someone who's set up, with only these logged. */
-const begin = (page: Page, days: Entry[] = [], unit = "kg") =>
-  restore(page, {
-    app: "trendline",
-    format: 2,
-    made: date(0),
-    settings: {
-      unit,
-      guess_kcal: null,
-      plan: { kind: "own", goal: "lose", rate: 0.5, floor_kcal: 1500 },
-    },
-    days,
-    weeks: [],
-  });
 async function bring(page: Page, content: string, says: string | RegExp) {
   await openImport(page);
-  await csvPicker(page).setInputFiles(csv(content));
+  await importPicker(page).setInputFiles(csv(content));
   if (says !== NOTHING) {
     await page.getByRole("button", { name: "Import", exact: true }).click();
   }
@@ -126,7 +111,7 @@ for (const [name, days, rows] of [
   ],
 ] as const) {
   test(`exports ${name}`, async ({ page, browser }) => {
-    await begin(page, [...days], "lb");
+    await begin(page, [...days], { unit: "lb" });
     const { text } = await exported(page);
     expect(text).toBe(TITLES + rows.map((row) => `${row}\r\n`).join(""));
     const kept = (await database(page)).days;

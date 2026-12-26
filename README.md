@@ -6,7 +6,7 @@ What you log is only saved on your device, so save a backup now and then. It nev
 
 It works without a connection after your first visit, and you can install it. On an iPhone, iPad or Mac, the installed app doesn't share entries with Safari, so the app has steps for moving them.
 
-You can move weights and calories to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two apps don't sync.
+You can import weights and calories from MacroFactor, and move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
 
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
 
@@ -34,6 +34,8 @@ uv run --locked --script scripts/people.py
 
 `tests/history.csv` is a file of made-up entries that the terminal app exported, and `tests/history.json` has what it shows for them. `scripts/history.py` writes both, in the same way. It only opens a temporary folder, never your own data.
 
+`tests/macrofactor.xlsx` is a made-up file like the ones MacroFactor exports, and `tests/macrofactor.json` has the weights and calories that the terminal app reads from it. `scripts/macrofactor.py` writes both, in the same way.
+
 When the checks pass on `main`, GitHub Actions puts that build on <https://trendline.damwaingames.co.uk>.
 
 `src/model.ts` is the only module that uses trendline-core. `package.json` only accepts patch updates to trendline-core (`~1.0.0`), because a new minor version can change people's numbers. To change what's saved, add a step to `upgrade` in `src/storage.ts`, so nobody loses what they have.
@@ -50,11 +52,26 @@ Before launch, new features raise the middle number and fixes raise the last one
 
 ## Importing and exporting
 
-The import page reads what the terminal app's `trendline export history.csv` writes, or a file made from [its CSV template](https://github.com/damwaingames/trendline-tui#csv-template). It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything. If someone chooses a backup there, or a CSV file under "Restore a backup", the app says which page it's for. It keeps every decimal of a weight or a day's calories, so both apps work from the same numbers. The app only shows whole calories, except in the box for changing them.
+The import page reads three kinds of file:
+
+- the `.xlsx` file from MacroFactor's More > Data Management > Data Export > Granular Export
+- the CSV file that the terminal app's `trendline export history.csv` writes
+- a CSV file made from [the terminal app's template](https://github.com/damwaingames/trendline-tui#csv-template)
+
+It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything. If someone chooses a backup there, or one of these files under "Restore a backup", the app says which page it's for. It keeps every decimal of a weight or a day's calories, so both trendline apps work from the same numbers. The app only shows whole calories, except in the box for changing them.
+
+From MacroFactor, it reads the "Calories & Macros" and "Scale Weight" sheets, and either can be missing. It never reads MacroFactor's trend or expenditure. Weights can be in kg or lb, but calories have to be in kcal. It can't read a Quick Export.
+
+Some of its calories are left out, and the page says which before anything is imported:
+
+- Any from the day of the export onwards, as that day may not have been over and later days are only planned. MacroFactor puts the time of the export in the file's name, like `MacroFactor-20261219091755.xlsx`. If the name has been changed, or its date is after today, the app leaves out calories from today onwards instead. The page names the first day it leaves out, so people can log that day's calories themselves if it was over.
+- Any of 0, as that could be a day that wasn't logged.
+
+Weights on those days are kept, but a weight more than two days ahead is refused, along with the whole file. The name doesn't say which time zone it uses. If it isn't local time, the day left out could be one off, so an unfinished day could be imported or a finished one left out.
 
 "Export as CSV" on the backup page writes `trendline-<date>.csv` with the columns `date`, `weight_kg` and `kcal`, and one row for each logged day. `trendline import` reads it. Either app can import what the other exports without anything changing.
 
-`src/csv.ts` writes the file, reads one and refuses it if anything is wrong. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the import page.
+`src/rows.ts` has the rules for rows, and refuses a file if anything in them is wrong. `src/csv.ts` reads a CSV file with them, and writes one. `src/macrofactor.ts` reads MacroFactor's file with them, using `src/spreadsheet.ts` and `src/zip.ts` to open it. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the import page.
 
 ## Backup files
 

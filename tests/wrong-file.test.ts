@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import {
   csv,
-  csvPicker,
   database,
   date,
   fillIn,
+  importPicker,
   on,
   openBackup,
   openImport,
@@ -14,6 +14,7 @@ import {
   start,
   upload,
 } from "./app";
+import { zip } from "./spreadsheet";
 
 const read = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8");
 const backup = read("backup-2.json");
@@ -59,7 +60,7 @@ test("says a CSV file belongs on the import page, whatever it's called", async (
   await link(page).click();
   await expect(page.getByRole("heading", { name: "Import", level: 1 })).toBeFocused();
   expect(await database(page)).toEqual(before);
-  await csvPicker(page).setInputFiles(upload(ROWS));
+  await importPicker(page).setInputFiles(upload(ROWS));
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByText("Added 1 day.")).toBeVisible();
 });
@@ -99,18 +100,18 @@ test("says a backup belongs on the backup page, whatever it's called", async ({
     ["with a byte order mark", BOM + backup],
     ["in another order", JSON.stringify({ made: rest.made, format, app, ...rest })],
   ]) {
-    await csvPicker(page).setInputFiles(csv(content));
+    await importPicker(page).setInputFiles(csv(content));
     await expect(alert(page), name).toHaveText(
       "This file can't be imported, so nothing has changed. It's a trendline backup. Choose it on the backup page instead.",
     );
     await expect(questions(page), name).toBeHidden();
-    await csvPicker(page).setInputFiles(upload(ROWS));
+    await importPicker(page).setInputFiles(upload(ROWS));
     await expect(questions(page), name).toBeVisible();
     await expect(alert(page), name).toBeEmpty();
   }
   expect(await database(page)).toEqual(before);
 
-  await csvPicker(page).setInputFiles(csv(backup));
+  await importPicker(page).setInputFiles(csv(backup));
   await link(page).click();
   await expect(page.getByRole("heading", { name: "Backup", level: 1 })).toBeFocused();
   expect(await database(page)).toEqual(before);
@@ -164,10 +165,31 @@ test("only sends a file to the other page if it belongs there", async ({ page })
     ["[]", "It has to be a CSV file"],
     ["", "It has to be a CSV file"],
   ]) {
-    await csvPicker(page).setInputFiles(csv(backup));
+    await importPicker(page).setInputFiles(csv(backup));
     await expect(link(page)).toBeVisible();
-    await csvPicker(page).setInputFiles(csv(content));
+    await importPicker(page).setInputFiles(csv(content));
     await expect(alert(page), content.slice(0, 40)).toContainText(says);
     await expect(link(page)).toBeHidden();
   }
+});
+
+test("says a spreadsheet belongs on the import page, but not another zip", async ({
+  page,
+}) => {
+  await setUp(page);
+  await openBackup(page);
+  const choose = (buffer: Buffer) =>
+    picker(page).setInputFiles({
+      name: "a.json",
+      mimeType: "application/json",
+      buffer,
+    });
+  await choose(readFileSync(new URL("macrofactor.xlsx", import.meta.url)));
+  await expect(alert(page)).toHaveText(
+    "This file can't be restored, so nothing has changed. It looks like a spreadsheet. Choose it on the import page instead.",
+  );
+  await expect(link(page)).toHaveAttribute("href", "#import");
+  await choose(zip({ "word/document.xml": "<document/>" }));
+  await expect(alert(page)).toContainText("or it's damaged.");
+  await expect(link(page)).toBeHidden();
 });

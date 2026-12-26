@@ -1,22 +1,23 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import {
+  begin,
   card,
   comeBack,
   csv,
-  csvPicker,
   database,
   date,
   download,
   type Entry,
   failLater,
   fillIn,
+  importPicker,
   offer,
   on,
   openBackup,
   openDays,
   openImport,
-  restore,
+  own,
   setUp,
   start,
   weight,
@@ -28,17 +29,6 @@ const sample = read("history.csv");
 const terminal = JSON.parse(read("history.json"));
 
 const KG = 0.45359237;
-const own = { kind: "own", goal: "lose", rate: 0.5, floor_kcal: 1500 };
-/** Someone who's set up, with only these logged. */
-const begin = (page: Page, days: Entry[] = [], settings: object = {}) =>
-  restore(page, {
-    app: "trendline",
-    format: 1,
-    made: date(0),
-    settings: { unit: "kg", guess_kcal: null, plan: own, ...settings },
-    days,
-    weeks: [],
-  });
 
 const question = (page: Page) =>
   page.getByRole("region", { name: /^(Import this|What's here has|This couldn't)/ });
@@ -48,7 +38,7 @@ const press = (page: Page, name: string) =>
 const done = (page: Page, says: string) =>
   expect(page.getByText(`${says} See your entries`)).toBeFocused();
 const choose = (page: Page, content: string) =>
-  csvPicker(page).setInputFiles(csv(content));
+  importPicker(page).setInputFiles(csv(content));
 const NOTHING = "Everything in this file is already here. Nothing changed.";
 
 test.beforeEach(({ page }) => page.clock.setFixedTime(on(20)));
@@ -341,6 +331,11 @@ test("refuses a file with anything wrong, says where, and changes nothing", asyn
       row("2026-01-28,80,2000"),
       "Wed 28 January 2026. Dates have to be from 1950",
     ],
+    [
+      "only calories three days ahead",
+      row("2026-01-28,,2000"),
+      "Wed 28 January 2026. Dates have to be from 1950",
+    ],
     ["date on a skipped row", "date,fat_g\n2026-13-01,5", "Row 2 has the date"],
     [
       "second weight",
@@ -437,7 +432,7 @@ test("fills in what's missing, and asks once about what's different", async ({
 
   await press(page, "Cancel");
   await expect(question(page)).toBeHidden();
-  await expect(csvPicker(page)).toBeFocused();
+  await expect(importPicker(page)).toBeFocused();
   expect(await database(page)).toEqual(before);
 
   await choose(page, clash);
@@ -607,12 +602,14 @@ test("works with 20 years of entries", async ({ page }) => {
 test("needs setup first, and says so there", async ({ page }) => {
   await page.goto("/#import");
   await expect(
-    page.getByText("You can import from trendline's terminal app once you've set up."),
+    page.getByText(
+      "You can import from MacroFactor or trendline's terminal app once you've set up.",
+    ),
   ).toBeVisible();
-  await expect(csvPicker(page)).toBeHidden();
+  await expect(importPicker(page)).toBeHidden();
   await fillIn(page);
   await start(page);
-  await expect(csvPicker(page)).toBeVisible();
+  await expect(importPicker(page)).toBeVisible();
   await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect(card(page, "Log")).toBeVisible();
   // It isn't suggested on the main screen.
@@ -634,7 +631,7 @@ test("can be done by keyboard alone", async ({ page, browserName }) => {
   ).toBeFocused();
   // Back, then the links to backups and the template.
   for (let n = 0; n < 4; n++) await page.keyboard.press("Tab");
-  await expect(csvPicker(page)).toBeFocused();
+  await expect(importPicker(page)).toBeFocused();
   await page.keyboard.press("Enter");
   await (await choosing).setFiles(csv(clash));
   await expect(question(page)).toBeFocused();
