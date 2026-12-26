@@ -409,6 +409,39 @@ test("never reloads during setup, in a dialog or with a file chosen", async ({
   await shows(page, "second");
 });
 
+test("never reloads while it has what they've said about past weeks", async ({
+  page,
+  live,
+}) => {
+  await begin(page, live.url);
+  await ready(page);
+  await page.reload();
+  await page.getByRole("link", { name: "Logged days" }).click();
+  await page.getByRole("link", { name: "Import entries" }).click();
+  const rows = Array.from({ length: 40 }, (_, n) => {
+    const day = new Date(Date.now() - (n + 1) * 864e5).toISOString().slice(0, 10);
+    return `${day},80.${n % 10},2000`;
+  });
+  await importPicker(page).setInputFiles(
+    csv(["date,weight_kg,kcal", ...rows].join("\n")),
+  );
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("link", { name: "what trendline would have said" }).click();
+  await page.getByRole("button", { name: "Show the weeks" }).click();
+  await expect(card(page, "Week by week")).toBeVisible();
+  live.deploy("second");
+  await find(page);
+  // They're checking a date on another page.
+  await page.getByRole("link", { name: "Back", exact: true }).click();
+  await mark(page);
+  await look(page, "hidden");
+  await stillWaits(page);
+  await look(page, "visible");
+  expect(await isMarked(page)).toBe(true);
+  await page.getByRole("link", { name: "What trendline would have said" }).click();
+  await expect(card(page, "Week by week")).toBeVisible();
+});
+
 test("never reloads while it's saving", async ({ page, live }) => {
   await slowDatabase(page);
   await begin(page, live.url);

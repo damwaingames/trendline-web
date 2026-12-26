@@ -259,6 +259,8 @@ test("starts from the targets they accepted, then a supervised diet", async ({
       // They changed their rate partway through this week, then their goal that day.
       accepted(42, 45, { goal: "lose", rate: 0.25 }),
       accepted(45, 45, { goal: "stay" }),
+      // The app could once save one long before it starts, if the date had been wrong.
+      accepted(60, 20, { goal: "gain", rate: 0.5 }),
     ],
   });
   const before = await database(page);
@@ -311,7 +313,7 @@ test("keeps their answers while the app is open, and forgets them after", async 
   await expect(dialog(page).getByLabel("From", { exact: true })).toHaveValue(date(40));
   await expect(dialog(page).getByLabel("Calorie floor")).toHaveValue("1700");
   await dialog(page).getByLabel("From", { exact: true }).fill(date(41));
-  await dialog(page).getByRole("checkbox", { name: "medical supervision" }).check();
+  await dialog(page).getByRole("checkbox", { name: "medically supervised" }).check();
   await dialog(page).getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Add a change" })).toBeFocused();
   // They have to say it's right again.

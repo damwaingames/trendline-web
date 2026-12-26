@@ -121,7 +121,7 @@ async function submit(event: SubmitEvent) {
     {/if}
     <label class="tick">
       <input type="checkbox" bind:checked={supervised}>
-      <span>I was on a diet this low with medical supervision.</span>
+      <span>I was on a medically supervised diet.</span>
     </label>
     <div class="buttons">
       <button type="submit">Done</button>
