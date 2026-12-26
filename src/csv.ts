@@ -1,8 +1,8 @@
-/** The CSV file that this app and trendline's terminal app both read and write. */
-import { addDays, type Day, MOST_AHEAD } from "./days";
+/** Splitting any CSV file into rows, and writing the one trendline's terminal app reads. */
+import type { Day } from "./days";
 import { Problem } from "./files";
 import type { Days } from "./records";
-import { type History, readTables } from "./rows";
+import type { Table } from "./rows";
 
 /** One cell, and the comma or line ending after it. Quotes only count at its start. */
 const CELL = /(?:"([^"]*(?:""[^"]*)*)"|([^",\r\n][^,\r\n]*)?)(,|\r\n|\n|\r|$)/y;
@@ -20,15 +20,14 @@ function split(text: string): string[][] {
   }
 }
 
-export function readCsv(text: string, today: Day): History {
+export function readCsv(text: string): Table["rows"] {
   // Only the first line, and before anything else, as it can have quotes too.
   if (/^.*;/.test(text)) {
     throw new Problem(
       "It has semicolons between its columns. Save it again with commas between them, and with full stops in decimals, like 74.6.",
     );
   }
-  const rows = split(text).map((cells, n) => ({ number: n + 1, cells }));
-  return readTables([{ rows, last: addDays(today, MOST_AHEAD) }]);
+  return split(text).map((cells, n) => ({ number: n + 1, cells }));
 }
 
 /**

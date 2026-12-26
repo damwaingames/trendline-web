@@ -72,7 +72,7 @@ function readHeader(titles: string[], sheet?: string): Column[] {
     throw new Problem(
       sheet
         ? `${it} has to have ${names}`
-        : `It has to be a CSV file with ${names} MacroFactor's .xlsx file works too.`,
+        : `It has to be a CSV file with ${names} MacroFactor's .xlsx file and two of Cronometer's CSV files work too.`,
     );
   }
   const columns = titles.map((title) => readColumn(title, it));

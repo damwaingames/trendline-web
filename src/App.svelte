@@ -167,7 +167,8 @@ start();
       {/if}
       <p>Used this before? <a href="#backup">Restore a backup</a></p>
       <p>
-        You can import from MacroFactor or trendline's terminal app once you've set up.
+        You can import from MacroFactor, Cronometer or trendline's terminal app once
+        you've set up.
       </p>
     {/if}
     <Setup settings={saved.settings} {latest_kg} onsaved={settingsSaved} />
