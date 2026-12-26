@@ -26,7 +26,5 @@ const id = $props.id();
       </label>
     {/each}
   </div>
-  {#if problem}
-    <p class="problem" id="{id}-problem">{problem}</p>
-  {/if}
+  <p class="problem" id="{id}-problem" role="status">{problem}</p>
 </fieldset>

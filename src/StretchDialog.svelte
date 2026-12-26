@@ -81,8 +81,9 @@ async function submit(event: SubmitEvent) {
     form.querySelector<HTMLElement>(".wrong input")?.focus();
     return;
   }
-  ondone(found);
+  // First, as what's said behind an open dialog isn't announced.
   dialog.close();
+  ondone(found);
 }
 </script>
 
@@ -103,9 +104,7 @@ async function submit(event: SubmitEvent) {
             aria-describedby={problems.from ? `${id}-problem` : undefined}
           >
         </div>
-        {#if problems.from}
-          <p class="problem" id="{id}-problem">{problems.from}</p>
-        {/if}
+        <p class="problem" id="{id}-problem" role="status">{problems.from}</p>
       </div>
     {/if}
     {#if !supervised}

@@ -32,7 +32,7 @@ const difference = $derived.by(() => {
   {/if}
 {/snippet}
 
-<h3>
+<h3 tabindex="-1">
   {showDay(week.start, now)}
   {week.last === week.start ? "" : `to ${showDay(week.last, now)}`}
 </h3>

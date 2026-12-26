@@ -55,6 +55,9 @@ test("logs, changes and removes any day up to today", async ({ page }) => {
   await row.getByRole("button").click();
   await dialog(page).getByRole("button", { name: "Remove" }).click();
   await expect(dialog(page).getByRole("button", { name: "Keep it" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog(page).getByRole("button", { name: "Remove" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await dialog(page).getByRole("button", { name: "Remove" }).click();
   await expect(logged(page)).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Log another day" })).toBeFocused();

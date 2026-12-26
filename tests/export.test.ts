@@ -215,6 +215,7 @@ test("goes to the share sheet on an iPhone", async ({ page }) => {
   await button.click();
   await expect(status).toHaveText("This couldn't be shared.");
   const { text } = await download(page, "Download it instead");
+  await expect(button).toBeFocused();
   await expect(status).toContainText("Check that it's there.");
 
   await answer("");

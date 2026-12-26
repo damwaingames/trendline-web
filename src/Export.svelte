@@ -6,6 +6,9 @@ import { readAll } from "./storage";
 
 const id = $props.id();
 
+let heading: HTMLElement;
+export const focus = () => heading.focus();
+
 async function make(made: Day) {
   const { days } = await readAll();
   if (!days.size) return "Nothing's logged yet, so there's nothing to export.";
@@ -14,7 +17,7 @@ async function make(made: Day) {
 </script>
 
 <section class="card" aria-labelledby="{id}-export">
-  <h2 id="{id}-export">Export as CSV</h2>
+  <h2 id="{id}-export" tabindex="-1" bind:this={heading}>Export as CSV</h2>
   <p>
     It's a file with your weights, in kg, and calories only. trendline's terminal app
     and spreadsheets can open it. It isn't a backup, as it has no settings or targets.

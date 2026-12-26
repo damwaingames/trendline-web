@@ -13,8 +13,10 @@ type Props = {
   days: Days;
   settings: Settings;
   model: Model;
-  onchanged: (what: string) => Promise<void>;
-  onclose: () => void;
+  /** Resolves once `days` has what was saved. */
+  onchanged: () => Promise<void>;
+  /** What was done, if anything. It's only announced if it's shown after this closes. */
+  onclose: (done: string) => void;
 };
 let { day, days, settings, model, onchanged, onclose }: Props = $props();
 const id = $props.id();
@@ -25,7 +27,9 @@ let chosen = $state(now);
 let typed = $state<Typed>({});
 let removing = $state(false);
 let problem = $state("");
+let done = "";
 let keep = $state<HTMLButtonElement>();
+let ask = $state<HTMLButtonElement>();
 
 const on = $derived(day ?? chosen);
 // A saved day can be after today, if they've flown west since.
@@ -37,7 +41,8 @@ onMount(() => {
 });
 
 async function changed(what: string) {
-  await onchanged(`${what} ${showDay(on, now)}.`);
+  await onchanged();
+  done = `${what} ${showDay(on, now)}.`;
   dialog.close();
 }
 
@@ -45,6 +50,12 @@ async function askToRemove() {
   removing = true;
   await tick();
   keep?.focus();
+}
+
+async function keepIt() {
+  removing = false;
+  await tick();
+  ask?.focus();
 }
 
 async function remove() {
@@ -58,7 +69,7 @@ async function remove() {
 }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="{id}-title" {onclose}>
+<dialog bind:this={dialog} aria-labelledby="{id}-title" onclose={() => onclose(done)}>
   <h2 id="{id}-title">{day ? showDay(day, now) : "Another day"}</h2>
   {#if !day}
     <div class="field">
@@ -85,14 +96,7 @@ async function remove() {
     <p>Remove everything logged for {showDay(on, now)}?</p>
     <div class="buttons">
       <button type="button" onclick={remove}>Remove</button>
-      <button
-        type="button"
-        class="quiet"
-        bind:this={keep}
-        onclick={() => {
-          removing = false;
-        }}
-      >
+      <button type="button" class="quiet" bind:this={keep} onclick={keepIt}>
         Keep it
       </button>
     </div>
@@ -113,7 +117,9 @@ async function remove() {
     >
       {#snippet extra()}
         {#if days.has(on)}
-          <button type="button" class="quiet" onclick={askToRemove}>Remove</button>
+          <button type="button" class="quiet" bind:this={ask} onclick={askToRemove}>
+            Remove
+          </button>
         {/if}
       {/snippet}
     </EntryForm>

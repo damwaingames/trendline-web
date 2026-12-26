@@ -37,7 +37,5 @@ const id = $props.id();
     >
     <span id="{id}-suffix">{suffix}</span>
   </div>
-  {#if problem}
-    <p class="problem" id="{id}-problem">{problem}</p>
-  {/if}
+  <p class="problem" id="{id}-problem" role="status">{problem}</p>
 </div>

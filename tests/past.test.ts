@@ -390,7 +390,7 @@ test("says what's wrong with a change", async ({ page }) => {
   await addChange(page, { from: date(40), goal: "stay", rate: null, floor_kcal: 1700 });
   await press(page, "Add a change");
   const from = dialog(page).getByLabel("From", { exact: true });
-  const says = dialog(page).locator(".problem");
+  const says = dialog(page).locator(".problem:not(:empty)");
   await press(page, "Done");
   await expect(says).toHaveText([
     "Choose a day from Tue 6 January to Thu 5 March.",

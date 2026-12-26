@@ -178,6 +178,12 @@ test("has a button to install it in Chrome", async ({ page }) => {
     await page.evaluate(() => (window as unknown as { asked: number }).asked),
   ).toBe(1);
   await expect(chrome(page)).toBeHidden();
+  await expect(page.locator(".links").filter({ has: lastBackup(page) })).toBeFocused();
+  await openBackup(page);
+  await offer();
+  await chrome(page).getByRole("button", { name: "Install" }).click();
+  await expect(chrome(page)).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Export as CSV" })).toBeFocused();
   await offer();
   await expect(chrome(page)).toBeVisible();
   await page.evaluate(() => dispatchEvent(new Event("appinstalled")));

@@ -25,9 +25,11 @@ test("chooses a day by keyboard", async ({ page }) => {
   await graph(page).focus();
   const steps: [key: string, day: string][] = [
     ["ArrowLeft", "Sun 3 May"],
-    ["PageUp", "Sun 26 April"],
+    ["PageDown", "Sun 26 April"],
     ["ArrowRight", "Mon 27 April"],
-    ["PageDown", "Mon 4 May"],
+    ["ArrowUp", "Tue 28 April"],
+    ["ArrowDown", "Mon 27 April"],
+    ["PageUp", "Mon 4 May"],
     ["ArrowRight", "Mon 4 May"],
     ["Home", "Tue 3 February"],
     ["ArrowLeft", "Tue 3 February"],
@@ -38,6 +40,18 @@ test("chooses a day by keyboard", async ({ page }) => {
     await expect(readout(page)).toContainText(day);
     await expect(graph(page)).toHaveAttribute("aria-valuetext", new RegExp(`^${day}`));
   }
+});
+
+// TalkBack sets the value itself instead of pressing a key, which Chrome only allows for a
+// real range input.
+test("chooses a day when a screen reader changes the value", async ({ page }) => {
+  await graph(page).fill("0");
+  await expect(readout(page)).toContainText("Tue 3 February");
+  await page.getByRole("button", { name: "Everything" }).click();
+  await graph(page).fill("119");
+  await expect(readout(page)).toContainText("Mon 4 May");
+  await graph(page).press("ArrowLeft");
+  await expect(readout(page)).toContainText("Sun 3 May");
 });
 
 test("chooses a day by pointing", async ({ page }) => {
@@ -187,7 +201,7 @@ test("has its scale in their unit, and goes down when they lose weight", async (
 test("can be seen in light and dark", async ({ page }) => {
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    const contrasts = await graph(page).evaluate((plot) => {
+    const contrasts = await page.locator(".plot").evaluate((plot) => {
       const light = (colour: string) => {
         const [r, g, b] = (colour.match(/\d+/g) ?? []).map((part) => {
           const share = Number(part) / 255;

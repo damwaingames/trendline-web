@@ -27,6 +27,7 @@ let open = $state.raw<{ at: number | null } | null>(null);
 let status = $state("");
 let add = $state<HTMLButtonElement>();
 let results = $state<HTMLElement>();
+let list = $state<HTMLElement>();
 
 const first = $derived(waitEnds(days, now));
 const isReady = $derived(first !== null && addDays(first, 6) < now);
@@ -62,17 +63,33 @@ function sayPlan(plan: Stretch["plan"]): string {
     : `${plan.goal} ${plan.rate}% a week, ${floor}`;
 }
 
-function change(to: Stretch[]) {
+/** The weeks go, as they're for what it said before. */
+function change(to: Stretch[], says: string) {
+  status = found ? `${says} Choose Show the weeks to see them again.` : says;
   const inOrder = to.sort((a, b) => ((a.from ?? "") < (b.from ?? "") ? -1 : 1));
   confirming = { stretches: inOrder, confirmed: false };
   shown = MORE;
 }
 
+function put(stretch: Stretch) {
+  const others = stretches.filter((old) => old !== editing);
+  const from = stretch.from ? `from ${showDay(stretch.from, now)}, ` : "";
+  const what = editing ? "Changed" : "Added";
+  change([...others, stretch], `${what}: ${from}${sayPlan(stretch.plan)}.`);
+}
+
+function edit(at: number | null) {
+  status = "";
+  open = { at };
+}
+
 async function remove(at: number) {
   const gone = stretches[at];
   const left = stretches.filter((_, n) => n !== at);
-  change(left.map((stretch, n) => (n ? stretch : { ...stretch, from: null })));
-  status = `Removed: ${sayPlan(gone.plan)}.`;
+  change(
+    left.map((stretch, n) => (n ? stretch : { ...stretch, from: null })),
+    `Removed: ${sayPlan(gone.plan)}.`,
+  );
   await tick();
   // The button they pressed has gone.
   add?.focus();
@@ -89,6 +106,14 @@ async function show() {
   confirming = { stretches, confirmed: true };
   await tick();
   results?.focus();
+}
+
+async function showMore() {
+  const next = shown;
+  shown += MORE;
+  await tick();
+  // The button may have gone, and what it added is before it.
+  list?.children[next]?.querySelector("h3")?.focus();
 }
 </script>
 
@@ -124,9 +149,7 @@ async function show() {
               type="button"
               class="quiet"
               aria-describedby="{id}-{at}"
-              onclick={() => {
-                open = { at };
-              }}
+              onclick={() => edit(at)}
             >
               Change
             </button>
@@ -145,14 +168,7 @@ async function show() {
       {/each}
     </ul>
     <div class="buttons">
-      <button
-        type="button"
-        class="quiet"
-        bind:this={add}
-        onclick={() => {
-          open = { at: null };
-        }}
-      >
+      <button type="button" class="quiet" bind:this={add} onclick={() => edit(null)}>
         Add a change
       </button>
       {#if !found}
@@ -176,21 +192,13 @@ async function show() {
         here.
       </p>
     {/if}
-    <ul class="weeks">
+    <ul class="weeks" bind:this={list}>
       {#each found.slice(0, shown) as week (week.start)}
         <li><PastWeekDetails {week} unit={settings.unit} {now} /></li>
       {/each}
     </ul>
     {#if found.length > shown}
-      <button
-        type="button"
-        class="quiet"
-        onclick={() => {
-          shown += MORE;
-        }}
-      >
-        Show more
-      </button>
+      <button type="button" class="quiet" onclick={showMore}>Show more</button>
     {/if}
   </section>
 {/if}
@@ -204,10 +212,7 @@ async function show() {
     taken={stretches.flatMap(({ from }, n) => (from && n !== open?.at ? [from] : []))}
     unit={settings.unit}
     {weightOn}
-    ondone={(stretch) => {
-      status = "";
-      change([...stretches.filter((old) => old !== editing), stretch]);
-    }}
+    ondone={put}
     onclose={closed}
   />
 {/if}

@@ -105,6 +105,7 @@ export function isTyping(): boolean {
 
 function type(name: Name, text: string) {
   typed[name] = text;
+  delete problems[name];
   isTyping();
   say("");
 }
