@@ -47,6 +47,17 @@ test("announces the same mistake again after it's changed in settings", async ({
   }
 });
 
+test("announces that a choice is missing in setup, until one is made", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await weight(page).fill("80");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(announced(page)).toHaveText(await problems(page).innerText());
+  await page.getByRole("radio", { name: "Stay about the same" }).check();
+  await expect(announced(page)).toHaveCount(0);
+});
+
 /** Every message that's put behind an open dialog, where a screen reader ignores it. */
 async function watchBehindDialogs(page: Page) {
   await page.evaluate(() => {
@@ -66,8 +77,14 @@ async function watchBehindDialogs(page: Page) {
 
 test("says a day is saved or removed once its dialog has closed", async ({ page }) => {
   await setUp(page);
-  await openDays(page);
   const behind = await watchBehindDialogs(page);
+  await page.getByRole("button", { name: "Log another day" }).click();
+  await dialog(page).getByLabel("Day").fill(date(-4));
+  await dialog(page).getByLabel("Weight").fill("80.8");
+  await dialog(page).getByLabel("Weight").press("Enter");
+  await expect(announced(page)).toHaveText(/Thu 1 January/);
+
+  await openDays(page);
   await page.getByRole("button", { name: "Log another day" }).click();
   await dialog(page).getByLabel("Day").fill(date(-3));
   await dialog(page).getByLabel("Weight").fill("80.9");

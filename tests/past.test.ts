@@ -412,6 +412,8 @@ test("says what's wrong with a change", async ({ page }) => {
       "This has to be from 1,200 to 1,000,000 kcal.",
     ]);
   }
+  await from.fill(date(41));
+  await expect(says).toHaveCount(2);
   await press(page, "Cancel");
   await expect(page.getByRole("button", { name: "Add a change" })).toBeFocused();
   await expect(stretches(page)).toHaveCount(2);
