@@ -256,16 +256,17 @@ test("starts from the targets they accepted, then a supervised diet", async ({
     weeks: [
       accepted(28, 28, { goal: "lose", rate: 0.5 }),
       accepted(35, 35, { goal: "lose", rate: 0.5 }),
-      // They changed their rate partway through this week.
+      // They changed their rate partway through this week, then their goal that day.
       accepted(42, 45, { goal: "lose", rate: 0.25 }),
+      accepted(45, 45, { goal: "stay" }),
     ],
   });
   const before = await database(page);
   await openPast(page);
   await expect(stretches(page).getByRole("paragraph")).toHaveText([
     "At first: lose 0.5% a week, with a floor of 1,500 kcal",
-    "From Thu 19 February: lose 0.25% a week, with a floor of 1,500 kcal",
-    "From Mon 23 February: on a medically supervised diet",
+    "From Thu 19 February: stay about the same, with a floor of 1,500 kcal",
+    "From Thu 26 February: on a medically supervised diet",
   ]);
   await showWeeks(page);
   await expect(card(page, "Week by week")).toContainText(
@@ -273,16 +274,15 @@ test("starts from the targets they accepted, then a supervised diet", async ({
   );
   const shown = await readWeeks(page);
   expect(shown.map(({ when }) => when)).toEqual([
-    "Mon 9 March to Sun 15 March",
-    "Mon 2 March to Sun 8 March",
-    "Mon 23 February to Sun 1 March",
-    "Thu 19 February to Sun 22 February",
+    "Thu 5 March to Wed 11 March",
+    "Thu 26 February to Wed 4 March",
+    "Thu 19 February to Wed 25 February",
     "Mon 16 February to Wed 18 February",
     "Mon 9 February to Sun 15 February",
     "Mon 2 February to Sun 8 February",
     "Mon 26 January to Sun 1 February",
   ]);
-  for (const { rows, says } of shown.slice(0, 3)) {
+  for (const { rows, says } of shown.slice(0, 2)) {
     expect(rows).toEqual([
       ["You ate", "2,000 kcal a day (7 of 7 days)"],
       ["TDEE then", expect.stringMatching(/^2,\d{3} kcal$/)],
@@ -290,7 +290,7 @@ test("starts from the targets they accepted, then a supervised diet", async ({
     expect(says[0]).toBe("Your care team set your target.");
     expect(says[1]).toMatch(/^TDEE was likely between [\d,]+ and [\d,]+ kcal\.$/);
   }
-  expect(shown[3].rows.map(([name]) => name)).toContain("trendline");
+  expect(shown[2].rows.map(([name]) => name)).toContain("trendline");
   expect(await database(page)).toEqual(before);
 });
 
@@ -310,13 +310,15 @@ test("keeps their answers while the app is open, and forgets them after", async 
   await stretches(page).last().getByRole("button", { name: "Change" }).click();
   await expect(dialog(page).getByLabel("From", { exact: true })).toHaveValue(date(40));
   await expect(dialog(page).getByLabel("Calorie floor")).toHaveValue("1700");
+  await dialog(page).getByLabel("From", { exact: true }).fill(date(41));
   await dialog(page).getByRole("checkbox", { name: "medical supervision" }).check();
   await dialog(page).getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: "Add a change" })).toBeFocused();
   // They have to say it's right again.
   await expect(weeks(page)).toHaveCount(0);
   await expect(stretches(page).getByRole("paragraph")).toHaveText([
     "At first: lose 0.5% a week, with a floor of 1,500 kcal",
-    "From Sat 14 February: on a medically supervised diet",
+    "From Sun 15 February: on a medically supervised diet",
   ]);
   // The one that's left goes back to the start.
   await stretches(page).first().getByRole("button", { name: "Remove" }).click();

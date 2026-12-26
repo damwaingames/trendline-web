@@ -1,15 +1,15 @@
 /** What trendline would have said about weeks that are over. None of it is ever saved. */
 import { addDays, type Day, daysBetween } from "./days";
 import type { Model, Tdee } from "./model";
-import { LOWEST_FLOOR } from "./numbers";
 import {
+  aimOf,
   type Days,
   isPossible,
   type OwnPlan,
   type Settings,
   type Week,
 } from "./records";
-import { waitEnds } from "./targets";
+import { safeFloor, waitEnds } from "./targets";
 
 /** What they were aiming for until the next stretch starts. */
 export interface Stretch {
@@ -43,13 +43,7 @@ const later = (one: Day, other: Day) => [one, other].sort()[1];
 const planOf = (plan: Settings["plan"] | Week): Stretch["plan"] =>
   "kind" in plan && plan.kind === "supervised"
     ? { kind: "supervised" }
-    : {
-        kind: "own",
-        ...(plan.goal === "stay"
-          ? { goal: plan.goal }
-          : { goal: plan.goal, rate: plan.rate }),
-        floor_kcal: Math.max(LOWEST_FLOOR, plan.floor_kcal),
-      };
+    : { kind: "own", ...aimOf(plan), floor_kcal: safeFloor(plan) };
 
 /** The best there is to start from: the targets they've accepted, then their settings. */
 export function suggestStretches(
@@ -59,16 +53,18 @@ export function suggestStretches(
 ): Stretch[] {
   const found: Stretch[] = [];
   const add = (from: Day, plan: Stretch["plan"]) => {
+    // If they changed it twice in a day, the first one didn't last.
+    if (found.at(-1)?.from === from) found.pop();
     const last = found.at(-1);
     if (JSON.stringify(last?.plan) === JSON.stringify(plan)) return;
     found.push({ from: last ? from : null, plan });
   };
   let next: Day = "";
   for (const week of weeks) {
-    const { start, since } = week;
-    if (!isPossible(week, today) || start >= today) continue;
-    add(later(start, since), planOf(week));
-    next = addDays(start, 7);
+    const from = later(week.start, week.since);
+    if (!isPossible(week, today) || from >= today) continue;
+    add(from, planOf(week));
+    next = addDays(week.start, 7);
   }
   if (next < today) add(next, planOf(settings.plan));
   return found;

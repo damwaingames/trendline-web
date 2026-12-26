@@ -1,13 +1,13 @@
 <script lang="ts">
-import { type AimProblems, RATES, type TypedAim } from "./aim";
 import Choices from "./Choices.svelte";
 import Field from "./Field.svelte";
 import { readRate, showWeight } from "./numbers";
+import { type PlanProblems, RATES, type TypedPlan } from "./plan";
 import type { Unit } from "./records";
 
 type Props = {
-  typed: TypedAim;
-  problems: AimProblems;
+  typed: TypedPlan;
+  problems: PlanProblems;
   /** What they weigh, to show each rate in kg or lb. */
   kg: number | null;
   unit: Unit;

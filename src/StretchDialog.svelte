@@ -1,12 +1,12 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
 import AimFields from "./AimFields.svelte";
-import { type AimProblems, readAim, typedAim } from "./aim";
 import { hold } from "./busy";
 import { type Day, isDay, showDay, today } from "./days";
 import Field from "./Field.svelte";
-import { LOWEST_FLOOR, readFloor, showKcal, typedNumber } from "./numbers";
+import { LOWEST_FLOOR, showKcal } from "./numbers";
 import type { Stretch } from "./past";
+import { type PlanProblems, readPlan, typedPlan } from "./plan";
 import type { Unit } from "./records";
 
 type Props = {
@@ -45,10 +45,9 @@ const own = old?.plan.kind === "own" ? old.plan : null;
 const isFirst = old?.from === null;
 
 let from = $state(old?.from ?? "");
-let aim = $state(typedAim(own));
-let floor = $state(typedNumber(own?.floor_kcal ?? usual));
+let typed = $state(typedPlan(own, usual));
 let supervised = $state(old?.plan.kind === "supervised");
-let problems = $state<AimProblems & { from?: string; floor?: string }>({});
+let problems = $state<PlanProblems & { from?: string }>({});
 let dialog: HTMLDialogElement;
 let form: HTMLFormElement;
 
@@ -66,18 +65,12 @@ function read(): Stretch | null {
       problems.from = "There's already a change on this day.";
     }
   }
-  let plan: Stretch["plan"] = { kind: "supervised" };
-  if (!supervised) {
-    const chosen = readAim(aim);
-    if ("problems" in chosen) Object.assign(problems, chosen.problems);
-    const least = readFloor(floor);
-    if ("problem" in least) problems.floor = least.problem;
-    if ("aim" in chosen && "value" in least) {
-      plan = { kind: "own", ...chosen.aim, floor_kcal: least.value };
-    }
-  }
-  if (Object.keys(problems).length) return null;
-  return { from: isFirst ? null : from, plan };
+  const chosen = supervised
+    ? { plan: { kind: "supervised" } as const }
+    : readPlan(typed);
+  if ("problems" in chosen) Object.assign(problems, chosen.problems);
+  else if (!problems.from) return { from: isFirst ? null : from, plan: chosen.plan };
+  return null;
 }
 
 async function submit(event: SubmitEvent) {
@@ -116,19 +109,14 @@ async function submit(event: SubmitEvent) {
       </div>
     {/if}
     {#if !supervised}
-      <AimFields
-        bind:typed={aim}
-        {problems}
-        kg={weightOn(isFirst ? null : from)}
-        {unit}
-      />
+      <AimFields bind:typed {problems} kg={weightOn(isFirst ? null : from)} {unit} />
       <Field
         label="Calorie floor"
         suffix="kcal"
         whole
         hint="Targets never go below this. It can't be under {showKcal(LOWEST_FLOOR)}."
         problem={problems.floor}
-        bind:value={floor}
+        bind:value={typed.floor}
       />
     {/if}
     <label class="tick">

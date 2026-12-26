@@ -40,7 +40,7 @@ const TITLES = {
 };
 const way = $derived(wayToInstall());
 const isTyping = $derived(Object.keys(typed).length > 0);
-$effect(() => (isTyping ? hold() : undefined));
+$effect(() => (isTyping || confirming ? hold() : undefined));
 
 const page = $derived.by(() => {
   if (hash === "#backup") return "backup";

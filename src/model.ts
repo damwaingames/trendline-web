@@ -19,7 +19,7 @@ import {
 } from "trendline-core";
 import url from "trendline-core/trendline_core.wasm?url";
 import { addDays, type Day, daysBetween } from "./days";
-import type { Days, Limit, OwnPlan, Week } from "./records";
+import { aimOf, type Days, type Limit, type OwnPlan, type Week } from "./records";
 
 const PHASES = {
   lose: TL_PHASE_CUTTING,
@@ -134,14 +134,13 @@ export async function loadModel() {
       given_phase: weeks.map((week) => PHASES[week.goal]),
       replaces: weeks.find((week) => week.start === start)?.days ?? [],
     });
-    const { goal, floor_kcal } = plan;
     return {
-      ...(goal === "stay" ? { goal } : { goal, rate: plan.rate }),
+      ...aimOf(plan),
       start,
       since: today,
       kcal: planned.target,
       days: planned.days,
-      floor_kcal,
+      floor_kcal: plan.floor_kcal,
       limit: LIMITS[planned.limit],
       without_kcal: planned.without,
       change_kg: ((planned.target - now.tdee) * 7) / KCAL_PER_KG,

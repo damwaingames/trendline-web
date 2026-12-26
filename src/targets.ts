@@ -36,6 +36,10 @@ export type Targets =
       eats_more_unlogged: boolean;
     };
 
+/** Setup refuses a lower one than this allows, but it could come from anywhere it's saved. */
+export const safeFloor = ({ floor_kcal }: { floor_kcal: number }) =>
+  Math.max(LOWEST_FLOOR, floor_kcal);
+
 /** How much longer it takes, or null if they've given a first guess or it's over. */
 export function findWait(
   { guess_kcal }: Settings,
@@ -67,9 +71,7 @@ export function findTargets(
   const wait = findWait(settings, days, today);
   if (wait) return { kind: "waiting", ...wait };
   if (!trend.length) return { kind: "no weight" };
-  // Setup refuses a lower floor, but one could come from anywhere it's saved.
-  const floor_kcal = Math.max(LOWEST_FLOOR, plan.floor_kcal);
-  const own = { ...plan, floor_kcal };
+  const own = { ...plan, floor_kcal: safeFloor(plan) };
   const offer = model.week(trend, days, guess_kcal, own, weeks, today);
   const accepted = weeks.findLast(({ start }) => start <= today) ?? null;
   const week = offer ?? accepted;

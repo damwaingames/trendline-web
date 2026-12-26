@@ -1,6 +1,5 @@
 <script lang="ts">
 import { tick } from "svelte";
-import { hold } from "./busy";
 import { addDays, type Day, showDay, today } from "./days";
 import type { Model } from "./model";
 import { showKcal, USUAL_FLOOR } from "./numbers";
@@ -28,8 +27,6 @@ let open = $state.raw<{ at: number | null } | null>(null);
 let status = $state("");
 let add = $state<HTMLButtonElement>();
 let results = $state<HTMLElement>();
-
-$effect(() => (confirming ? hold() : undefined));
 
 const first = $derived(waitEnds(days, now));
 const isReady = $derived(first !== null && addDays(first, 6) < now);
@@ -72,13 +69,20 @@ function change(to: Stretch[]) {
 }
 
 async function remove(at: number) {
-  const [gone] = stretches.slice(at, at + 1);
+  const gone = stretches[at];
   const left = stretches.filter((_, n) => n !== at);
   change(left.map((stretch, n) => (n ? stretch : { ...stretch, from: null })));
   status = `Removed: ${sayPlan(gone.plan)}.`;
   await tick();
   // The button they pressed has gone.
   add?.focus();
+}
+
+async function closed() {
+  open = null;
+  await tick();
+  // After a change of date, the button they pressed has gone.
+  if (document.activeElement === document.body) add?.focus();
 }
 
 async function show() {
@@ -204,8 +208,6 @@ async function show() {
       status = "";
       change([...stretches.filter((old) => old !== editing), stretch]);
     }}
-    onclose={() => {
-      open = null;
-    }}
+    onclose={closed}
   />
 {/if}

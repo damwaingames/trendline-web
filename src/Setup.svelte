@@ -1,7 +1,6 @@
 <script lang="ts">
 import { tick } from "svelte";
 import AimFields from "./AimFields.svelte";
-import { type AimProblems, readAim, typedAim } from "./aim";
 import { hold } from "./busy";
 import Choices from "./Choices.svelte";
 import { today } from "./days";
@@ -10,12 +9,11 @@ import {
   LOWEST_FLOOR,
   type Read,
   readDaily,
-  readFloor,
   readWeight,
   showKcal,
   typedNumber,
-  USUAL_FLOOR,
 } from "./numbers";
+import { type PlanProblems, readPlan, typedPlan } from "./plan";
 import type { Settings, Unit } from "./records";
 import { saveSettings } from "./storage";
 
@@ -35,18 +33,17 @@ const own = old?.plan.kind === "own" ? old.plan : null;
 
 let unit = $state<Unit>(old?.unit ?? "kg");
 let weight = $state("");
-let aim = $state(typedAim(own));
+let typed = $state(typedPlan(own));
 let guess = $state(typedNumber(old?.guess_kcal ?? null));
-let floor = $state(typedNumber(own?.floor_kcal ?? USUAL_FLOOR));
 let supervised = $state(old?.plan.kind === "supervised");
 let target = $state(old?.plan.kind === "supervised" ? typedNumber(old.plan.kcal) : "");
 
-type Name = "weight" | "guess" | "floor" | "target";
-let problems = $state<AimProblems & Partial<Record<Name, string>>>({});
+type Name = "weight" | "guess" | "target";
+let problems = $state<PlanProblems & Partial<Record<Name, string>>>({});
 let failed = $state("");
 let form: HTMLFormElement;
-let typing = $state(false);
-$effect(() => (typing ? hold() : undefined));
+let isTyping = $state(false);
+$effect(() => (isTyping ? hold() : undefined));
 
 const kg = $derived.by(() => {
   if (old) return latest_kg;
@@ -63,20 +60,16 @@ function read(): { found: Settings | null; weight_kg: number | null } {
   };
   const weight_kg = old ? null : value("weight", readWeight(weight, unit));
   const guess_kcal = guess.trim() ? value("guess", readDaily(guess)) : null;
-  let plan: Settings["plan"];
+  let plan: Settings["plan"] | null = null;
   if (supervised) {
     plan = { kind: "supervised", kcal: value("target", readDaily(target)) };
   } else {
-    const chosen = readAim(aim);
-    if ("problems" in chosen) Object.assign(problems, chosen.problems);
-    plan = {
-      kind: "own",
-      ...("aim" in chosen ? chosen.aim : { goal: "stay" }),
-      floor_kcal: value("floor", readFloor(floor)),
-    };
+    const chosen = readPlan(typed);
+    if ("plan" in chosen) plan = chosen.plan;
+    else Object.assign(problems, chosen.problems);
   }
   const right = Object.keys(problems).length === 0;
-  return { found: right ? { unit, guess_kcal, plan } : null, weight_kg };
+  return { found: right && plan ? { unit, guess_kcal, plan } : null, weight_kg };
 }
 
 async function submit(event: SubmitEvent) {
@@ -103,7 +96,7 @@ async function submit(event: SubmitEvent) {
   class="card"
   onsubmit={submit}
   oninput={() => {
-    typing = true;
+    isTyping = true;
   }}
   novalidate
 >
@@ -126,7 +119,7 @@ async function submit(event: SubmitEvent) {
   {/if}
 
   {#if !supervised}
-    <AimFields bind:typed={aim} {problems} {kg} {unit} />
+    <AimFields bind:typed {problems} {kg} {unit} />
   {/if}
 
   <Field
@@ -158,7 +151,7 @@ async function submit(event: SubmitEvent) {
         LOWEST_FLOOR,
       )}, because diets lower than that need specialist support."
       problem={problems.floor}
-      bind:value={floor}
+      bind:value={typed.floor}
     />
   {/if}
   <label class="tick">
