@@ -109,7 +109,7 @@ async function choose(file: File) {
   step = { is: "choosing" };
   await onchanged();
   const read = await readFile(file, "import", (text, bytes) =>
-    isZip(text) ? readMacroFactor(bytes, today()) : readCsv(text, today()),
+    isZip(text) ? readMacroFactor(bytes, file.name, today()) : readCsv(text, today()),
   );
   await go(
     "problem" in read

@@ -98,14 +98,14 @@ function readHeader(titles: string[], sheet?: string): Column[] {
   return columns;
 }
 
-function readDate(cell: string, row: string, today: Day): Day {
+function readDate(cell: string, row: string, last: Day | null): Day {
   if (!cell) throw new Problem(`${row} has no date.`);
   if (!isDay(cell)) {
     throw new Problem(
       `${row} has the date ${quoted(cell)}. Dates have to be real ones, written like 2026-01-31.`,
     );
   }
-  if (cell < FIRST_DAY || cell > addDays(today, MOST_AHEAD)) {
+  if (cell < FIRST_DAY || (last && cell > last)) {
     throw new Problem(
       `${row} has the date ${named(cell)}. Dates have to be from 1950 up to today.`,
     );
@@ -129,13 +129,17 @@ function readTable(
   today: Day,
   days: History["days"],
   others: Set<string>,
+  canPlan: boolean,
 ) {
   const columns = readHeader(titles?.cells ?? [], sheet);
   const dated = columns.findIndex(({ is }) => is === "date");
   for (const { number, cells } of rows) {
     if (cells.every((cell) => !cell)) continue;
     const row = `Row ${number}${sheet ? ` of ${quoted(sheet)}` : ""}`;
-    const day = readDate(toDay(cells[dated] ?? ""), row, today);
+    const planned =
+      canPlan && !columns.some(({ is }, at) => is === "weight" && cells[at]);
+    const last = planned ? null : addDays(today, MOST_AHEAD);
+    const day = readDate(toDay(cells[dated] ?? ""), row, last);
     const logged = { ...(days.get(day) ?? NOTHING) };
     for (const [at, cell] of cells.entries()) {
       if (!cell) continue;
@@ -172,10 +176,11 @@ function readTable(
   }
 }
 
-export function readTables(tables: Table[], today: Day): History {
+/** With `canPlan`, days without a weight can be however far ahead. */
+export function readTables(tables: Table[], today: Day, canPlan = false): History {
   const days: History["days"] = new Map();
   const others = new Set<string>();
-  for (const table of tables) readTable(table, today, days, others);
+  for (const table of tables) readTable(table, today, days, others, canPlan);
   if (!days.size) throw new Problem("It has no weights or calories.");
   const names = OTHERS.map(([name]) => name).filter((name) => others.has(name));
   return { days, others: names, leftOut: [] };

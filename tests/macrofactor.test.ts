@@ -13,9 +13,9 @@ const sample = readFileSync(new URL("macrofactor.xlsx", import.meta.url));
 const question = (page: Page) => page.getByRole("region", { name: /^Import this/ });
 const press = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).click();
-const choose = (page: Page, buffer: Buffer) =>
+const choose = (page: Page, buffer: Buffer, name = "MacroFactor.xlsx") =>
   importPicker(page).setInputFiles({
-    name: "MacroFactor.xlsx",
+    name,
     mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     buffer,
   });
@@ -33,7 +33,7 @@ test("imports what the terminal app reads from the same file", async ({ page }) 
   await expect(question(page).getByRole("paragraph")).toHaveText([
     "Import this file?",
     "It has weights or calories for 38 days, from Mon 5 January 2026 to Fri 13 February 2026.",
-    "Calories from today on are left out, as the day isn't over.",
+    "Calories from Fri 13 February 2026 on are left out, as that day may not have been over when you exported the file. If it was, you can log its calories yourself.",
     "The 0 calories for 3 days are left out, as those days may not have been logged.",
     "38 days are new.",
     "It also has macros and body fat, which this app doesn't keep.",
@@ -54,6 +54,64 @@ test("imports what the terminal app reads from the same file", async ({ page }) 
   await expect(
     page.getByText("Everything else in this file is already here. Nothing changed."),
   ).toContainText("The 0 calories for 3 days are left out");
+  expect(await database(page)).toEqual(after);
+});
+
+const FOOD = ["Date", "Calories (kcal)"];
+const WEIGHT = ["Date", "Weight (kg)"];
+/** Thursday has 640 calories, as it was made at lunchtime. They import it on Friday. */
+const lunchtime = spreadsheet({
+  "Calories & Macros": [FOOD, [46064, 2100], [46065, 640]],
+  "Scale Weight": [WEIGHT, [46065, 80.4]],
+});
+const wednesday = { date: "2026-02-11", weight_kg: null, kcal: 2100 };
+const thursday = { date: "2026-02-12", weight_kg: 80.4, kcal: null };
+for (const [name, from, days] of [
+  ["MacroFactor-20260212123005.xlsx", "Thu 12", [wednesday, thursday]],
+  ["MacroFactor-20260212123005 (1).xlsx", "Thu 12", [wednesday, thursday]],
+  ["Food 20260212123005.xlsx", null, [wednesday, { ...thursday, kcal: 640 }]],
+  ["MacroFactor-20260200123005.xlsx", null, [wednesday, { ...thursday, kcal: 640 }]],
+] as const) {
+  test(`leaves out calories by the day in the name ${name}`, async ({ page }) => {
+    await begin(page);
+    await openImport(page);
+    await choose(page, lunchtime, name);
+    await expect(question(page)).toContainText("It has weights or calories for 2 days");
+    const says = question(page).getByText(/^Calories from .* on are left out/);
+    if (from) await expect(says).toContainText(`from ${from} February 2026 on`);
+    else await expect(says).toBeHidden();
+    await press(page, "Import");
+    await expect(page.getByText("Added 2 days.")).toBeVisible();
+    expect((await database(page)).days).toEqual(days);
+  });
+}
+
+test("leaves out food that's planned", async ({ page }) => {
+  await begin(page);
+  await openImport(page);
+  // Friday, then a week and nearly 80 years later.
+  const food = [FOOD, [46065, 2100], [46066, 640], [46073, 2000], [75000, 2000]];
+  const planned = spreadsheet({
+    "Calories & Macros": food,
+    "Scale Weight": [WEIGHT, [46066, 80.4]],
+  });
+  // It's Saturday already where this name is from.
+  await choose(page, planned, "MacroFactor-20260214003005.xlsx");
+  await expect(question(page)).toContainText("Calories from Fri 13 February 2026 on");
+  await press(page, "Import");
+  await expect(page.getByText("Added 2 days.")).toBeVisible();
+  const after = await database(page);
+  expect(after.days).toEqual([
+    { ...thursday, weight_kg: null, kcal: 2100 },
+    { ...thursday, date: "2026-02-13" },
+  ]);
+
+  const late = { "Calories & Macros": food, "Scale Weight": [WEIGHT, [46073, 80]] };
+  await choose(page, spreadsheet(late));
+  await expect(alert(page)).toContainText(
+    'Row 2 of "Scale Weight" has the date Fri 20 February 2026.',
+  );
+  await expect(question(page)).toBeHidden();
   expect(await database(page)).toEqual(after);
 });
 

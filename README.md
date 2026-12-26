@@ -60,7 +60,14 @@ The import page reads three kinds of file:
 
 It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything. If someone chooses a backup there, or one of these files under "Restore a backup", the app says which page it's for. It keeps every decimal of a weight or a day's calories, so both trendline apps work from the same numbers. The app only shows whole calories, except in the box for changing them.
 
-From MacroFactor, it reads the "Calories & Macros" and "Scale Weight" sheets, and either can be missing. It never reads MacroFactor's trend or expenditure. It leaves out today's calories, as the day isn't over, and any calories of 0, as that could be a day that wasn't logged. The page says so before anything is imported. Weights can be in kg or lb, but calories have to be in kcal. It can't read a Quick Export.
+From MacroFactor, it reads the "Calories & Macros" and "Scale Weight" sheets, and either can be missing. It never reads MacroFactor's trend or expenditure. Weights can be in kg or lb, but calories have to be in kcal. It can't read a Quick Export.
+
+Some of its calories are left out, and the page says which before anything is imported:
+
+- Any from the day of the export onwards, as that day may not have been over and later days are only planned. MacroFactor puts the time of the export in the file's name, like `MacroFactor-20261219091755.xlsx`. If the name has been changed, or its date is after today, the app leaves out calories from today onwards instead. The page names the first day it leaves out, so people can log that day's calories themselves if it was over.
+- Any of 0, as that could be a day that wasn't logged.
+
+Weights on those days are kept, but a weight more than two days ahead is refused, along with the whole file. The name doesn't say which time zone it uses. If it isn't local time, the day left out could be one off, so an unfinished day could be imported or a finished one left out.
 
 "Export as CSV" on the backup page writes `trendline-<date>.csv` with the columns `date`, `weight_kg` and `kcal`, and one row for each logged day. `trendline import` reads it. Either app can import what the other exports without anything changing.
 

@@ -331,6 +331,11 @@ test("refuses a file with anything wrong, says where, and changes nothing", asyn
       row("2026-01-28,80,2000"),
       "Wed 28 January 2026. Dates have to be from 1950",
     ],
+    [
+      "only calories three days ahead",
+      row("2026-01-28,,2000"),
+      "Wed 28 January 2026. Dates have to be from 1950",
+    ],
     ["date on a skipped row", "date,fat_g\n2026-13-01,5", "Row 2 has the date"],
     [
       "second weight",
