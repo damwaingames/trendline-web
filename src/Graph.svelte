@@ -114,7 +114,11 @@ function move(event: PointerEvent) {
 }
 
 function lift(event: PointerEvent) {
-  if (!zooming) chooseAt(event);
+  if (!zooming) {
+    chooseAt(event);
+    // Not left to the browser, as Firefox doesn't for a finger.
+    range.focus({ preventScroll: true });
+  }
   letGo(event);
 }
 
@@ -135,14 +139,10 @@ function input() {
   else choose(range.valueAsNumber);
 }
 
-/** Stops a mouse from moving the browser's own slider, but still focuses it. */
-function mouse(event: MouseEvent) {
-  event.preventDefault();
-  range.focus({ preventScroll: true, focusVisible: false });
-}
-
 /** A week, instead of the browser's tenth of the graph. */
 function key(event: KeyboardEvent) {
+  // The key can come before the timer in letGo.
+  touched = null;
   const by = { PageUp: 7, PageDown: -7 }[event.key];
   if (!by || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
@@ -204,7 +204,10 @@ function key(event: KeyboardEvent) {
       bind:this={range}
       oninput={input}
       onkeydown={key}
-      onmousedown={mouse}
+      onmousedown={(event) => {
+        // Or the browser's own slider moves too.
+        event.preventDefault();
+      }}
       onpointerdown={press}
       onpointermove={move}
       onpointerup={lift}
