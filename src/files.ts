@@ -1,7 +1,10 @@
 /** Reading a file they've chosen, which could be from anyone. */
 import { type Day, showDay } from "./days";
 
-/** Logging every day since 1950 takes about half of this, in any file the app reads. */
+/**
+ * Logging every day since 1950 takes about half of this in the app's own files. One of
+ * Cronometer's with a row for each meal reaches it sooner.
+ */
 export const MOST_MB = 10;
 
 /** What's wrong with a file, for whoever chose it. */
@@ -9,22 +12,28 @@ export class Problem extends Error {}
 
 /** The page that reads a kind of file. */
 export type Page = "backup" | "import";
-const EXPECTED = {
-  backup: "a trendline backup",
-  import: "a file from MacroFactor or trendline",
+const TOO_BIG = {
+  backup: "too big to be a trendline backup.",
+  import:
+    'more than this app can read. From Cronometer, use "Export Daily Nutrition" without a row for each meal, or "Export Biometrics".',
 };
+/** Enough of a file, in bytes, to tell what kind it is. */
+const START = 10_000;
 
 /** This comes before any lists in a backup, so it shows even in a damaged or newer one. */
 const isBackup = (text: string) => /^\s*\{[^{}[\]]*"app"\s*:\s*"trendline"/.test(text);
 
-/** A first row with a date column, whatever is between the columns. JSON is never one. */
+/**
+ * A first row with a date column, whatever is between the columns. Some of Cronometer's
+ * call it a day. JSON is never one.
+ */
 function isCsv(text: string): boolean {
   if (/^\s*[{[]/.test(text)) return false;
   const titles = text
     .trimStart()
     .split(/[\r\n]/, 1)[0]
     .split(/[,;\t]/);
-  return titles.length > 1 && titles.some((title) => /^\W*date\W*$/i.test(title));
+  return titles.length > 1 && titles.some((title) => /^\W*(date|day)\W*$/i.test(title));
 }
 
 export const isZip = (text: string) => text.startsWith("PK\x03\x04");
@@ -53,19 +62,18 @@ export async function readFile<Found>(
   page: Page,
   read: (text: string, bytes: ArrayBuffer) => Found | Promise<Found>,
 ): Promise<{ found: Found } | { problem: string; page?: Page }> {
-  if (file.size > MOST_MB * 1_000_000) {
-    return {
-      problem: `It's over ${MOST_MB} MB, which is too big to be ${EXPECTED[page]}.`,
-    };
-  }
+  const isTooBig = file.size > MOST_MB * 1_000_000;
   let bytes: ArrayBuffer;
   try {
-    bytes = await file.arrayBuffer();
+    bytes = await (isTooBig ? file.slice(0, START) : file).arrayBuffer();
   } catch {
     return { problem: "This device couldn't open it." };
   }
   const text = new TextDecoder().decode(bytes);
   try {
+    if (isTooBig) {
+      throw new Problem(`It's over ${MOST_MB} MB, which is ${TOO_BIG[page]}`);
+    }
     return { found: await read(text, bytes) };
   } catch (error) {
     if (!(error instanceof Problem)) throw error;

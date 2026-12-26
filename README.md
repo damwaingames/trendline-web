@@ -6,7 +6,7 @@ What you log is only saved on your device, so save a backup now and then. It nev
 
 It works without a connection after your first visit, and you can install it. On an iPhone, iPad or Mac, the installed app doesn't share entries with Safari, so the app has steps for moving them.
 
-You can import weights and calories from MacroFactor, and move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
+You can import weights and calories from MacroFactor and Cronometer, and move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
 
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
 
@@ -52,26 +52,31 @@ Before launch, new features raise the middle number and fixes raise the last one
 
 ## Importing and exporting
 
-The import page reads three kinds of file:
+The import page reads these files:
 
 - the `.xlsx` file from MacroFactor's More > Data Management > Data Export > Granular Export
+- the CSV files from "Export Daily Nutrition" and "Export Biometrics", in cronometer.com's Settings > Account > Account Data > Export Data
 - the CSV file that the terminal app's `trendline export history.csv` writes
 - a CSV file made from [the terminal app's template](https://github.com/damwaingames/trendline-tui#csv-template)
 
-It only takes weights and calories, and says what else is in the file. It fills in what's missing, and asks before it replaces anything. If someone chooses a backup there, or one of these files under "Restore a backup", the app says which page it's for. It keeps every decimal of a weight or a day's calories, so both trendline apps work from the same numbers. The app only shows whole calories, except in the box for changing them.
+It goes by what's in a file, not its name. It only takes weights and calories, and fills in what's missing, and asks before it replaces anything. If someone chooses a backup there, or one of these files under "Restore a backup", the app says which page it's for. It keeps every decimal of a weight or a day's calories, so both trendline apps work from the same numbers. The app only shows whole calories, except in the box for changing them.
 
 From MacroFactor, it reads the "Calories & Macros" and "Scale Weight" sheets, and either can be missing. It never reads MacroFactor's trend or expenditure. Weights can be in kg or lb, but calories have to be in kcal. It can't read a Quick Export.
 
-Some of its calories are left out, and the page says which before anything is imported:
+From Cronometer, calories come from the daily nutrition file and weights from the biometrics file. People import them one at a time, in any order. In the daily file, it only reads `Date` and `Energy (kcal)`. If there's a row for each meal, it only uses the ones called "Total". It ignores `Completed`, as many people may never use it. In the biometrics file, it only reads "Weight", in kg or lb. If a day has more than one, it keeps the earliest, or the first in the file if there are no times, and says how many it left out. For Cronometer's other files, such as `servings.csv`, it names the two to export instead. All this comes from other projects that read these files. Nobody has tried a real one here yet.
 
-- Any from the day of the export onwards, as that day may not have been over and later days are only planned. MacroFactor puts the time of the export in the file's name, like `MacroFactor-20261219091755.xlsx`. If the name has been changed, or its date is after today, the app leaves out calories from today onwards instead. The page names the first day it leaves out, so people can log that day's calories themselves if it was over.
+Some of the calories from MacroFactor and Cronometer are left out, and the page says which before anything is imported:
+
+- Any from the day of the export onwards, as that day may not have been over and later days are only planned. If the app can't tell which day that was, or it's after today, it leaves out calories from today onwards instead. The page names the first day it leaves out, so people can log that day's calories themselves if it was over.
 - Any of 0, as that could be a day that wasn't logged.
 
-Weights on those days are kept, but a weight more than two days ahead is refused, along with the whole file. The name doesn't say which time zone it uses. If it isn't local time, the day left out could be one off, so an unfinished day could be imported or a finished one left out.
+MacroFactor puts the time of the export in the file's name, like `MacroFactor-20261219091755.xlsx`, unless someone changes it. The name doesn't say which time zone it uses. If it isn't local time, the day left out could be one off, so an unfinished day could be imported or a finished one left out. For Cronometer, the app uses the day the file was last changed. Editing the file, or some ways of copying it, can make that later than the export, and then an unfinished day could be imported.
+
+Weights on those days are kept, but a weight more than two days ahead is refused, along with the whole file.
 
 "Export as CSV" on the backup page writes `trendline-<date>.csv` with the columns `date`, `weight_kg` and `kcal`, and one row for each logged day. `trendline import` reads it. Either app can import what the other exports without anything changing.
 
-`src/rows.ts` has the rules for rows, and refuses a file if anything in them is wrong. `src/csv.ts` reads a CSV file with them, and writes one. `src/macrofactor.ts` reads MacroFactor's file with them, using `src/spreadsheet.ts` and `src/zip.ts` to open it. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the import page.
+`src/rows.ts` has the rules for rows, and refuses a file if anything in them is wrong. `src/csv.ts` reads a CSV file with them, and writes one. `src/cronometer.ts` turns Cronometer's CSV files into tables for them. `src/macrofactor.ts` reads MacroFactor's file with them, using `src/spreadsheet.ts` and `src/zip.ts` to open it. `src/unfinished.ts` leaves out the calories that may not be a whole day's. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the import page.
 
 ## Backup files
 

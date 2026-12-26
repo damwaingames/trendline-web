@@ -1,4 +1,5 @@
 /** The CSV file that this app and trendline's terminal app both read and write. */
+import { readCronometer } from "./cronometer";
 import { addDays, type Day, MOST_AHEAD } from "./days";
 import { Problem } from "./files";
 import type { Days } from "./records";
@@ -20,7 +21,8 @@ function split(text: string): string[][] {
   }
 }
 
-export function readCsv(text: string, today: Day): History {
+/** One of these, or of Cronometer's. `modified` is when the file was last changed. */
+export function readCsv(text: string, modified: Day, today: Day): History {
   // Only the first line, and before anything else, as it can have quotes too.
   if (/^.*;/.test(text)) {
     throw new Problem(
@@ -28,7 +30,10 @@ export function readCsv(text: string, today: Day): History {
     );
   }
   const rows = split(text).map((cells, n) => ({ number: n + 1, cells }));
-  return readTables([{ rows, last: addDays(today, MOST_AHEAD) }]);
+  return (
+    readCronometer(rows, modified, today) ??
+    readTables([{ rows, last: addDays(today, MOST_AHEAD) }])
+  );
 }
 
 /**

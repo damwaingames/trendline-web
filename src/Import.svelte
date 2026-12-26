@@ -2,7 +2,7 @@
 import { tick } from "svelte";
 import BackupButton from "./BackupButton.svelte";
 import { readCsv } from "./csv";
-import { today } from "./days";
+import { dayOf, today } from "./days";
 import FilePicker from "./FilePicker.svelte";
 import { isZip, named, readFile } from "./files";
 import { readMacroFactor } from "./macrofactor";
@@ -110,7 +110,9 @@ async function choose(file: File) {
   step = { is: "choosing" };
   await onchanged();
   const read = await readFile(file, "import", (text, bytes) =>
-    isZip(text) ? readMacroFactor(bytes, file.name, today()) : readCsv(text, today()),
+    isZip(text)
+      ? readMacroFactor(bytes, file.name, today())
+      : readCsv(text, dayOf(new Date(file.lastModified)), today()),
   );
   await go(
     "problem" in read
@@ -175,6 +177,12 @@ async function cancel() {
     <strong>From MacroFactor:</strong> go to More, Data Management, Data Export, then
     Granular Export, and choose the file it makes. Only your scale weights and calories
     are used, not MacroFactor's trend or expenditure.
+  </p>
+  <p>
+    <strong>From Cronometer:</strong> on its website, go to Settings, Account, Account
+    Data, then Export Data. Use Export Daily Nutrition for your calories, and Export
+    Biometrics for your weights. Import both files, one at a time and in any order. Only
+    your calories and weights are used.
   </p>
   <p>
     <strong>From trendline's terminal app:</strong> run

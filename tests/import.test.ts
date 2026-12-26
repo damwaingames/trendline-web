@@ -603,7 +603,7 @@ test("needs setup first, and says so there", async ({ page }) => {
   await page.goto("/#import");
   await expect(
     page.getByText(
-      "You can import from MacroFactor or trendline's terminal app once you've set up.",
+      "You can import from MacroFactor, Cronometer or trendline's terminal app once you've set up.",
     ),
   ).toBeVisible();
   await expect(importPicker(page)).toBeHidden();
