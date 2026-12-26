@@ -6,6 +6,7 @@ import { showKcal, USUAL_FLOOR } from "./numbers";
 import PastWeekDetails from "./PastWeekDetails.svelte";
 import { type Confirming, pastWeeks, type Stretch, suggestStretches } from "./past";
 import type { Days, Settings, Week } from "./records";
+import ShowMore, { MORE } from "./ShowMore.svelte";
 import StretchDialog from "./StretchDialog.svelte";
 import { waitEnds } from "./targets";
 
@@ -21,12 +22,12 @@ let { days, settings, weeks, model, confirming = $bindable() }: Props = $props()
 const id = $props.id();
 const now = today();
 
-const MORE = 30;
 let shown = $state(MORE);
 let open = $state.raw<{ at: number | null } | null>(null);
 let status = $state("");
 let add = $state<HTMLButtonElement>();
 let results = $state<HTMLElement>();
+let list = $state<HTMLElement>();
 
 const first = $derived(waitEnds(days, now));
 const isReady = $derived(first !== null && addDays(first, 6) < now);
@@ -62,17 +63,33 @@ function sayPlan(plan: Stretch["plan"]): string {
     : `${plan.goal} ${plan.rate}% a week, ${floor}`;
 }
 
-function change(to: Stretch[]) {
+/** The weeks go, as they're for what it said before. */
+function change(to: Stretch[], says: string) {
+  status = found ? `${says} Choose Show the weeks to see them again.` : says;
   const inOrder = to.sort((a, b) => ((a.from ?? "") < (b.from ?? "") ? -1 : 1));
   confirming = { stretches: inOrder, confirmed: false };
   shown = MORE;
 }
 
+function put(stretch: Stretch) {
+  const others = stretches.filter((old) => old !== editing);
+  const from = stretch.from ? `from ${showDay(stretch.from, now)}, ` : "";
+  const what = editing ? "Changed" : "Added";
+  change([...others, stretch], `${what}: ${from}${sayPlan(stretch.plan)}.`);
+}
+
+function edit(at: number | null) {
+  status = "";
+  open = { at };
+}
+
 async function remove(at: number) {
   const gone = stretches[at];
   const left = stretches.filter((_, n) => n !== at);
-  change(left.map((stretch, n) => (n ? stretch : { ...stretch, from: null })));
-  status = `Removed: ${sayPlan(gone.plan)}.`;
+  change(
+    left.map((stretch, n) => (n ? stretch : { ...stretch, from: null })),
+    `Removed: ${sayPlan(gone.plan)}.`,
+  );
   await tick();
   // The button they pressed has gone.
   add?.focus();
@@ -86,6 +103,7 @@ async function closed() {
 }
 
 async function show() {
+  status = "";
   confirming = { stretches, confirmed: true };
   await tick();
   results?.focus();
@@ -124,9 +142,7 @@ async function show() {
               type="button"
               class="quiet"
               aria-describedby="{id}-{at}"
-              onclick={() => {
-                open = { at };
-              }}
+              onclick={() => edit(at)}
             >
               Change
             </button>
@@ -145,14 +161,7 @@ async function show() {
       {/each}
     </ul>
     <div class="buttons">
-      <button
-        type="button"
-        class="quiet"
-        bind:this={add}
-        onclick={() => {
-          open = { at: null };
-        }}
-      >
+      <button type="button" class="quiet" bind:this={add} onclick={() => edit(null)}>
         Add a change
       </button>
       {#if !found}
@@ -176,22 +185,12 @@ async function show() {
         here.
       </p>
     {/if}
-    <ul class="weeks">
+    <ul class="weeks" bind:this={list}>
       {#each found.slice(0, shown) as week (week.start)}
         <li><PastWeekDetails {week} unit={settings.unit} {now} /></li>
       {/each}
     </ul>
-    {#if found.length > shown}
-      <button
-        type="button"
-        class="quiet"
-        onclick={() => {
-          shown += MORE;
-        }}
-      >
-        Show more
-      </button>
-    {/if}
+    <ShowMore bind:shown total={found.length} {list} focus="h3" />
   </section>
 {/if}
 
@@ -204,10 +203,7 @@ async function show() {
     taken={stretches.flatMap(({ from }, n) => (from && n !== open?.at ? [from] : []))}
     unit={settings.unit}
     {weightOn}
-    ondone={(stretch) => {
-      status = "";
-      change([...stretches.filter((old) => old !== editing), stretch]);
-    }}
+    ondone={put}
     onclose={closed}
   />
 {/if}

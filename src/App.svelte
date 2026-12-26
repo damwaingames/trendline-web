@@ -108,6 +108,9 @@ async function settingsSaved() {
 start();
 </script>
 
+<svelte:head>
+  <title>{TITLES[page] === "trendline" ? "" : `${TITLES[page]} – `}trendline</title>
+</svelte:head>
 <svelte:window onhashchange={() => show(location.hash)} />
 <svelte:document
   onvisibilitychange={() => {

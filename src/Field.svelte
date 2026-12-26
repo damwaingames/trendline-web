@@ -4,6 +4,7 @@ type Props = {
   value: string;
   suffix: string;
   hint?: string;
+  /** It goes once they type, so that the same thing is announced if it's still wrong. */
   problem?: string;
   whole?: boolean;
 };
@@ -12,7 +13,7 @@ let {
   value = $bindable(),
   suffix,
   hint,
-  problem,
+  problem = $bindable(),
   whole = false,
 }: Props = $props();
 const id = $props.id();
@@ -30,6 +31,9 @@ const id = $props.id();
       inputmode={whole ? "numeric" : "decimal"}
       autocomplete="off"
       bind:value
+      oninput={() => {
+        problem = undefined;
+      }}
       aria-invalid={problem ? "true" : undefined}
       aria-describedby="{id}-suffix {hint ? `${id}-hint` : ""} {problem
         ? `${id}-problem`
@@ -37,7 +41,5 @@ const id = $props.id();
     >
     <span id="{id}-suffix">{suffix}</span>
   </div>
-  {#if problem}
-    <p class="problem" id="{id}-problem">{problem}</p>
-  {/if}
+  <p class="problem" id="{id}-problem" role="status">{problem}</p>
 </div>

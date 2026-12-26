@@ -113,13 +113,13 @@ async function submit(event: SubmitEvent) {
     <Field
       label="Weight today"
       suffix={unit}
-      problem={problems.weight}
+      bind:problem={problems.weight}
       bind:value={weight}
     />
   {/if}
 
   {#if !supervised}
-    <AimFields bind:typed {problems} {kg} {unit} />
+    <AimFields bind:typed bind:problems {kg} {unit} />
   {/if}
 
   <Field
@@ -129,7 +129,7 @@ async function submit(event: SubmitEvent) {
     hint={supervised
       ? "Only a first guess, which what you log replaces."
       : "Only a first guess, which what you log replaces. If you leave it blank, targets start after three weeks of logging weight and food."}
-    problem={problems.guess}
+    bind:problem={problems.guess}
     bind:value={guess}
   />
 
@@ -139,7 +139,7 @@ async function submit(event: SubmitEvent) {
       suffix="kcal"
       whole
       hint="The app won't set any targets of its own."
-      problem={problems.target}
+      bind:problem={problems.target}
       bind:value={target}
     />
   {:else}
@@ -150,7 +150,7 @@ async function submit(event: SubmitEvent) {
       hint="Targets never go below this. It can't be under {showKcal(
         LOWEST_FLOOR,
       )}, because diets lower than that need specialist support."
-      problem={problems.floor}
+      bind:problem={problems.floor}
       bind:value={typed.floor}
     />
   {/if}

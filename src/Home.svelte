@@ -46,9 +46,6 @@ let backup: HTMLElement;
 async function hideInstall() {
   await stopSuggestingInstall();
   await onchanged();
-  await tick();
-  // The button they pressed has gone.
-  backup.focus();
 }
 
 let another = $state(false);
@@ -134,6 +131,7 @@ async function pressAccept(seen: Week) {
       type="button"
       class="quiet"
       onclick={() => {
+        status = "";
         another = true;
       }}
     >
@@ -259,7 +257,7 @@ async function pressAccept(seen: Week) {
 </section>
 
 {#if way}
-  <Install {way} onhide={hideInstall} />
+  <Install {way} onhide={hideInstall} ongone={() => backup.focus()} />
 {/if}
 
 <p class="links" tabindex="-1" bind:this={backup}>
@@ -275,12 +273,10 @@ async function pressAccept(seen: Week) {
     {days}
     {settings}
     {model}
-    onchanged={(what) => {
-      status = what;
-      return onchanged();
-    }}
-    onclose={() => {
+    {onchanged}
+    onclose={(done) => {
       another = false;
+      status = done;
     }}
   />
 {/if}

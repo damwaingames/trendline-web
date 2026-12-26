@@ -18,6 +18,7 @@ let { label, what, quiet = false, make, onsaved }: Props = $props();
 
 let status = $state("");
 let unshared = $state(false);
+let button: HTMLButtonElement;
 
 function download(file: File) {
   const link = document.createElement("a");
@@ -63,16 +64,29 @@ async function save(share: boolean): Promise<string> {
 }
 
 async function press(share: boolean) {
+  // So that saying the same thing again is still announced.
+  status = "";
   status = await save(share);
+}
+
+function downloadInstead() {
+  // The one they pressed is about to go.
+  button.focus();
+  press(false);
 }
 </script>
 
 <div class="buttons">
-  <button type="button" class={{ quiet }} onclick={() => press(isPhoneOrPad)}>
+  <button
+    type="button"
+    class={{ quiet }}
+    bind:this={button}
+    onclick={() => press(isPhoneOrPad)}
+  >
     {label}
   </button>
   {#if unshared}
-    <button type="button" class="quiet" onclick={() => press(false)}>
+    <button type="button" class="quiet" onclick={downloadInstead}>
       Download it instead
     </button>
   {/if}

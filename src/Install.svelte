@@ -1,13 +1,22 @@
 <script lang="ts">
+import { tick } from "svelte";
 import { install, isPhoneOrPad, type Way } from "./install.svelte";
 
 type Props = {
   way: Way;
   /** Only where it's suggested. The backup page always has the steps. */
-  onhide?: () => void;
+  onhide?: () => Promise<void>;
+  /** Moves focus, as this has gone and so has the button they pressed. */
+  ongone: () => void;
 };
-let { way, onhide }: Props = $props();
+let { way, onhide, ongone }: Props = $props();
 const id = $props.id();
+
+async function press(done: Promise<void> | undefined) {
+  await done;
+  await tick();
+  ongone();
+}
 </script>
 
 <section class="card" aria-labelledby="{id}-install">
@@ -42,10 +51,12 @@ const id = $props.id();
   {#if onhide || way === "button"}
     <div class="buttons">
       {#if way === "button"}
-        <button type="button" onclick={install}>Install</button>
+        <button type="button" onclick={() => press(install())}>Install</button>
       {/if}
       {#if onhide}
-        <button type="button" class="quiet" onclick={onhide}>Not now</button>
+        <button type="button" class="quiet" onclick={() => press(onhide())}>
+          Not now
+        </button>
       {/if}
     </div>
   {/if}

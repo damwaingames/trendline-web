@@ -81,8 +81,9 @@ async function submit(event: SubmitEvent) {
     form.querySelector<HTMLElement>(".wrong input")?.focus();
     return;
   }
-  ondone(found);
+  // First, as what's said behind an open dialog isn't announced.
   dialog.close();
+  ondone(found);
 }
 </script>
 
@@ -99,23 +100,24 @@ async function submit(event: SubmitEvent) {
             min={first}
             max={last}
             bind:value={from}
+            oninput={() => {
+              problems.from = undefined;
+            }}
             aria-invalid={problems.from ? "true" : undefined}
             aria-describedby={problems.from ? `${id}-problem` : undefined}
           >
         </div>
-        {#if problems.from}
-          <p class="problem" id="{id}-problem">{problems.from}</p>
-        {/if}
+        <p class="problem" id="{id}-problem" role="status">{problems.from}</p>
       </div>
     {/if}
     {#if !supervised}
-      <AimFields bind:typed {problems} kg={weightOn(isFirst ? null : from)} {unit} />
+      <AimFields bind:typed bind:problems kg={weightOn(isFirst ? null : from)} {unit} />
       <Field
         label="Calorie floor"
         suffix="kcal"
         whole
         hint="Targets never go below this. It can't be under {showKcal(LOWEST_FLOOR)}."
-        problem={problems.floor}
+        bind:problem={problems.floor}
         bind:value={typed.floor}
       />
     {/if}

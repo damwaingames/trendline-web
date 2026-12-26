@@ -25,9 +25,11 @@ test("chooses a day by keyboard", async ({ page }) => {
   await graph(page).focus();
   const steps: [key: string, day: string][] = [
     ["ArrowLeft", "Sun 3 May"],
-    ["PageUp", "Sun 26 April"],
+    ["PageDown", "Sun 26 April"],
     ["ArrowRight", "Mon 27 April"],
-    ["PageDown", "Mon 4 May"],
+    ["ArrowUp", "Tue 28 April"],
+    ["ArrowDown", "Mon 27 April"],
+    ["PageUp", "Mon 4 May"],
     ["ArrowRight", "Mon 4 May"],
     ["Home", "Tue 3 February"],
     ["ArrowLeft", "Tue 3 February"],
@@ -40,6 +42,18 @@ test("chooses a day by keyboard", async ({ page }) => {
   }
 });
 
+// TalkBack sets the value itself instead of pressing a key, which Chrome only allows for a
+// real range input.
+test("chooses a day when a screen reader changes the value", async ({ page }) => {
+  await graph(page).fill("0");
+  await expect(readout(page)).toContainText("Tue 3 February");
+  await page.getByRole("button", { name: "Everything" }).click();
+  await graph(page).fill("119");
+  await expect(readout(page)).toContainText("Mon 4 May");
+  await graph(page).press("ArrowLeft");
+  await expect(readout(page)).toContainText("Sun 3 May");
+});
+
 test("chooses a day by pointing", async ({ page }) => {
   await graph(page).scrollIntoViewIfNeeded();
   const box = await graph(page).boundingBox();
@@ -48,6 +62,32 @@ test("chooses a day by pointing", async ({ page }) => {
   await expect(readout(page)).toContainText("Mon 4 May");
   await page.mouse.move(box.x + 2, box.y + 60, { steps: 4 });
   await expect(readout(page)).toContainText("Tue 3 February");
+});
+
+test.describe("with a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("chooses the day that's tapped, without moving the page", async ({ page }) => {
+    const box = async () => {
+      const found = await graph(page).boundingBox();
+      if (!found) throw new Error("no graph");
+      return found;
+    };
+    // Only the top of it is on the screen.
+    const { y: top } = await box();
+    await page.evaluate((top) => scrollBy(0, top - innerHeight + 60), top);
+    const scrolled = await page.evaluate(() => scrollY);
+    const { x, y, width } = await box();
+    await page.mouse.move(x + width * 0.3, y + 20);
+    const pointed = await readout(page).innerText();
+    await graph(page).press("End");
+    await graph(page).blur();
+    await page.evaluate((to) => scrollTo(0, to), scrolled);
+    await page.touchscreen.tap(x + width * 0.3, y + 20);
+    await expect(graph(page)).toBeFocused();
+    await expect(readout(page)).toHaveText(pointed.replace(/\s+/g, " "));
+    expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+  });
 });
 
 test("lets a finger choose a day across it, and scroll the page up or down", async ({
@@ -187,7 +227,7 @@ test("has its scale in their unit, and goes down when they lose weight", async (
 test("can be seen in light and dark", async ({ page }) => {
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    const contrasts = await graph(page).evaluate((plot) => {
+    const contrasts = await page.locator(".plot").evaluate((plot) => {
       const light = (colour: string) => {
         const [r, g, b] = (colour.match(/\d+/g) ?? []).map((part) => {
           const share = Number(part) / 255;

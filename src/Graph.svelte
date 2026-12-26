@@ -114,21 +114,39 @@ function move(event: PointerEvent) {
 }
 
 function lift(event: PointerEvent) {
-  if (!zooming) chooseAt(event);
+  if (!zooming) {
+    chooseAt(event);
+    // Not left to the browser, as Firefox doesn't for a finger.
+    range.focus({ preventScroll: true });
+  }
+  letGo(event);
 }
 
+function letGo({ isPrimary }: PointerEvent) {
+  if (!isPrimary) return;
+  // Firefox moves its own slider once more just after this.
+  setTimeout(() => {
+    touched = null;
+  });
+}
+
+let range: HTMLInputElement;
+
+/** From the arrow keys, Home, End or a screen reader. */
+function input() {
+  // In Firefox a finger moves its own slider too, but not to the day that's under it.
+  if (touched) range.value = String(at);
+  else choose(range.valueAsNumber);
+}
+
+/** A week, instead of the browser's tenth of the graph. */
 function key(event: KeyboardEvent) {
-  const to = {
-    ArrowLeft: at - 1,
-    ArrowRight: at + 1,
-    PageUp: at - 7,
-    PageDown: at + 7,
-    Home: 0,
-    End: last,
-  }[event.key];
-  if (to === undefined || event.ctrlKey || event.metaKey || event.altKey) return;
+  // The key can come before the timer in letGo.
+  touched = null;
+  const by = { PageUp: 7, PageDown: -7 }[event.key];
+  if (!by || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
-  choose(to);
+  choose(at + by);
 }
 </script>
 
@@ -138,26 +156,7 @@ function key(event: KeyboardEvent) {
     <span>Trend {showWeight(days[at].trend_kg, unit, 1)}</span>
     <span>{weighIn(days[at])}</span>
   </p>
-  <div
-    class="plot"
-    role="slider"
-    tabindex="0"
-    aria-label="Day on the graph"
-    aria-valuemin="0"
-    aria-valuemax={last}
-    aria-valuenow={at}
-    aria-valuetext="{showDay(days[at].date, now)}. Trend {showWeight(
-      days[at].trend_kg,
-      unit,
-      1,
-    )}. {weighIn(days[at])}."
-    bind:clientWidth={width}
-    bind:clientHeight={height}
-    onpointerdown={press}
-    onpointermove={move}
-    onpointerup={lift}
-    onkeydown={key}
-  >
+  <div class="plot" bind:clientWidth={width} bind:clientHeight={height}>
     <span
       class="widest"
       aria-hidden="true"
@@ -189,6 +188,31 @@ function key(event: KeyboardEvent) {
         {/if}
       </svg>
     {/if}
+    <!-- Invisible, over the drawing. TalkBack can't move a slider made any other way. -->
+    <input
+      type="range"
+      min="0"
+      max={last}
+      step="1"
+      value={at}
+      aria-label="Day on the graph"
+      aria-valuetext="{showDay(days[at].date, now)}. Trend {showWeight(
+        days[at].trend_kg,
+        unit,
+        1,
+      )}. {weighIn(days[at])}."
+      bind:this={range}
+      oninput={input}
+      onkeydown={key}
+      onmousedown={(event) => {
+        // Or the browser's own slider moves too.
+        event.preventDefault();
+      }}
+      onpointerdown={press}
+      onpointermove={move}
+      onpointerup={lift}
+      onpointercancel={letGo}
+    >
   </div>
   <p class="ends">
     <span>{showDay(days[0].date, now)}</span>

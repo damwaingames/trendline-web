@@ -32,6 +32,7 @@ let restored = $state("");
 let question = $state<HTMLElement>();
 let done = $state<HTMLElement>();
 let picker: FilePicker;
+let csv = $state<Export>();
 
 const contents = ({ days, weeks }: Pick<Records, "days" | "weeks">) =>
   `${showCount(days.size, "day")}${weeks.length ? ` and ${showCount(weeks.length, "weekly target")}` : ""}`;
@@ -187,8 +188,8 @@ async function cancel() {
 </section>
 
 {#if saved.settings}
-  <Export />
+  <Export bind:this={csv} />
   {#if way}
-    <Install {way} />
+    <Install {way} ongone={() => csv?.focus()} />
   {/if}
 {/if}

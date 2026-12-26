@@ -34,7 +34,7 @@ test("shrinks to one line once both are saved, and opens to change them", async 
   await expect(change(page)).toBeHidden();
   await calories(page).fill("2100");
   // It's only announced if this was there before, and still is.
-  const status = await card(page, "Log").getByRole("status").first().elementHandle();
+  const status = await card(page, "Log").locator(".status").first().elementHandle();
   await calories(page).press("Enter");
   await expect(card(page, "Log")).toContainText("Today 80.4 kg Yesterday 2,100 kcal");
   await expect(weight(page)).toBeHidden();
