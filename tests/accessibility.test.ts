@@ -33,6 +33,20 @@ test("announces what's wrong when Enter is pressed in the field that's wrong", a
   await expect(announced(page)).toHaveCount(1);
 });
 
+test("announces the same mistake again after it's changed in settings", async ({
+  page,
+}) => {
+  await setUp(page);
+  await page.goto("/#settings");
+  const floor = page.getByLabel("Calorie floor");
+  for (const wrong of ["5", "6"]) {
+    await floor.fill(wrong);
+    await expect(announced(page)).toHaveCount(0);
+    await floor.press("Enter");
+    await expect(announced(page)).toHaveCount(1);
+  }
+});
+
 /** Every message that's put behind an open dialog, where a screen reader ignores it. */
 async function watchBehindDialogs(page: Page) {
   await page.evaluate(() => {
@@ -111,6 +125,8 @@ test("says what changed on the page about past weeks, once the dialog has closed
   await dialog(page).getByRole("button", { name: "Done" }).click();
   await expect(announced(page)).toHaveText(/gain/);
   expect(await behind()).toEqual([]);
+  await page.getByRole("button", { name: "Show the weeks" }).click();
+  await expect(announced(page)).toHaveCount(0);
 });
 
 test("says so each time a backup is saved", async ({ page }) => {

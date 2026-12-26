@@ -119,7 +119,11 @@ function lift(event: PointerEvent) {
 }
 
 function letGo({ isPrimary }: PointerEvent) {
-  if (isPrimary) touched = null;
+  if (!isPrimary) return;
+  // Firefox moves its own slider once more just after this.
+  setTimeout(() => {
+    touched = null;
+  });
 }
 
 let range: HTMLInputElement;
@@ -131,10 +135,10 @@ function input() {
   else choose(range.valueAsNumber);
 }
 
-/** Stops a mouse from moving the browser's own slider. */
+/** Stops a mouse from moving the browser's own slider, but still focuses it. */
 function mouse(event: MouseEvent) {
   event.preventDefault();
-  range.focus();
+  range.focus({ preventScroll: true, focusVisible: false });
 }
 
 /** A week, instead of the browser's tenth of the graph. */

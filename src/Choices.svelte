@@ -6,7 +6,13 @@ type Props = {
   problem?: string;
   inline?: boolean;
 };
-let { label, options, value = $bindable(), problem, inline = false }: Props = $props();
+let {
+  label,
+  options,
+  value = $bindable(),
+  problem = $bindable(),
+  inline = false,
+}: Props = $props();
 const id = $props.id();
 </script>
 
@@ -15,7 +21,12 @@ const id = $props.id();
   aria-describedby={problem ? `${id}-problem` : undefined}
 >
   <legend>{label}</legend>
-  <div class={["choices", { inline }]}>
+  <div
+    class={["choices", { inline }]}
+    onchange={() => {
+      problem = undefined;
+    }}
+  >
     {#each options as option (option.value)}
       <label>
         <input type="radio" name={id} value={option.value} bind:group={value}>

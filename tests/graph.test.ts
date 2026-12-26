@@ -64,6 +64,32 @@ test("chooses a day by pointing", async ({ page }) => {
   await expect(readout(page)).toContainText("Tue 3 February");
 });
 
+test.describe("with a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("chooses the day that's tapped, without moving the page", async ({ page }) => {
+    const box = async () => {
+      const found = await graph(page).boundingBox();
+      if (!found) throw new Error("no graph");
+      return found;
+    };
+    // Only the top of it is on the screen.
+    const { y: top } = await box();
+    await page.evaluate((top) => scrollBy(0, top - innerHeight + 60), top);
+    const scrolled = await page.evaluate(() => scrollY);
+    const { x, y, width } = await box();
+    await page.mouse.move(x + width * 0.3, y + 20);
+    const pointed = await readout(page).innerText();
+    await graph(page).press("End");
+    await graph(page).blur();
+    await page.evaluate((to) => scrollTo(0, to), scrolled);
+    await page.touchscreen.tap(x + width * 0.3, y + 20);
+    await expect(graph(page)).toBeFocused();
+    await expect(readout(page)).toHaveText(pointed.replace(/\s+/g, " "));
+    expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+  });
+});
+
 test("lets a finger choose a day across it, and scroll the page up or down", async ({
   page,
   browserName,

@@ -12,7 +12,7 @@ type Props = {
   kg: number | null;
   unit: Unit;
 };
-let { typed = $bindable(), problems, kg, unit }: Props = $props();
+let { typed = $bindable(), problems = $bindable(), kg, unit }: Props = $props();
 
 const aWeek = (percent: number) =>
   kg === null ? "" : `about ${showWeight((kg * percent) / 100, unit)} a week`;
@@ -29,7 +29,7 @@ const other = $derived.by(() => {
     { value: "stay", label: "Stay about the same" },
     { value: "gain", label: "Gain weight" },
   ]}
-  problem={problems.goal}
+  bind:problem={problems.goal}
   bind:value={typed.goal}
 />
 {#if typed.goal === "lose" || typed.goal === "gain"}
@@ -43,7 +43,7 @@ const other = $derived.by(() => {
       })),
       { value: "other", label: "Another number", note: "" },
     ]}
-    problem={problems.rate}
+    bind:problem={problems.rate}
     bind:value={typed.rate}
   />
   {#if typed.rate === "other"}
@@ -51,7 +51,7 @@ const other = $derived.by(() => {
       label="% of your weight a week"
       suffix="%"
       hint={other}
-      problem={problems.otherRate}
+      bind:problem={problems.otherRate}
       bind:value={typed.otherRate}
     />
   {/if}

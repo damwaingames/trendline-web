@@ -100,6 +100,9 @@ async function submit(event: SubmitEvent) {
             min={first}
             max={last}
             bind:value={from}
+            oninput={() => {
+              problems.from = undefined;
+            }}
             aria-invalid={problems.from ? "true" : undefined}
             aria-describedby={problems.from ? `${id}-problem` : undefined}
           >
@@ -108,13 +111,13 @@ async function submit(event: SubmitEvent) {
       </div>
     {/if}
     {#if !supervised}
-      <AimFields bind:typed {problems} kg={weightOn(isFirst ? null : from)} {unit} />
+      <AimFields bind:typed bind:problems kg={weightOn(isFirst ? null : from)} {unit} />
       <Field
         label="Calorie floor"
         suffix="kcal"
         whole
         hint="Targets never go below this. It can't be under {showKcal(LOWEST_FLOOR)}."
-        problem={problems.floor}
+        bind:problem={problems.floor}
         bind:value={typed.floor}
       />
     {/if}

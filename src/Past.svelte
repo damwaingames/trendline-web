@@ -6,6 +6,7 @@ import { showKcal, USUAL_FLOOR } from "./numbers";
 import PastWeekDetails from "./PastWeekDetails.svelte";
 import { type Confirming, pastWeeks, type Stretch, suggestStretches } from "./past";
 import type { Days, Settings, Week } from "./records";
+import ShowMore, { MORE } from "./ShowMore.svelte";
 import StretchDialog from "./StretchDialog.svelte";
 import { waitEnds } from "./targets";
 
@@ -21,7 +22,6 @@ let { days, settings, weeks, model, confirming = $bindable() }: Props = $props()
 const id = $props.id();
 const now = today();
 
-const MORE = 30;
 let shown = $state(MORE);
 let open = $state.raw<{ at: number | null } | null>(null);
 let status = $state("");
@@ -103,17 +103,10 @@ async function closed() {
 }
 
 async function show() {
+  status = "";
   confirming = { stretches, confirmed: true };
   await tick();
   results?.focus();
-}
-
-async function showMore() {
-  const next = shown;
-  shown += MORE;
-  await tick();
-  // The button may have gone, and what it added is before it.
-  list?.children[next]?.querySelector("h3")?.focus();
 }
 </script>
 
@@ -197,9 +190,7 @@ async function showMore() {
         <li><PastWeekDetails {week} unit={settings.unit} {now} /></li>
       {/each}
     </ul>
-    {#if found.length > shown}
-      <button type="button" class="quiet" onclick={showMore}>Show more</button>
-    {/if}
+    <ShowMore bind:shown total={found.length} {list} focus="h3" />
   </section>
 {/if}
 

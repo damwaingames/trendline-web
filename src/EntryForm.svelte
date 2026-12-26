@@ -105,7 +105,6 @@ export function isTyping(): boolean {
 
 function type(name: Name, text: string) {
   typed[name] = text;
-  delete problems[name];
   isTyping();
   say("");
 }
@@ -227,7 +226,7 @@ async function goBack() {
       <Field
         label={weightLabel}
         suffix={settings.unit}
-        problem={problems.weight_kg}
+        bind:problem={problems.weight_kg}
         bind:value={
           () => typed.weight_kg ?? saved.weight_kg,
           (text) => type("weight_kg", text)
@@ -236,7 +235,7 @@ async function goBack() {
       <Field
         label={kcalLabel}
         suffix="kcal"
-        problem={problems.kcal}
+        bind:problem={problems.kcal}
         bind:value={() => typed.kcal ?? saved.kcal, (text) => type("kcal", text)}
       />
       {#if asked.length}

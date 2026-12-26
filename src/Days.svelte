@@ -5,6 +5,7 @@ import { type Day, showDay, today } from "./days";
 import type { Model } from "./model";
 import { showKcal, showWeight } from "./numbers";
 import type { Days, Settings } from "./records";
+import ShowMore, { MORE } from "./ShowMore.svelte";
 
 type Props = {
   days: Days;
@@ -15,7 +16,6 @@ type Props = {
 let { days, settings, model, onchanged }: Props = $props();
 const now = today();
 
-const MORE = 30;
 let shown = $state(MORE);
 let open = $state<{ day: Day | null } | null>(null);
 let status = $state("");
@@ -23,14 +23,6 @@ let another: HTMLButtonElement;
 let list = $state<HTMLElement>();
 
 const logged = $derived([...days].sort(([a], [b]) => (a < b ? 1 : -1)));
-
-async function showMore() {
-  const next = shown;
-  shown += MORE;
-  await tick();
-  // The button may have gone, and what it added is before it.
-  list?.children[next]?.querySelector("button")?.focus();
-}
 
 function edit(day: Day | null) {
   status = "";
@@ -70,9 +62,7 @@ async function closed(done: string) {
         </li>
       {/each}
     </ul>
-    {#if logged.length > shown}
-      <button type="button" class="quiet" onclick={showMore}>Show more</button>
-    {/if}
+    <ShowMore bind:shown total={logged.length} {list} focus="button" />
   {:else}
     <p>Nothing yet.</p>
   {/if}
