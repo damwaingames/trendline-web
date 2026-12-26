@@ -62,11 +62,11 @@ export function suggestStretches(
   let next: Day = "";
   for (const week of weeks) {
     const from = later(week.start, week.since);
-    if (!isPossible(week, today) || from >= today) continue;
-    add(from, planOf(week));
+    if (!isPossible(week, today) || week.start >= today) continue;
+    if (from < today) add(from, planOf(week));
     next = addDays(week.start, 7);
   }
-  if (next < today) add(next, planOf(settings.plan));
+  if (next < today || !found.length) add(next, planOf(settings.plan));
   return found;
 }
 
