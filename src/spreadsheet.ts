@@ -1,8 +1,14 @@
 /** Reading sheets from an .xlsx file. */
-import type { Table } from "./csv";
 import { addDays } from "./days";
 import { Problem } from "./files";
+import type { Table } from "./rows";
 import { openZip } from "./zip";
+
+/** Whoever asks for a sheet knows which days it can have. */
+type Sheet = Omit<Table, "last">;
+
+/** For attributes that point to another file in the zip. */
+const LINKS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 function parse(xml: string | null): Document {
   const found = new DOMParser().parseFromString(xml ?? "", "application/xml");
@@ -49,7 +55,7 @@ function readRows(sheet: Document, strings: string[]): Table["rows"] {
   });
 }
 
-async function readAll(file: ArrayBuffer, names: string[]): Promise<Table[]> {
+async function readAll(file: ArrayBuffer, names: string[]): Promise<Sheet[]> {
   const read = openZip(file);
   const workbook = parse(await read("xl/workbook.xml"));
   const links = all(parse(await read("xl/_rels/workbook.xml.rels")), "Relationship");
@@ -62,11 +68,11 @@ async function readAll(file: ArrayBuffer, names: string[]): Promise<Table[]> {
     : "1899-12-30";
   const toDay = (cell: string) =>
     /^\d{1,5}(\.\d+)?$/.test(cell) ? addDays(from, Math.floor(Number(cell))) : cell;
-  const tables: Table[] = [];
+  const tables: Sheet[] = [];
   for (const sheet of all(workbook, "sheet")) {
     const name = sheet.getAttribute("name") ?? "";
     if (!names.includes(name)) continue;
-    const id = sheet.getAttribute("r:id");
+    const id = sheet.getAttributeNS(LINKS, "id");
     const target = links
       .find((link) => link.getAttribute("Id") === id)
       ?.getAttribute("Target");
@@ -78,7 +84,7 @@ async function readAll(file: ArrayBuffer, names: string[]): Promise<Table[]> {
 }
 
 /** The sheets with these names, without any that aren't there. */
-export async function readSheets(file: ArrayBuffer, names: string[]): Promise<Table[]> {
+export async function readSheets(file: ArrayBuffer, names: string[]): Promise<Sheet[]> {
   try {
     return await readAll(file, names);
   } catch (error) {

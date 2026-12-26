@@ -71,7 +71,7 @@ Weights on those days are kept, but a weight more than two days ahead is refused
 
 "Export as CSV" on the backup page writes `trendline-<date>.csv` with the columns `date`, `weight_kg` and `kcal`, and one row for each logged day. `trendline import` reads it. Either app can import what the other exports without anything changing.
 
-`src/csv.ts` writes the CSV file, reads one and refuses it if anything is wrong. `src/macrofactor.ts` reads MacroFactor's file with the same rules for rows, using `src/spreadsheet.ts` and `src/zip.ts` to open it. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the import page.
+`src/rows.ts` has the rules for rows, and refuses a file if anything in them is wrong. `src/csv.ts` reads a CSV file with them, and writes one. `src/macrofactor.ts` reads MacroFactor's file with them, using `src/spreadsheet.ts` and `src/zip.ts` to open it. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the import page.
 
 ## Backup files
 

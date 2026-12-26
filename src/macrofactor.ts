@@ -1,13 +1,14 @@
 /** MacroFactor's Granular Export. */
-import { type History, readTables } from "./csv";
-import { type Day, isDay } from "./days";
+import { addDays, type Day, isDay, MOST_AHEAD } from "./days";
 import { named, Problem } from "./files";
 import { showCount } from "./numbers";
 import { isEmpty } from "./records";
+import { type History, readTables } from "./rows";
 import { readSheets } from "./spreadsheet";
 
+const FOOD = "Calories & Macros";
 /** The others repeat these, or are MacroFactor's own trend and estimates. */
-const SHEETS = ["Calories & Macros", "Scale Weight"];
+const SHEETS = [FOOD, "Scale Weight"];
 
 /** The day it was exported, if it still has the name MacroFactor gave it. */
 function exportedOn(name: string): Day | null {
@@ -49,13 +50,18 @@ export async function readMacroFactor(
   name: string,
   today: Day,
 ): Promise<History> {
-  const tables = await readSheets(file, SHEETS);
-  if (!tables.length) {
+  const sheets = await readSheets(file, SHEETS);
+  if (!sheets.length) {
     throw new Problem(
       `It has no "${SHEETS.join('" or "')}" sheet. In MacroFactor, choose More, Data Management, Data Export, then Granular Export. This app can't read a Quick Export.`,
     );
   }
+  // Food can be planned.
+  const tables = sheets.map((table) => ({
+    ...table,
+    last: table.sheet === FOOD ? null : addDays(today, MOST_AHEAD),
+  }));
   const exported = exportedOn(name);
   const from = exported && exported < today ? exported : today;
-  return leaveOut(readTables(tables, today, true), from);
+  return leaveOut(readTables(tables), from);
 }

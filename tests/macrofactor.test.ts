@@ -186,6 +186,17 @@ const fine: [name: string, content: Buffer, day: Entry][] = [
     { ...monday, weight_kg: null, kcal: 2018.4 },
   ],
   [
+    "a blank in the middle of a row",
+    spreadsheet({
+      "Calories & Macros": [
+        ["Date", "Calories (kcal)", "Fat (g)"],
+        [46027, 2018.4, 60],
+        [46028, null, 70],
+      ],
+    }),
+    { ...monday, weight_kg: null, kcal: 2018.4 },
+  ],
+  [
     "dates that count from 1904",
     (() => {
       const files = parts({

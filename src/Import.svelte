@@ -1,7 +1,7 @@
 <script lang="ts">
 import { tick } from "svelte";
 import BackupButton from "./BackupButton.svelte";
-import { type History, readCsv } from "./csv";
+import { readCsv } from "./csv";
 import { today } from "./days";
 import FilePicker from "./FilePicker.svelte";
 import { isZip, named, readFile } from "./files";
@@ -10,6 +10,7 @@ import { type Merge, merge } from "./merge";
 import type { Model, TrendDay } from "./model";
 import { showCount } from "./numbers";
 import { type Changes, type Settings, withChanges } from "./records";
+import type { History } from "./rows";
 import { asText, type Saved, saveDays } from "./storage";
 import { tryTrend } from "./targets";
 
