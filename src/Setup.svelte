@@ -1,5 +1,7 @@
 <script lang="ts">
 import { tick } from "svelte";
+import AimFields from "./AimFields.svelte";
+import { type AimProblems, readAim, typedAim } from "./aim";
 import { hold } from "./busy";
 import Choices from "./Choices.svelte";
 import { today } from "./days";
@@ -9,14 +11,12 @@ import {
   type Read,
   readDaily,
   readFloor,
-  readRate,
   readWeight,
   showKcal,
-  showWeight,
   typedNumber,
   USUAL_FLOOR,
 } from "./numbers";
-import type { Aim, Goal, Settings, Unit } from "./records";
+import type { Settings, Unit } from "./records";
 import { saveSettings } from "./storage";
 
 type Props = {
@@ -28,28 +28,21 @@ type Props = {
 };
 let { settings, latest_kg, onsaved }: Props = $props();
 
-const RATES = ["0.25", "0.5", "0.75"];
-
 // It's only made once each time the page is opened, so it keeps what's typed.
 // svelte-ignore state_referenced_locally
 const old = settings;
 const own = old?.plan.kind === "own" ? old.plan : null;
-const oldRate = own && own.goal !== "stay" ? typedNumber(own.rate) : "";
 
 let unit = $state<Unit>(old?.unit ?? "kg");
 let weight = $state("");
-let goal = $state<Goal | null>(own?.goal ?? null);
-let rate = $state<string | null>(
-  oldRate === "" || RATES.includes(oldRate) ? oldRate || null : "other",
-);
-let otherRate = $state(RATES.includes(oldRate) ? "" : oldRate);
+let aim = $state(typedAim(own));
 let guess = $state(typedNumber(old?.guess_kcal ?? null));
 let floor = $state(typedNumber(own?.floor_kcal ?? USUAL_FLOOR));
 let supervised = $state(old?.plan.kind === "supervised");
 let target = $state(old?.plan.kind === "supervised" ? typedNumber(old.plan.kcal) : "");
 
-type Name = "weight" | "goal" | "rate" | "otherRate" | "guess" | "floor" | "target";
-let problems = $state<Partial<Record<Name, string>>>({});
+type Name = "weight" | "guess" | "floor" | "target";
+let problems = $state<AimProblems & Partial<Record<Name, string>>>({});
 let failed = $state("");
 let form: HTMLFormElement;
 let typing = $state(false);
@@ -59,12 +52,6 @@ const kg = $derived.by(() => {
   if (old) return latest_kg;
   const read = readWeight(weight, unit);
   return "value" in read ? read.value : null;
-});
-const aWeek = (percent: number) =>
-  kg === null ? "" : `about ${showWeight((kg * percent) / 100, unit)} a week`;
-const other = $derived.by(() => {
-  const read = readRate(otherRate);
-  return "value" in read ? aWeek(read.value) : "";
 });
 
 function read(): { found: Settings | null; weight_kg: number | null } {
@@ -80,15 +67,13 @@ function read(): { found: Settings | null; weight_kg: number | null } {
   if (supervised) {
     plan = { kind: "supervised", kcal: value("target", readDaily(target)) };
   } else {
-    let aim: Aim = { goal: "stay" };
-    if (!goal) problems.goal = "Choose one.";
-    else if (goal !== "stay") {
-      if (!rate) problems.rate = "Choose one.";
-      const percent =
-        rate === "other" ? value("otherRate", readRate(otherRate)) : Number(rate);
-      aim = { goal, rate: percent };
-    }
-    plan = { kind: "own", ...aim, floor_kcal: value("floor", readFloor(floor)) };
+    const chosen = readAim(aim);
+    if ("problems" in chosen) Object.assign(problems, chosen.problems);
+    plan = {
+      kind: "own",
+      ...("aim" in chosen ? chosen.aim : { goal: "stay" }),
+      floor_kcal: value("floor", readFloor(floor)),
+    };
   }
   const right = Object.keys(problems).length === 0;
   return { found: right ? { unit, guess_kcal, plan } : null, weight_kg };
@@ -141,40 +126,7 @@ async function submit(event: SubmitEvent) {
   {/if}
 
   {#if !supervised}
-    <Choices
-      label="Goal"
-      options={[
-        { value: "lose", label: "Lose weight" },
-        { value: "stay", label: "Stay about the same" },
-        { value: "gain", label: "Gain weight" },
-      ]}
-      problem={problems.goal}
-      bind:value={goal}
-    />
-    {#if goal === "lose" || goal === "gain"}
-      <Choices
-        label="How fast"
-        options={[
-          ...RATES.map((value) => ({
-            value,
-            label: `${value}% a week`,
-            note: aWeek(Number(value)),
-          })),
-          { value: "other", label: "Another number", note: "" },
-        ]}
-        problem={problems.rate}
-        bind:value={rate}
-      />
-      {#if rate === "other"}
-        <Field
-          label="% of your weight a week"
-          suffix="%"
-          hint={other}
-          problem={problems.otherRate}
-          bind:value={otherRate}
-        />
-      {/if}
-    {/if}
+    <AimFields bind:typed={aim} {problems} {kg} {unit} />
   {/if}
 
   <Field

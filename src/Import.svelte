@@ -235,6 +235,7 @@ async function cancel() {
     <p tabindex="-1" class="done" bind:this={done}>
       {step.says}
       <a href="#home">See your entries</a>
+      or <a href="#past">what trendline would have said</a>.
     </p>
   {/if}
 </section>

@@ -7,7 +7,8 @@
       "!tests/people.json",
       "!tests/backup-1.json",
       "!tests/backup-2.json",
-      "!tests/history.json"
+      "!tests/history.json",
+      "!tests/past.json"
     ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 88 },

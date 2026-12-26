@@ -18,8 +18,9 @@ type Props = {
   model: Model;
   /** Resolves once `saved` is up to date. */
   onchanged: () => Promise<void>;
+  onrestored: () => void;
 };
-let { saved, model, onchanged }: Props = $props();
+let { saved, model, onchanged, onrestored }: Props = $props();
 const id = $props.id();
 
 let chosen = $state.raw<{ backup: Backup; over: string }>();
@@ -81,6 +82,7 @@ async function tryToRestore({ backup, over }: NonNullable<typeof chosen>) {
   } catch {
     return "This couldn't be restored, so nothing has changed.";
   }
+  onrestored();
   await onchanged();
   askToKeep();
   chosen = undefined;

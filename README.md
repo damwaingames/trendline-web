@@ -34,6 +34,8 @@ uv run --locked --script scripts/people.py
 
 `tests/history.csv` is a file of made-up entries that the terminal app exported, and `tests/history.json` has what it shows for them. `scripts/history.py` writes both, in the same way. It only opens a temporary folder, never your own data.
 
+`tests/past.json` has made-up histories, and what the terminal app's `trendline targets --from` says about each week when it's run in order. `scripts/past.py` writes it, in the same way.
+
 `tests/macrofactor.xlsx` is a made-up file like the ones MacroFactor exports, and `tests/macrofactor.json` has the weights and calories that the terminal app reads from it. `scripts/macrofactor.py` writes both, in the same way.
 
 When the checks pass on `main`, GitHub Actions puts that build on <https://trendline.damwaingames.co.uk>.
@@ -77,6 +79,19 @@ Weights on those days are kept, but a weight more than two days ahead is refused
 "Export as CSV" on the backup page writes `trendline-<date>.csv` with the columns `date`, `weight_kg` and `kcal`, and one row for each logged day. `trendline import` reads it. Either app can import what the other exports without anything changing.
 
 `src/history.ts` works out which app a file is from, and picks what reads it. `src/rows.ts` has the rules for rows, and refuses a file if anything in them is wrong. `src/csv.ts` turns the text of any CSV file into numbered rows, and writes the one for the terminal app. `src/cronometer.ts` turns Cronometer's CSV files into tables for them. `src/macrofactor.ts` reads MacroFactor's file with them, using `src/spreadsheet.ts` and `src/zip.ts` to open it. `src/unfinished.ts` leaves out the calories that may not be a whole day's. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the import page.
+
+## What trendline would have said
+
+This page is linked from "Logged days" and from the message after an import. It works out the target for each finished week from only what was logged by that morning, and puts it next to what they ate. Before it shows any, people say what goal, rate and floor they had and when those changed. Nothing on it is saved, and it doesn't change real targets.
+
+The numbers match `trendline targets --from` in the terminal app, run in order, with these differences:
+
+- `--from` needs food on each of the 28 days before a week. This page starts after three weeks of weight and food, like the main screen without a first guess. After that, a week needs some food in the week before it, and a weigh-in then or that morning. An extra week at the start can change the ones just after it, as a target can only move by 150 kcal a week.
+- It never uses a first guess at TDEE, as someone could base one on what they've learned since. `--from` uses one if height, age, activity and formula are set.
+- A break is a stretch with the goal "Stay about the same", which gives the same targets.
+- A medically supervised stretch has no targets. The terminal app doesn't have those.
+
+`src/past.ts` does this, and `src/Past.svelte` is the page.
 
 ## Backup files
 
