@@ -1,5 +1,5 @@
 import { utimesSync, writeFileSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import {
   begin,
   csv,
@@ -16,6 +16,13 @@ const question = (page: Page) => page.getByRole("region", { name: /^Import this/
 const press = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).click();
 const lines = (...rows: string[]) => rows.join("\r\n");
+/** The path of a file that was last changed at `made`. */
+function saveFile(info: TestInfo, name: string, content: string, made: Date): string {
+  const path = info.outputPath(name);
+  writeFileSync(path, content);
+  utimesSync(path, made, made);
+  return path;
+}
 
 test.beforeEach(({ page }) => page.clock.setFixedTime(on(20)));
 
@@ -83,12 +90,8 @@ test("leaves out calories from the day the file was made", async ({ page }, info
     `${date(5)},640,false`,
     `${date(60)},2000,false`,
   );
-  const choose = async (name: string, made: Date) => {
-    const path = info.outputPath(name);
-    writeFileSync(path, content);
-    utimesSync(path, made, made);
-    await importPicker(page).setInputFiles(path);
-  };
+  const choose = (name: string, made: Date) =>
+    importPicker(page).setInputFiles(saveFile(info, name, content, made));
   await choose("later.csv", on(30));
   await expect(question(page)).toContainText("Calories from Sun 25 January 2026 on");
   await choose("lunchtime.csv", on(5));
@@ -98,6 +101,27 @@ test("leaves out calories from the day the file was made", async ({ page }, info
   await expect(page.getByText("Added 1 day.")).toBeVisible();
   expect((await database(page)).days).toEqual([
     { date: date(4), weight_kg: null, kcal: 2100 },
+  ]);
+});
+
+test("leaves out calories from today if a file's date isn't known", async ({
+  page,
+}, info) => {
+  await begin(page);
+  await openImport(page);
+  const content = lines(
+    "Date,Energy (kcal),Completed",
+    `${date(19)},2100,false`,
+    `${date(20)},640,false`,
+  );
+  // Some phones give 0 for a date they don't know.
+  const path = saveFile(info, "dailysummary.csv", content, new Date(0));
+  await importPicker(page).setInputFiles(path);
+  await expect(question(page)).toContainText("Calories from Sun 25 January 2026 on");
+  await press(page, "Import");
+  await expect(page.getByText("Added 1 day.")).toBeVisible();
+  expect((await database(page)).days).toEqual([
+    { date: date(19), weight_kg: null, kcal: 2100 },
   ]);
 });
 
@@ -171,6 +195,10 @@ test("refuses what it can't be sure of, and says why", async ({ page }) => {
     [
       `Day,Metric,Unit,Amount\n${date(0)},Weight,kg,80,4`,
       'Row 2 has "4" in a column with no name.',
+    ],
+    [
+      `Day,Metric,Unit,Amount\n${date(23)},Weight,kg,80`,
+      "Row 2 has the date Wed 28 January 2026. Dates have to be from 1950 up to today.",
     ],
     [`Day,Metric,Unit,Amount\n${date(0)},Body Fat,%,31`, "no weights or calories"],
     [

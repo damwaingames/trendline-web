@@ -46,7 +46,7 @@ function pick(
 function readNutrition(
   titles: string[],
   rows: Rows,
-  modified: Day,
+  modified: Day | null,
   today: Day,
 ): History {
   if (!titles.includes(KCAL)) {
@@ -115,10 +115,13 @@ function readBiometrics(titles: string[], rows: Rows, today: Day): History {
   };
 }
 
-/** What's in one of its files, or null if it's from somewhere else. */
+/**
+ * What's in one of its files, or null if it's from somewhere else. `modified` is the day
+ * the file was last changed, if that's known.
+ */
 export function readCronometer(
   [{ cells: titles }, ...rows]: Rows,
-  modified: Day,
+  modified: Day | null,
   today: Day,
 ): History | null {
   const has = (...names: string[]) => names.every((name) => titles.includes(name));

@@ -76,7 +76,7 @@ Weights on those days are kept, but a weight more than two days ahead is refused
 
 "Export as CSV" on the backup page writes `trendline-<date>.csv` with the columns `date`, `weight_kg` and `kcal`, and one row for each logged day. `trendline import` reads it. Either app can import what the other exports without anything changing.
 
-`src/rows.ts` has the rules for rows, and refuses a file if anything in them is wrong. `src/csv.ts` reads a CSV file with them, and writes one. `src/cronometer.ts` turns Cronometer's CSV files into tables for them. `src/macrofactor.ts` reads MacroFactor's file with them, using `src/spreadsheet.ts` and `src/zip.ts` to open it. `src/unfinished.ts` leaves out the calories that may not be a whole day's. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the import page.
+`src/history.ts` works out which app a file is from, and picks what reads it. `src/rows.ts` has the rules for rows, and refuses a file if anything in them is wrong. `src/csv.ts` turns the text of any CSV file into numbered rows, and writes the one for the terminal app. `src/cronometer.ts` turns Cronometer's CSV files into tables for them. `src/macrofactor.ts` reads MacroFactor's file with them, using `src/spreadsheet.ts` and `src/zip.ts` to open it. `src/unfinished.ts` leaves out the calories that may not be a whole day's. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the import page.
 
 ## Backup files
 

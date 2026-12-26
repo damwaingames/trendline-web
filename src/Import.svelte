@@ -1,11 +1,10 @@
 <script lang="ts">
 import { tick } from "svelte";
 import BackupButton from "./BackupButton.svelte";
-import { readCsv } from "./csv";
-import { dayOf, today } from "./days";
+import { today } from "./days";
 import FilePicker from "./FilePicker.svelte";
-import { isZip, named, readFile } from "./files";
-import { readMacroFactor } from "./macrofactor";
+import { named } from "./files";
+import { readHistory } from "./history";
 import { type Merge, merge } from "./merge";
 import type { Model, TrendDay } from "./model";
 import { showCount } from "./numbers";
@@ -109,11 +108,7 @@ function ask(history: History, says = ""): typeof step {
 async function choose(file: File) {
   step = { is: "choosing" };
   await onchanged();
-  const read = await readFile(file, "import", (text, bytes) =>
-    isZip(text)
-      ? readMacroFactor(bytes, file.name, today())
-      : readCsv(text, dayOf(new Date(file.lastModified)), today()),
-  );
+  const read = await readHistory(file);
   await go(
     "problem" in read
       ? { is: "wrong", says: read.problem, isBackup: read.page === "backup" }
