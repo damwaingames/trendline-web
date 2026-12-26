@@ -5,6 +5,7 @@ import { LOWEST_FLOOR, showKcal, showWeight } from "./numbers";
 import {
   type Days,
   isPossible,
+  type Limit,
   type Records,
   type Settings,
   type Unit,
@@ -35,6 +36,10 @@ export type Targets =
       eats_more_unlogged: boolean;
     };
 
+/** Setup refuses a lower one than this allows, but it could come from anywhere it's saved. */
+export const safeFloor = ({ floor_kcal }: { floor_kcal: number }) =>
+  Math.max(LOWEST_FLOOR, floor_kcal);
+
 /** How much longer it takes, or null if they've given a first guess or it's over. */
 export function findWait(
   { guess_kcal }: Settings,
@@ -42,8 +47,14 @@ export function findWait(
   today: Day,
 ): Wait | null {
   if (guess_kcal !== null) return null;
-  const left = WAIT - daysLogging(days, today);
+  const left = WAIT - daysLogging(days, today).count;
   return left > 0 ? { days: left, until: addDays(today, left) } : null;
+}
+
+/** The first day without a wait, if it's come by today. */
+export function waitEnds(days: Days, today: Day): Day | null {
+  const { count, day } = daysLogging(days, today);
+  return count < WAIT ? null : day;
 }
 
 export function findTargets(
@@ -60,9 +71,7 @@ export function findTargets(
   const wait = findWait(settings, days, today);
   if (wait) return { kind: "waiting", ...wait };
   if (!trend.length) return { kind: "no weight" };
-  // Setup refuses a lower floor, but one could come from anywhere it's saved.
-  const floor_kcal = Math.max(LOWEST_FLOOR, plan.floor_kcal);
-  const own = { ...plan, floor_kcal };
+  const own = { ...plan, floor_kcal: safeFloor(plan) };
   const offer = model.week(trend, days, guess_kcal, own, weeks, today);
   const accepted = weeks.findLast(({ start }) => start <= today) ?? null;
   const week = offer ?? accepted;
@@ -93,38 +102,47 @@ export function tryTrend(
 /**
  * Days before today, up to the wait, when both weight and food had been logged in the
  * last week. Skipping weekends doesn't hold anyone up, but a month away doesn't count.
+ * `day` is the one after the last it looked at.
  */
-function daysLogging(days: Days, today: Day): number {
+function daysLogging(days: Days, today: Day): { count: number; day: Day } {
   const logged = [...days.keys()].sort();
   let count = 0;
+  let day = logged[0] ?? today;
   let [weighed, ate] = ["", ""];
-  for (
-    let day = logged[0] ?? today;
-    day < today && count < WAIT;
-    day = addDays(day, 1)
-  ) {
+  for (; day < today && count < WAIT; day = addDays(day, 1)) {
     const entry = days.get(day);
     if (entry && entry.weight_kg !== null) weighed = day;
     if (entry && entry.kcal !== null) ate = day;
     const weekAgo = addDays(day, -7);
     if (weighed > weekAgo && ate > weekAgo) count += 1;
   }
-  return count;
+  return { count, day };
 }
 
+type Reason = Limit | "stay" | "pace";
+
+const NOW = (without: string): Record<Reason, string> => ({
+  results: `Over the last 4 weeks you lost weight close to the rate you chose, or faster, on this much, so it stays. Without that, this would be ${without}.`,
+  "too fast": `Over the last 4 weeks you lost weight much faster than the rate you chose, so this is higher. Without that, this would be ${without}. It goes up by at most 150 kcal a week.`,
+  floor: `This is your calorie floor. Without it, this would be ${without}.`,
+  cap: `Targets change by at most 150 kcal a week. Without that, this would be ${without}.`,
+  stay: "This is your TDEE, to stay about the same.",
+  pace: "This comes from your TDEE and the rate you chose.",
+});
+/** The same, for a week that's over. */
+const THEN = (without: string): Record<Reason, string> => ({
+  results: `Over the 4 weeks before, you lost weight close to the rate you chose, or faster, on this much, so it stayed. Without that, it would have been ${without}.`,
+  "too fast": `Over the 4 weeks before, you lost weight much faster than the rate you chose, so this was higher. Without that, it would have been ${without}. It went up by at most 150 kcal a week.`,
+  floor: `This was your calorie floor. Without it, it would have been ${without}.`,
+  cap: `Targets changed by at most 150 kcal a week. Without that, it would have been ${without}.`,
+  stay: "This was your TDEE, to stay about the same.",
+  pace: "This came from your TDEE and the rate you chose.",
+});
+
 /** Which rule set a week's target, and what to expect from it. */
-export function explain(week: Week, unit: Unit): string[] {
-  const without = showKcal(week.without_kcal);
-  const why = {
-    results: `Over the last 4 weeks you lost weight close to the rate you chose, or faster, on this much, so it stays. Without that, this would be ${without}.`,
-    "too fast": `Over the last 4 weeks you lost weight much faster than the rate you chose, so this is higher. Without that, this would be ${without}. It goes up by at most 150 kcal a week.`,
-    floor: `This is your calorie floor. Without it, this would be ${without}.`,
-    cap: `Targets change by at most 150 kcal a week. Without that, this would be ${without}.`,
-    none:
-      week.goal === "stay"
-        ? "This is your TDEE, to stay about the same."
-        : "This comes from your TDEE and the rate you chose.",
-  }[week.limit ?? "none"];
+export function explain(week: Week, unit: Unit, isOver = false): string[] {
+  const reason = week.limit ?? (week.goal === "stay" ? "stay" : "pace");
+  const why = (isOver ? THEN : NOW)(showKcal(week.without_kcal))[reason];
   // Their own results set these two, and TDEE hasn't caught up with those yet.
   if (week.limit === "results" || week.limit === "too fast") return [why];
   const amount = Math.abs(week.change_kg);

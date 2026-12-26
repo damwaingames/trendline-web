@@ -19,7 +19,7 @@ import {
 } from "trendline-core";
 import url from "trendline-core/trendline_core.wasm?url";
 import { addDays, type Day, daysBetween } from "./days";
-import type { Days, Limit, OwnPlan, Week } from "./records";
+import { aimOf, type Days, type Limit, type OwnPlan, type Week } from "./records";
 
 const PHASES = {
   lose: TL_PHASE_CUTTING,
@@ -108,7 +108,48 @@ export async function loadModel() {
     return { ...found, first: addDays(first, found.offset) };
   }
 
+  /** The target for the week from a day, as it would be given on `today`. */
+  function weekFrom(
+    trend: readonly TrendDay[],
+    days: Days,
+    plan: OwnPlan,
+    weeks: readonly Week[],
+    start: Day,
+    today = start,
+  ): Week {
+    const now = trend[trend.length - 1];
+    const planned = core.tl_plan_week({
+      today: toNumber(today),
+      ...settingsOf(plan),
+      calorie_floor: plan.floor_kcal,
+      extra: EXTRA,
+      start: toNumber(start),
+      first_day: toNumber(trend[0].date),
+      trend_kg: trend.map(({ trend_kg }) => trend_kg),
+      food_water_kg: trend.map(({ food_water_kg }) => food_water_kg),
+      kcal: trend.map(({ date }) => orNaN(days.get(date)?.kcal)),
+      tdee: now.tdee,
+      given_start: weeks.map((week) => toNumber(week.start)),
+      given_kcal: weeks.map(({ kcal }) => kcal),
+      given_phase: weeks.map((week) => PHASES[week.goal]),
+      replaces: weeks.find((week) => week.start === start)?.days ?? [],
+    });
+    return {
+      ...aimOf(plan),
+      start,
+      since: today,
+      kcal: planned.target,
+      days: planned.days,
+      floor_kcal: plan.floor_kcal,
+      limit: LIMITS[planned.limit],
+      without_kcal: planned.without,
+      change_kg: ((planned.target - now.tdee) * 7) / KCAL_PER_KG,
+    };
+  }
+
   return {
+    weekFrom,
+
     unlikelyFood: (kcal: number) => kcal > TL_ASK_KCAL,
 
     /** How far a weigh-in is from what the days before it suggest, if it's a lot. */
@@ -171,19 +212,15 @@ export async function loadModel() {
       weeks: readonly Week[],
       today: Day,
     ): Week | null {
-      const now = trend.at(-1);
-      if (!now) return null;
-      const settings = {
-        today: toNumber(today),
-        ...settingsOf(plan),
-        calorie_floor: plan.floor_kcal,
-        extra: EXTRA,
-      };
+      if (!trend.length) return null;
       const saved =
         weeks.findLast(({ start }) => start <= today && today < addDays(start, 7)) ??
         weeks.at(-1);
       const due = core.tl_week_due({
-        ...settings,
+        today: toNumber(today),
+        ...settingsOf(plan),
+        calorie_floor: plan.floor_kcal,
+        extra: EXTRA,
         has_tdee: hasTdee(days, guess),
         saved: saved
           ? {
@@ -196,33 +233,9 @@ export async function loadModel() {
             }
           : null,
       });
-      if (due === null) return null;
-      const start = toDay(due);
-      const planned = core.tl_plan_week({
-        ...settings,
-        start: due,
-        first_day: toNumber(trend[0].date),
-        trend_kg: trend.map(({ trend_kg }) => trend_kg),
-        food_water_kg: trend.map(({ food_water_kg }) => food_water_kg),
-        kcal: trend.map(({ date }) => orNaN(days.get(date)?.kcal)),
-        tdee: now.tdee,
-        given_start: weeks.map((week) => toNumber(week.start)),
-        given_kcal: weeks.map(({ kcal }) => kcal),
-        given_phase: weeks.map((week) => PHASES[week.goal]),
-        replaces: weeks.find((week) => week.start === start)?.days ?? [],
-      });
-      const { goal, floor_kcal } = plan;
-      return {
-        ...(goal === "stay" ? { goal } : { goal, rate: plan.rate }),
-        start,
-        since: today,
-        kcal: planned.target,
-        days: planned.days,
-        floor_kcal,
-        limit: LIMITS[planned.limit],
-        without_kcal: planned.without,
-        change_kg: ((planned.target - now.tdee) * 7) / KCAL_PER_KG,
-      };
+      return due === null
+        ? null
+        : weekFrom(trend, days, plan, weeks, toDay(due), today);
     },
 
     /** Whether to mention, with a week's target, that they seem to eat more then. */

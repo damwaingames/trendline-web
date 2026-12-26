@@ -9,6 +9,8 @@ import Import from "./Import.svelte";
 import { wayToInstall } from "./install.svelte";
 import { loadModel, type Model } from "./model";
 import { readWeight, typedWeight } from "./numbers";
+import Past from "./Past.svelte";
+import type { Confirming } from "./past";
 import type { Typed, Unit } from "./records";
 import Setup from "./Setup.svelte";
 import { askToKeep, deletePlaceholder, readAll, type Saved } from "./storage";
@@ -22,6 +24,8 @@ let unloaded = $state("");
 // at another page doesn't lose what's typed, or move it to another day.
 let now = $state(today());
 let typed = $state<Typed>({});
+// Kept while the app is open, so they can check a date on another page and come back.
+let confirming = $state.raw<Confirming | null>(null);
 let hash = $state(location.hash);
 let heading: HTMLElement;
 
@@ -32,16 +36,18 @@ const TITLES = {
   settings: "Settings",
   backup: "Backup",
   import: "Import",
+  past: "What trendline would have said",
 };
 const way = $derived(wayToInstall());
 const isTyping = $derived(Object.keys(typed).length > 0);
-$effect(() => (isTyping ? hold() : undefined));
+$effect(() => (isTyping || confirming ? hold() : undefined));
 
 const page = $derived.by(() => {
   if (hash === "#backup") return "backup";
   if (!saved?.settings) return "setup";
   if (hash === "#settings") return "settings";
   if (hash === "#days") return "days";
+  if (hash === "#past") return "past";
   return hash === "#import" ? "import" : "home";
 });
 const latest_kg = $derived(
@@ -117,6 +123,8 @@ start();
     <a class="button quiet" href="#settings">Settings</a>
   {:else if page === "days" || page === "backup" || page === "import"}
     <a class="button quiet" href="#home">Back</a>
+  {:else if page === "past"}
+    <a class="button quiet" href="#days">Back</a>
   {/if}
 </header>
 
@@ -149,8 +157,23 @@ start();
     />
   {:else if page === "days" && saved.settings}
     <Days days={saved.days} settings={saved.settings} {model} onchanged={refresh} />
+  {:else if page === "past" && saved.settings}
+    <Past
+      days={saved.days}
+      settings={saved.settings}
+      weeks={saved.weeks}
+      {model}
+      bind:confirming
+    />
   {:else if page === "backup"}
-    <Backup {saved} {model} onchanged={refresh} />
+    <Backup
+      {saved}
+      {model}
+      onchanged={refresh}
+      onrestored={() => {
+        confirming = null;
+      }}
+    />
   {:else if page === "import" && saved.settings}
     <Import {saved} settings={saved.settings} {model} onchanged={refresh} />
   {:else}

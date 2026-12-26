@@ -48,6 +48,7 @@ async function closed() {
   </div>
   <p class="status" role="status">{status}</p>
   {#if logged.length}
+    <p><a href="#past">What trendline would have said</a></p>
     <ul class="days">
       {#each logged.slice(0, shown) as [day, { weight_kg, kcal }] (day)}
         <li>

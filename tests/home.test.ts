@@ -298,6 +298,16 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       await page.getByRole("button", { name: "Close" }).click();
       await openDays(page);
       await fits(`days ${where}`);
+      await page.goto("/#past");
+      await fits(`past ${where}`);
+      await page.getByRole("button", { name: "Change" }).first().click();
+      await dialog(page).getByRole("radio", { name: "Another number" }).check();
+      await dialog(page).getByLabel("% of your weight a week").fill("0.15");
+      await fits(`past dialog ${where}`);
+      await page.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("button", { name: "Show the weeks" }).click();
+      await page.getByText(/^Why /).first().click();
+      await fits(`weeks ${where}`);
       await page.goto("/#settings");
       await enlarge();
       await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();

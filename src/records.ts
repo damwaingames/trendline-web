@@ -5,6 +5,9 @@ export type Unit = "kg" | "lb";
 /** rate is the % of body weight a week. */
 export type Aim = { goal: "stay" } | { goal: "lose" | "gain"; rate: number };
 export type Goal = Aim["goal"];
+/** Only the goal and rate of something that has more. */
+export const aimOf = (from: Aim): Aim =>
+  from.goal === "stay" ? { goal: from.goal } : { goal: from.goal, rate: from.rate };
 
 /** The app works out targets. */
 export type OwnPlan = Aim & { kind: "own"; floor_kcal: number };
