@@ -94,7 +94,15 @@ test("imports what the terminal app writes, once, and matches its numbers", asyn
   await expect(page.getByText("Accepted:")).toBeVisible();
   const { goal, rate, floor_kcal } = own;
   expect((await database(page)).weeks).toEqual([
-    { ...terminal.offer, goal, rate, floor_kcal },
+    {
+      ...terminal.offer,
+      goal,
+      rate,
+      floor_kcal,
+      // It has a DEXA in it. macros.test.ts checks what these come to.
+      now: expect.any(Object),
+      macros: expect.any(Object),
+    },
   ]);
 });
 

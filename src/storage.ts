@@ -8,12 +8,13 @@ import {
   type Logged,
   type Records,
   type Settings,
+  UNTOUCHED,
   type Week,
   withChange,
 } from "./records";
 
 const NAME = "trendline";
-const VERSION = 4;
+const VERSION = 5;
 // These are all kept in the settings store. The last two are about this browser, so they
 // aren't in backups.
 const SETTINGS = "settings";
@@ -35,13 +36,13 @@ function upgrade(database: IDBDatabase, saved: IDBTransaction, from: number) {
   if (from < 2) database.createObjectStore("weeks", { keyPath: "start" });
   // Days can have more in them from 3 on. What was saved before is right as it is, but an
   // older version would lose the rest, so this keeps those out.
-  // Before 4, measurements were only shown in cm.
-  if (from < 4) {
+  // Before 4, measurements were only shown in cm. Before 5, there were no macros or goals.
+  if (from < 5) {
     const store = saved.objectStore("settings");
-    const old: IDBRequest<Omit<Settings, "length_unit"> | undefined> =
-      store.get(SETTINGS);
+    const old: IDBRequest<Partial<Settings> | undefined> = store.get(SETTINGS);
     old.onsuccess = () => {
-      if (old.result) store.put({ ...old.result, length_unit: "cm" }, SETTINGS);
+      if (!old.result) return;
+      store.put({ length_unit: "cm", ...UNTOUCHED, ...old.result }, SETTINGS);
     };
   }
 }

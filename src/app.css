@@ -243,6 +243,14 @@ legend {
   margin-bottom: 1.25rem;
 }
 
+.tick:has(+ .hint) {
+  margin-bottom: 0.375rem;
+}
+
+.tick + .hint {
+  margin-bottom: 1.25rem;
+}
+
 .choices label:has(:checked),
 .tick:has(:checked) {
   border-color: var(--plum);
@@ -463,6 +471,26 @@ li + li {
   margin: 0;
   padding: 0.75rem 0;
   border-top: 1px solid var(--line);
+}
+
+.figures {
+  margin: 0.5rem 0;
+}
+
+/* The number goes under its name if there isn't room beside it. */
+.figures div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+
+.figures dt {
+  min-width: 5rem;
+  color: var(--muted);
+}
+
+.figures dd {
+  margin: 0;
 }
 
 .weeks dl,

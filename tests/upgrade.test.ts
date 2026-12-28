@@ -10,6 +10,7 @@ import {
   on,
   openDays,
   openImport,
+  untouched,
   weight,
 } from "./app";
 
@@ -42,8 +43,20 @@ const weeks = [0, 7, 14, 21].map((start, n) => ({
  * that doesn't open the app. With `keep`, its connection stays open.
  */
 const firstVersion = (page: Page, keep = false) => olderVersion(page, 1, keep);
-/** Version 2 is what 0.2.0 to 0.6.0 save. */
-async function olderVersion(page: Page, version: 1 | 2, keep = false) {
+/** What 0.8.0 can save that the ones before it couldn't. */
+const later = {
+  settings: { ...settings, length_unit: "in" },
+  days: days.map((day, n) => ({
+    ...day,
+    protein_g: 110.5,
+    waist_cm: 88.9,
+    ...(n === 3 && {
+      body_fat: [{ method: "dexa", device: "", low: 31.5, high: 31.5 }],
+    }),
+  })),
+};
+/** Version 2 is what 0.2.0 to 0.6.0 save, and 4 is what 0.8.0 does. */
+async function olderVersion(page: Page, version: 1 | 2 | 4, keep = false) {
   await page.clock.setFixedTime(on(30));
   await page.goto("/icon.svg");
   await page.evaluate(
@@ -77,7 +90,13 @@ async function olderVersion(page: Page, version: 1 | 2, keep = false) {
           };
         };
       }),
-    [settings, days, weeks, version, keep] as const,
+    [
+      version === 4 ? later.settings : settings,
+      version === 4 ? later.days : days,
+      weeks,
+      version,
+      keep,
+    ] as const,
   );
 }
 
@@ -86,9 +105,9 @@ test("keeps everything from the first version", async ({ page }) => {
   await page.goto("/");
   await expect(card(page, "Trend weight")).toContainText(/17\d\.\d lb/);
   expect(await database(page)).toEqual({
-    version: 4,
+    version: 5,
     days,
-    settings: [{ ...settings, length_unit: "cm" }],
+    settings: [{ ...settings, length_unit: "cm", ...untouched }],
     weeks: [],
   });
   await openDays(page);
@@ -109,9 +128,9 @@ test("keeps everything from 0.6.0, and adds to it without changing it", async ({
   await expect(lastBackup(page)).toHaveText("Last backup: Tue 20 January");
   const upgraded = { ...before.settings.find((one) => typeof one === "object") };
   const settings = before.settings.map((one) =>
-    typeof one === "object" ? { ...upgraded, length_unit: "cm" } : one,
+    typeof one === "object" ? { ...upgraded, length_unit: "cm", ...untouched } : one,
   );
-  expect(await database(page)).toEqual({ ...before, version: 4, settings });
+  expect(await database(page)).toEqual({ ...before, version: 5, settings });
 
   // The file they imported then has more in it than 0.6.0 kept.
   await openImport(page);
@@ -127,9 +146,37 @@ test("keeps everything from 0.6.0, and adds to it without changing it", async ({
   await expect(page.getByText("Filled in 30 days.")).toBeVisible();
   expect(await database(page)).toEqual({
     ...before,
-    version: 4,
+    version: 5,
     settings,
     days: days.map((day) => ({ ...day, protein_g: 110.5, waist_cm: 88 })),
+  });
+});
+
+test("keeps everything from 0.8.0, and only adds macros to a week when asked", async ({
+  page,
+}) => {
+  await olderVersion(page, 4);
+  // Four weeks were accepted, and the last isn't over.
+  await page.clock.setFixedTime(on(27));
+  const before = await database(page);
+  await page.goto("/");
+  const target = card(page, "This week's target");
+  await expect(target).toContainText("2,030 kcal a day");
+  const settings = before.settings.map((one) =>
+    typeof one === "object" ? { ...one, ...untouched } : one,
+  );
+  const after = { ...before, version: 5, settings };
+  expect(await database(page)).toEqual(after);
+
+  await target.getByRole("button", { name: "Use these this week" }).click();
+  await expect(page.getByText(/^Updated: /)).toBeFocused();
+  const { weeks, ...rest } = await database(page);
+  expect({ ...rest, weeks: before.weeks }).toEqual(after);
+  expect(weeks.slice(0, 3)).toEqual(before.weeks.slice(0, 3));
+  expect(weeks[3]).toEqual({
+    ...(before.weeks[3] as object),
+    now: { date: date(21), trend_kg: expect.any(Number) },
+    macros: expect.any(Object),
   });
 });
 
@@ -158,7 +205,7 @@ test("waits for an old tab that's using the database, which then can't write to 
   expect(refused).toBe("VersionError");
   const after = await database(updated);
   expect(after.days).toEqual(days);
-  expect(after.settings).toEqual([{ ...settings, length_unit: "cm" }]);
+  expect(after.settings).toEqual([{ ...settings, length_unit: "cm", ...untouched }]);
 });
 
 test("says what to do if a newer version has been here", async ({ page }) => {

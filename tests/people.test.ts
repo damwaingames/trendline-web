@@ -207,7 +207,12 @@ for (const person of people) {
           page.getByText(`Accepted: ${kcal(offer.kcal)} a day.`),
         ).toBeVisible();
         const { weeks } = await database(page);
-        expect(weeks.at(-1), date(n)).toEqual({ ...offer, ...aim, floor_kcal });
+        expect(weeks.at(-1), date(n)).toEqual({
+          ...offer,
+          ...aim,
+          floor_kcal,
+          now: { date: now.last_weighed, trend_kg: expect.closeTo(now.trend_kg, 9) },
+        });
         accepted = { offer, goal };
       }
     }

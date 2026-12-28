@@ -7,10 +7,12 @@ import {
   isKcal,
   isRate,
   isSpan,
+  isWeight,
   kcalLimit,
   LOWEST_FLOOR,
   RATE_LIMIT,
   SPAN_LIMIT,
+  weightLimit,
 } from "./numbers";
 import {
   type Aim,
@@ -19,11 +21,17 @@ import {
   type BodyFat,
   isEmpty,
   isSameSource,
+  type Lean,
   type Limit,
   type Logged,
+  type Macros,
   METHODS,
+  type Now,
   type Records,
   type Settings,
+  type Source,
+  type Span,
+  UNTOUCHED,
   type Week,
   withChange,
 } from "./records";
@@ -33,8 +41,10 @@ import {
  * the older ones, as people will still have them. In 2, a day can have part of a calorie.
  * In 3, it can also have macros, fibre, body fat and measurements, if they were logged.
  * In 4, settings have a unit for measurements. They were only shown in cm before that.
+ * In 5, settings have goals and what macros are worked out with, and a week can have its
+ * macros, fibre, and the trend it was given with.
  */
-const FORMAT = 4;
+const FORMAT = 5;
 /** The most trendline-core takes for a target. */
 const MOST_TARGET = 1_000_000_000;
 /**
@@ -139,10 +149,88 @@ function readAim(value: unknown, what: string): Aim {
   return { goal, rate: number(rate, `${what}: the rate`, isRate, RATE_LIMIT) };
 }
 
+const above = (value: unknown, what: string) =>
+  number(
+    value,
+    what,
+    (value) => value > 0 && Number.isFinite(value),
+    "It has to be above 0.",
+  );
+const orMore = (value: unknown, what: string) =>
+  number(
+    value,
+    what,
+    (value) => value >= 0 && Number.isFinite(value),
+    "It has to be 0 or more.",
+  );
+const finite = (value: unknown, what: string) =>
+  number(value, what, Number.isFinite, "It's too big.");
+const orNull = <Value>(value: unknown, read: (value: unknown) => Value) =>
+  value === null ? null : read(value);
+
+/** Two numbers with the lower one first. */
+function span(
+  value: unknown,
+  what: string,
+  read: (value: unknown, what: string) => number,
+): Span {
+  const found = fields(value, what, ["low", "high"]);
+  const { low, high } = { low: read(found.low, what), high: read(found.high, what) };
+  if (low > high) throw new Problem(`${what} has its higher number first.`);
+  return { low, high };
+}
+const share = (value: unknown, what: string) =>
+  number(
+    value,
+    what,
+    (end) => isSpan({ low: end, high: end }),
+    "It has to be above 0% and under 100%.",
+  );
+
+/** Goals, and what macros are worked out with. Nobody could change these before 5. */
+function readExtras(
+  { height_cm, goals, macros }: Fields,
+  what: string,
+): Pick<Settings, "height_cm" | "goals" | "macros"> {
+  const goal = fields(goals, `${what}: goals`, ["weight_kg", "bmi", "body_fat"]);
+  const macro = fields(macros, `${what}: macros`, Object.keys(UNTOUCHED.macros));
+  if (typeof macro.use_scale !== "boolean") {
+    throw new Problem(`${what}: whether to use the scale can't be read.`);
+  }
+  return {
+    height_cm: orNull(height_cm, (cm) =>
+      number(
+        cm,
+        `${what}: height`,
+        (cm) => isAmount("height_cm", cm),
+        amountLimit("height_cm"),
+      ),
+    ),
+    goals: {
+      weight_kg: orNull(goal.weight_kg, (kg) =>
+        number(kg, `${what}: the goal weight`, isWeight, weightLimit("kg")),
+      ),
+      bmi: orNull(goal.bmi, (bmi) => above(bmi, `${what}: the goal BMI`)),
+      body_fat: orNull(goal.body_fat, (fat) =>
+        span(fat, `${what}: the goal body fat`, share),
+      ),
+    },
+    macros: {
+      protein: span(macro.protein, `${what}: protein`, above),
+      fat_floor: orMore(macro.fat_floor, `${what}: the least fat`),
+      fibre_g: orNull(macro.fibre_g, (grams) => above(grams, `${what}: fibre`)),
+      lean_loss: span(macro.lean_loss, `${what}: the share that isn't fat`, share),
+      use_scale: macro.use_scale,
+    },
+  };
+}
+
 function readSettings(value: unknown, format: number): Settings {
   const what = "Settings";
   const names = ["unit", "guess_kcal", "plan"];
-  const found = fields(value, what, format < 4 ? names : ["length_unit", ...names]);
+  if (format >= 4) names.unshift("length_unit");
+  if (format >= 5) names.push("height_cm", "goals", "macros");
+  const found = fields(value, what, names);
   const { unit, length_unit = "cm", guess_kcal, plan } = found;
   if (
     (unit !== "kg" && unit !== "lb") ||
@@ -153,13 +241,14 @@ function readSettings(value: unknown, format: number): Settings {
   const guess =
     guess_kcal === null ? null : kcal(guess_kcal, `${what}: what you burn a day`, 1);
   const common = { unit, length_unit, guess_kcal: guess } as const;
+  const extras = format < 5 ? UNTOUCHED : readExtras(found, what);
   if (isObject(plan) && plan.kind === "supervised") {
     const target = kcal(
       fields(plan, what, ["kind", "kcal"]).kcal,
       `${what}: your care team's target`,
       1,
     );
-    return { ...common, plan: { kind: "supervised", kcal: target } };
+    return { ...common, plan: { kind: "supervised", kcal: target }, ...extras };
   }
   const aim = readAim(plan, what);
   const own = fields(plan, what, without(["kind", "goal", "floor_kcal"], aim));
@@ -167,11 +256,10 @@ function readSettings(value: unknown, format: number): Settings {
     throw new Problem(`${what} has a plan this app doesn't know.`);
   }
   const floor_kcal = kcal(own.floor_kcal, `${what}: the calorie floor`, LOWEST_FLOOR);
-  return { ...common, plan: { kind: "own", ...aim, floor_kcal } };
+  return { ...common, plan: { kind: "own", ...aim, floor_kcal }, ...extras };
 }
 
-function readBodyFat(value: unknown, what: string): BodyFat {
-  const found = fields(value, what, ["method", "device", "low", "high"]);
+function readSource(found: Fields, what: string): Source {
   const method = METHODS.find((method) => method === found.method);
   if (!method) {
     throw new Problem(`${what} has body fat from a method this app doesn't know.`);
@@ -180,9 +268,15 @@ function readBodyFat(value: unknown, what: string): BodyFat {
   if (typeof device !== "string") {
     throw new Problem(`${what} has a scale's name that can't be read.`);
   }
+  return { method, device };
+}
+
+function readBodyFat(value: unknown, what: string): BodyFat {
+  const found = fields(value, what, ["method", "device", "low", "high"]);
+  const source = readSource(found, what);
   const end = (value: unknown) =>
     number(value, `${what}: body fat`, (end) => end > 0 && end < 100, SPAN_LIMIT);
-  const fat = { method, device, low: end(found.low), high: end(found.high) };
+  const fat = { ...source, low: end(found.low), high: end(found.high) };
   if (!isSpan(fat)) throw new Problem(`${what}: body fat can't be used. ${SPAN_LIMIT}`);
   return fat;
 }
@@ -227,7 +321,40 @@ function readDay(value: unknown, what: string): [Day, Logged] {
 const LIMITS: readonly unknown[] = [null, "cap", "results", "too fast", "floor"];
 const isLimit = (value: unknown): value is Limit | null => LIMITS.includes(value);
 
-function readWeek(value: unknown, position: string): Week {
+function readNow(value: unknown, what: string): Now {
+  const found = fields(value, what, ["date", "trend_kg"]);
+  return {
+    date: date(found.date, what),
+    trend_kg: above(found.trend_kg, `${what}: the trend`),
+  };
+}
+
+function readLean(value: unknown, what: string): Lean {
+  const names = ["method", "device", "day", "low_kg", "high_kg"];
+  const found = fields(value, what, names);
+  return {
+    ...readSource(found, what),
+    day: date(found.day, what),
+    low_kg: finite(found.low_kg, what),
+    high_kg: finite(found.high_kg, what),
+  };
+}
+
+function readMacros(value: unknown, week: string): Macros {
+  const what = `${week}: macros`;
+  const found = fields(value, what, ["kg", "protein", "fat_floor", "lean"]);
+  return {
+    // Fat-free mass is only an estimate, so it can come out as anything.
+    kg: finite(found.kg, what),
+    protein: span(found.protein, what, above),
+    fat_floor: orMore(found.fat_floor, what),
+    lean: orNull(found.lean, (lean) => readLean(lean, what)),
+  };
+}
+
+const IN_WEEKS_SINCE_5 = ["now", "macros", "fibre_g"];
+
+function readWeek(value: unknown, position: string, format: number): Week {
   const aim = readAim(value, position);
   const names = [
     "goal",
@@ -240,7 +367,12 @@ function readWeek(value: unknown, position: string): Week {
     "without_kcal",
     "change_kg",
   ];
-  const found = fields(value, position, without(names, aim));
+  const found = fields(
+    value,
+    position,
+    without(names, aim),
+    format < 5 ? [] : IN_WEEKS_SINCE_5,
+  );
   const start = date(found.start, position);
   const what = `The week from ${named(start)}`;
   const since = date(found.since, what);
@@ -254,7 +386,7 @@ function readWeek(value: unknown, position: string): Week {
   if (!isLimit(found.limit)) {
     throw new Problem(`${what} was set by a rule this app doesn't know.`);
   }
-  return {
+  const week: Week = {
     ...aim,
     start,
     since,
@@ -265,13 +397,14 @@ function readWeek(value: unknown, position: string): Week {
     // This one can be below any floor, as it's what the floor replaced.
     without_kcal: kcal(found.without_kcal, what, -MOST_TARGET, MOST_TARGET),
     // It's only ever shown, so it can be any size.
-    change_kg: number(
-      found.change_kg,
-      `${what}: the change expected`,
-      Number.isFinite,
-      "It's too big.",
-    ),
+    change_kg: finite(found.change_kg, `${what}: the change expected`),
   };
+  if (Object.hasOwn(found, "now")) week.now = readNow(found.now, what);
+  if (Object.hasOwn(found, "macros")) week.macros = readMacros(found.macros, what);
+  if (Object.hasOwn(found, "fibre_g")) {
+    week.fibre_g = above(found.fibre_g, `${what}: fibre`);
+  }
+  return week;
 }
 
 /** A map in date order, refusing any date that's there twice. */
@@ -304,7 +437,8 @@ function check(text: string): Backup {
   const names = ["app", "format", "made", "settings", "days", "weeks"];
   const found = fields(file, "The file", names);
   const made = date(found.made, "The file");
-  const settings = readSettings(found.settings, Number(file.format));
+  const format = Number(file.format);
+  const settings = readSettings(found.settings, format);
   const days = byDate(
     list(found.days, "The list of days").map((day, n) =>
       readDay(day, `Day ${n + 1} in the file`),
@@ -313,7 +447,7 @@ function check(text: string): Backup {
   );
   const weeks = byDate(
     list(found.weeks, "The list of weekly targets").map((value, n) => {
-      const week = readWeek(value, `Weekly target ${n + 1} in the file`);
+      const week = readWeek(value, `Weekly target ${n + 1} in the file`, format);
       return [week.start, week];
     }),
     (day) => `The week from ${named(day)} is there twice.`,
