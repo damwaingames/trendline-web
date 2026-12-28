@@ -37,7 +37,7 @@ function reading({ method, device, day }: Lean): string {
   const name = `your ${NAMES[method]}${device ? `, ${device},` : ""}`;
   return method === "scale"
     ? `the average from ${name} over the 7 days to ${showDay(day, now)}`
-    : `${name} on ${showDay(day, now)}, and how your weight has changed since`;
+    : `from ${name} on ${showDay(day, now)}, and how your weight has changed since`;
 }
 </script>
 
@@ -57,7 +57,7 @@ function reading({ method, device, day }: Lean): string {
         {#if lean}
           <p>
             Protein and fat are for everything in you that isn't fat, which is
-            {about(kg, lean)}. That's from {reading(lean)}. Carbs are the calories left.
+            {about(kg, lean)}. That's {reading(lean)}. Carbs are the calories left.
           </p>
           {#if lean.day < first}
             <p>

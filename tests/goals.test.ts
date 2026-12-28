@@ -303,3 +303,44 @@ test("doesn't offer new macros each time someone uses their other scale", async 
     await expect(target.getByRole("definition")).toHaveText(accepted);
   }
 });
+
+test("names the scale that the macros are from, with readings from two that day", async ({
+  page,
+}) => {
+  const fat = (device: string, low: number) => ({
+    method: "scale",
+    device,
+    low,
+    high: low,
+  });
+  await begin(page, [
+    ...Array.from({ length: 27 }, (_, n) => ({
+      date: date(n - 27),
+      weight_kg: 80,
+      kcal: 2300,
+    })),
+    {
+      date: date(0),
+      weight_kg: 80,
+      kcal: null,
+      body_fat: [fat("Bathroom", 40), fat("Gym", 20)],
+    },
+  ]);
+  await page.getByRole("button", { name: "Accept" }).click();
+  await expect(page.getByText(/^Accepted: /)).toBeFocused();
+  await page.clock.setFixedTime(on(1));
+  const macros = { ...untouched.macros, protein: { low: 2, high: 2 } };
+  await comeBack(
+    page,
+    [{ date: date(1), weight_kg: 80, kcal: null, body_fat: [fat("Gym", 20)] }],
+    { unit: "kg", plan: own, macros },
+  );
+  const update = page.getByRole("region", { name: /^With what you've set/ });
+  await update.getByText("Based on your scale").click();
+  await expect(update.getByRole("group")).toContainText("about 64.0 kg");
+  await expect(update.getByRole("group")).toContainText("Gym");
+  await update.getByRole("button").click();
+  await expect(page.getByText(/^Updated: /)).toBeFocused();
+  const [week] = (await database(page)).weeks;
+  expect(week).toMatchObject({ macros: { lean: { method: "scale", device: "Gym" } } });
+});

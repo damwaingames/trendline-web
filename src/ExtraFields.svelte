@@ -42,9 +42,9 @@ const id = $props.id();
   <summary>Protein, fat, carbs and fibre</summary>
   <p>
     Protein, fat and carbs show with your weekly target once there's body fat or a goal
-    weight to work them out from. The app uses your latest DEXA or estimate, then your
-    scale's last 7 days, then your goal weight. A week you've accepted keeps the ones it
-    has.
+    weight or BMI to work them out from. The app uses your latest DEXA or estimate, then
+    your scale's last 7 days, then your goal weight or BMI. A week you've accepted keeps
+    the ones it has.
   </p>
   <fieldset class="group" aria-describedby="{id}-protein">
     <legend>Protein</legend>

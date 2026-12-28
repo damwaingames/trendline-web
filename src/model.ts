@@ -339,13 +339,17 @@ export async function loadModel() {
       });
       if (!found) return null;
       const day = toDay(found.used_day);
+      // A scale's is an average, and another scale can have a reading on its last day.
       const used = readings.find(
-        ({ date, method }) => date === day && METHODS[method] === found.used_method,
+        ({ date, method, device }) =>
+          METHODS[method] === found.used_method &&
+          (method === "scale" ? device === scale : date === day),
       );
+      if (!used) return null;
       const [low_kg, high_kg] = found.range_kg;
       return {
-        method: used?.method ?? "scale",
-        device: used?.device ?? scale ?? "",
+        method: used.method,
+        device: used.device,
         day,
         kg: found.middle_kg,
         low_kg,

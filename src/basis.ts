@@ -108,14 +108,21 @@ export function withNewMacros(
   const next: Week = { ...rest, now: basis.now, ...macrosFrom(basis, settings) };
   const rows = macroRows(model, next);
   if (!rows.length || isDeepEqual(rows, macroRows(model, week))) return null;
-  return isDeepEqual(fromScale(next), fromScale(week)) && fromScale(week) ? null : next;
+  return onlyScaleMoved(week, next) ? null : next;
 }
 
 const isDeepEqual = (one: unknown, other: unknown) =>
   JSON.stringify(one) === JSON.stringify(other);
 
-/** Everything but what the scale says, or null if it isn't from one. */
-function fromScale({ macros, fibre_g }: Week) {
-  if (macros?.lean?.method !== "scale") return null;
-  return [macros.protein, macros.fat_floor, fibre_g];
+/** Whether both are from a scale, with the same settings. */
+function onlyScaleMoved(one: Week, other: Week): boolean {
+  const settings = ({ macros, fibre_g }: Week) => [
+    macros?.protein,
+    macros?.fat_floor,
+    fibre_g,
+  ];
+  return (
+    [one, other].every(({ macros }) => macros?.lean?.method === "scale") &&
+    isDeepEqual(settings(one), settings(other))
+  );
 }
