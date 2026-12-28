@@ -86,13 +86,15 @@ test("keeps everything from the first version", async ({ page }) => {
   await page.goto("/");
   await expect(card(page, "Trend weight")).toContainText(/17\d\.\d lb/);
   expect(await database(page)).toEqual({
-    version: 3,
+    version: 4,
     days,
-    settings: [settings],
+    settings: [{ ...settings, length_unit: "cm" }],
     weeks: [],
   });
   await openDays(page);
-  await expect(logged(page)).toHaveCount(30);
+  await page.getByRole("button", { name: "Show more" }).click();
+  // Today is there too, with nothing logged.
+  await expect(logged(page)).toHaveCount(31);
   await expect(logged(page).last()).toContainText("180.0 lb");
 });
 
@@ -105,7 +107,11 @@ test("keeps everything from 0.6.0, and adds to it without changing it", async ({
   await page.goto("/");
   await expect(card(page, "Trend weight")).toContainText(/17\d\.\d lb/);
   await expect(lastBackup(page)).toHaveText("Last backup: Tue 20 January");
-  expect(await database(page)).toEqual({ ...before, version: 3 });
+  const upgraded = { ...before.settings.find((one) => typeof one === "object") };
+  const settings = before.settings.map((one) =>
+    typeof one === "object" ? { ...upgraded, length_unit: "cm" } : one,
+  );
+  expect(await database(page)).toEqual({ ...before, version: 4, settings });
 
   // The file they imported then has more in it than 0.6.0 kept.
   await openImport(page);
@@ -121,7 +127,8 @@ test("keeps everything from 0.6.0, and adds to it without changing it", async ({
   await expect(page.getByText("Filled in 30 days.")).toBeVisible();
   expect(await database(page)).toEqual({
     ...before,
-    version: 3,
+    version: 4,
+    settings,
     days: days.map((day) => ({ ...day, protein_g: 110.5, waist_cm: 88 })),
   });
 });
@@ -151,7 +158,7 @@ test("waits for an old tab that's using the database, which then can't write to 
   expect(refused).toBe("VersionError");
   const after = await database(updated);
   expect(after.days).toEqual(days);
-  expect(after.settings).toEqual([settings]);
+  expect(after.settings).toEqual([{ ...settings, length_unit: "cm" }]);
 });
 
 test("says what to do if a newer version has been here", async ({ page }) => {

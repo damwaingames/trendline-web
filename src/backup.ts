@@ -32,8 +32,9 @@ import {
  * The version of the file, not of the app. If it has to change, add 1 and keep reading
  * the older ones, as people will still have them. In 2, a day can have part of a calorie.
  * In 3, it can also have macros, fibre, body fat and measurements, if they were logged.
+ * In 4, settings have a unit for measurements. They were only shown in cm before that.
  */
-const FORMAT = 3;
+const FORMAT = 4;
 /** The most trendline-core takes for a target. */
 const MOST_TARGET = 1_000_000_000;
 /**
@@ -138,30 +139,34 @@ function readAim(value: unknown, what: string): Aim {
   return { goal, rate: number(rate, `${what}: the rate`, isRate, RATE_LIMIT) };
 }
 
-function readSettings(value: unknown): Settings {
+function readSettings(value: unknown, format: number): Settings {
   const what = "Settings";
-  const { unit, guess_kcal, plan } = fields(value, what, [
-    "unit",
-    "guess_kcal",
-    "plan",
-  ]);
-  if (unit !== "kg" && unit !== "lb") {
+  const names = ["unit", "guess_kcal", "plan"];
+  const found = fields(value, what, format < 4 ? names : ["length_unit", ...names]);
+  const { unit, length_unit = "cm", guess_kcal, plan } = found;
+  if (
+    (unit !== "kg" && unit !== "lb") ||
+    (length_unit !== "cm" && length_unit !== "in")
+  ) {
     throw new Problem(`${what} has a unit this app doesn't know.`);
   }
   const guess =
     guess_kcal === null ? null : kcal(guess_kcal, `${what}: what you burn a day`, 1);
-  const common = { unit, guess_kcal: guess } as const;
+  const common = { unit, length_unit, guess_kcal: guess } as const;
   if (isObject(plan) && plan.kind === "supervised") {
-    const found = fields(plan, what, ["kind", "kcal"]);
-    const target = kcal(found.kcal, `${what}: your care team's target`, 1);
+    const target = kcal(
+      fields(plan, what, ["kind", "kcal"]).kcal,
+      `${what}: your care team's target`,
+      1,
+    );
     return { ...common, plan: { kind: "supervised", kcal: target } };
   }
   const aim = readAim(plan, what);
-  const found = fields(plan, what, without(["kind", "goal", "floor_kcal"], aim));
-  if (found.kind !== "own") {
+  const own = fields(plan, what, without(["kind", "goal", "floor_kcal"], aim));
+  if (own.kind !== "own") {
     throw new Problem(`${what} has a plan this app doesn't know.`);
   }
-  const floor_kcal = kcal(found.floor_kcal, `${what}: the calorie floor`, LOWEST_FLOOR);
+  const floor_kcal = kcal(own.floor_kcal, `${what}: the calorie floor`, LOWEST_FLOOR);
   return { ...common, plan: { kind: "own", ...aim, floor_kcal } };
 }
 
@@ -299,7 +304,7 @@ function check(text: string): Backup {
   const names = ["app", "format", "made", "settings", "days", "weeks"];
   const found = fields(file, "The file", names);
   const made = date(found.made, "The file");
-  const settings = readSettings(found.settings);
+  const settings = readSettings(found.settings, Number(file.format));
   const days = byDate(
     list(found.days, "The list of days").map((day, n) =>
       readDay(day, `Day ${n + 1} in the file`),

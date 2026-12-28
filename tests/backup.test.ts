@@ -24,7 +24,7 @@ import {
  * One in each format. Never change or delete them, as people will still have files like
  * them. If the format changes, add another.
  */
-const samples = [1, 2, 3].map((format) =>
+const samples = [1, 2, 3, 4].map((format) =>
   readFileSync(new URL(`backup-${format}.json`, import.meta.url), "utf8").trim(),
 );
 const MADE = 48;
@@ -36,7 +36,7 @@ const days = (count: number) =>
     kcal: day % 9 === 8 ? null : 2150 + ((day * 37) % 200),
   }));
 const own = { kind: "own", goal: "lose", rate: 0.5, floor_kcal: 1500 };
-const settings = { unit: "kg", guess_kcal: 2500, plan: own };
+const settings = { unit: "kg", length_unit: "cm", guess_kcal: 2500, plan: own };
 const file = {
   app: "trendline",
   format: samples.length,
@@ -128,7 +128,11 @@ for (const [n, sample] of samples.entries()) {
     await page.clock.setFixedTime(on(MADE));
     await setUp(page, { unit: "kg" });
     await restore(page, sample);
-    const { settings, days, weeks } = JSON.parse(sample);
+    const latest = sample
+      .replace(/"format":\d/, `"format":${samples.length}`)
+      // Measurements were only shown in cm before format 4.
+      .replace('"unit":"lb","guess', '"unit":"lb","length_unit":"cm","guess');
+    const { settings, days, weeks } = JSON.parse(latest);
     expect(await records(page)).toEqual({ settings: [settings], days, weeks });
     await expect(card(page, "Trend weight")).toContainText("189.4 lb");
     await expect(card(page, "TDEE")).toContainText("2,743 kcal");
@@ -136,7 +140,7 @@ for (const [n, sample] of samples.entries()) {
     await openBackup(page);
     // Whichever it came from, the new one is in the latest format.
     const { text } = await download(page);
-    expect(text).toBe(sample.replace(/"format":\d/, `"format":${samples.length}`));
+    expect(text).toBe(latest);
   });
 }
 
@@ -149,12 +153,13 @@ test("restores everything the app can save", async ({ page }) => {
     {
       settings: {
         unit: "lb",
+        length_unit: "in",
         guess_kcal: null,
         plan: { kind: "supervised", kcal: 800 },
       },
     },
     {
-      settings: { unit: "kg", guess_kcal: 1, plan: { kind: "supervised", kcal: 1e6 } },
+      settings: { ...settings, guess_kcal: 1, plan: { kind: "supervised", kcal: 1e6 } },
     },
     { settings: { ...settings, plan: { ...stay, goal: "stay", floor_kcal: 1200 } } },
     { settings: { ...settings, plan: { ...own, goal: "gain", rate: 100 } } },
@@ -387,6 +392,16 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
       "two body fat readings from the same source",
     ],
     ["unit", { ...file, settings: { ...settings, unit: "st" } }, "a unit this app"],
+    [
+      "unit for measurements",
+      { ...file, settings: { ...settings, length_unit: "ft" } },
+      "a unit this app",
+    ],
+    [
+      "no unit for measurements",
+      { ...file, settings: { ...settings, length_unit: undefined } },
+      'no "length_unit"',
+    ],
     ["guess", { ...file, settings: { ...settings, guess_kcal: 0 } }, "from 1 to"],
     [
       "part of a kcal in the guess",

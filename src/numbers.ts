@@ -1,8 +1,8 @@
 /** Reading and showing numbers. The limits are trendline-core's, apart from the floor's. */
-import type { Amount, Span, Unit } from "./records";
+import type { Amount, LengthUnit, Span, Unit, Units } from "./records";
 
 export const KG_PER: Record<Unit, number> = { kg: 1, lb: 0.45359237 };
-const CM_PER_IN = 2.54;
+const CM_PER: Record<LengthUnit, number> = { cm: 1, in: 2.54 };
 const MAX_KG = 700;
 const MAX_CM = 500;
 const MAX_KCAL = 1_000_000;
@@ -25,9 +25,12 @@ export function isAmount(name: Amount, value: number): boolean {
   return value >= 0 && Number.isFinite(value);
 }
 export const isSpan = ({ low, high }: Span) => low > 0 && low <= high && high < 100;
-/** How many kg are in a lb, or cm in an inch. */
-export const metricPer = (name: Amount) =>
-  name === "weight_kg" ? KG_PER.lb : CM_PER_IN;
+export const IMPERIAL: Units = { unit: "lb", length_unit: "in" };
+/** How many kg, cm, g or kcal are in one of the unit that they see. */
+export function sizeOf(name: Amount, { unit, length_unit }: Units): number {
+  if (name === "weight_kg") return KG_PER[unit];
+  return name.endsWith("_cm") ? CM_PER[length_unit] : 1;
+}
 export const isRate = (percent: number) => percent > 0 && percent <= 100;
 
 const format = (value: number, least: number, most: number) =>
@@ -43,7 +46,8 @@ export const showCount = (many: number, what: string) =>
 export const showList = (items: string[]) => new Intl.ListFormat("en-GB").format(items);
 export const showKcal = (kcal: number) => `${format(kcal, 0, 0)} kcal`;
 export const showGrams = (grams: number, most = 0) => `${format(grams, 0, most)} g`;
-export const showLength = (cm: number) => `${format(cm, 0, 1)} cm`;
+export const showLength = (cm: number, unit: LengthUnit) =>
+  `${format(cm / CM_PER[unit], 0, 2)} ${unit}`;
 export const showSpan = ({ low, high }: Span) =>
   low === high
     ? `${format(low, 0, 2)}%`
@@ -60,7 +64,7 @@ export function amountLimit(name: Amount, imperial = false): string {
   if (name === "weight_kg") return weightLimit(imperial ? "lb" : "kg");
   if (name === "kcal") return kcalLimit(0);
   if (!name.endsWith("_cm")) return "This has to be 0 g or more.";
-  const most = imperial ? `${format(MAX_CM / CM_PER_IN, 0, 0)} in` : `${MAX_CM} cm`;
+  const most = imperial ? `${format(MAX_CM / CM_PER.in, 0, 0)} in` : `${MAX_CM} cm`;
   return `Measurements have to be above 0 and under ${most}.`;
 }
 export const SPAN_LIMIT =
@@ -68,14 +72,12 @@ export const SPAN_LIMIT =
 export const RATE_LIMIT = "This has to be above 0% and up to 100% a week.";
 
 /**
- * What goes in a box to be changed, so it has no unit or commas. A weight or calories can
- * have more decimals than this. Those are kept unless what's in the box is changed.
+ * What goes in a box to be changed, so it has no unit or commas. What's saved can have more
+ * decimals than this. Those are kept unless what's in the box is changed.
  */
-const typedDecimal = (value: number) => String(Number(value.toFixed(2)));
-export const typedFood = (kcal: number | null) =>
-  kcal === null ? "" : typedDecimal(kcal);
-export const typedWeight = (kg: number | null, unit: Unit) =>
-  kg === null ? "" : typedDecimal(kg / KG_PER[unit]);
+export const typedDecimal = (value: number) => String(Number(value.toFixed(2)));
+export const typedAmount = (name: Amount, value: number, units: Units) =>
+  typedDecimal(value / sizeOf(name, units));
 export const typedNumber = (value: number | null) =>
   value === null ? "" : String(value);
 
@@ -111,6 +113,30 @@ export function readFood(text: string): Read {
     return { problem: "Type calories as a number, like 2100 or 2018.4." };
   }
   return isFood(value) ? { value } : { problem: kcalLimit(0) };
+}
+
+/** 31,425 could be thousands or have three decimals, and nobody types thousands of these. */
+function toSmallNumber(text: string): number {
+  return /,\d{3}/.test(text) ? Number.NaN : toNumber(text);
+}
+
+/** Anything they log apart from body fat, in kg, kcal, g or cm. */
+export function readAmount(name: Amount, text: string, units: Units): Read {
+  if (name === "weight_kg") return readWeight(text, units.unit);
+  if (name === "kcal") return readFood(text);
+  const typed = toSmallNumber(text);
+  if (Number.isNaN(typed)) return { problem: "Type a number, like 31.5." };
+  const value = typed * sizeOf(name, units);
+  return isAmount(name, value)
+    ? { value }
+    : { problem: amountLimit(name, units.length_unit === "in") };
+}
+
+/** One end of a body fat reading. */
+export function readPercent(text: string): Read {
+  const value = toSmallNumber(text.replace("%", ""));
+  if (Number.isNaN(value)) return { problem: "Type a percentage, like 31.4." };
+  return isSpan({ low: value, high: value }) ? { value } : { problem: SPAN_LIMIT };
 }
 /** A day's burn, or a care team's target. */
 export const readDaily = (text: string) => readWhole(text, 1);

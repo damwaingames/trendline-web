@@ -17,7 +17,7 @@ import {
 import { zip } from "./spreadsheet";
 
 const read = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8");
-const backup = read("backup-3.json");
+const backup = read("backup-4.json");
 const ROWS = `date,weight_kg,kcal\r\n${date(0)},80.4,2100\r\n`;
 const BOM = String.fromCharCode(0xfeff);
 

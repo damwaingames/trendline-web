@@ -33,8 +33,8 @@ test("still has entries after a reload", async ({ page }) => {
 test("logs, changes and removes any day up to today", async ({ page }) => {
   await setUp(page);
   await openDays(page);
-  await page.getByRole("button", { name: "Log another day" }).click();
-  const day = dialog(page).getByLabel("Day");
+  await page.getByRole("button", { name: "Another day" }).click();
+  const day = dialog(page).getByLabel("Another day");
   await day.fill("2026-01-06");
   await expect(dialog(page).getByRole("button", { name: "Save" })).toBeHidden();
   await expect(problems(page)).toHaveText("Choose a day from 1950 up to today.");
@@ -43,7 +43,7 @@ test("logs, changes and removes any day up to today", async ({ page }) => {
   await dialog(page).getByLabel("Calories").fill("2300");
   await dialog(page).getByRole("button", { name: "Save" }).click();
   await expect(dialog(page)).toBeHidden();
-  const row = logged(page).nth(1);
+  const row = logged(page).filter({ hasText: "Wed 24 December 2025" });
   await expect(row).toHaveText(/Wed 24 December 2025\s*80.9 kg\s*2,300 kcal/);
 
   await row.getByRole("button").click();
@@ -54,6 +54,7 @@ test("logs, changes and removes any day up to today", async ({ page }) => {
   await expect(row).toHaveText(/Wed 24 December 2025\s*81.0 kg\s*$/);
 
   await row.getByRole("button").click();
+  await dialog(page).getByRole("button", { name: "More" }).click();
   await dialog(page).getByRole("button", { name: "Remove" }).click();
   await expect(dialog(page).getByRole("button", { name: "Keep it" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -61,7 +62,7 @@ test("logs, changes and removes any day up to today", async ({ page }) => {
   await page.keyboard.press("Enter");
   await dialog(page).getByRole("button", { name: "Remove" }).click();
   await expect(logged(page)).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Log another day" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Another day" })).toBeFocused();
   expect((await database(page)).days).toHaveLength(1);
 });
 
@@ -75,7 +76,7 @@ test("keeps the weight already saved for a day when its calories are added", asy
   await save(page);
   await expect(saved(page)).toBeVisible();
   await openDays(page);
-  await expect(logged(page)).toHaveText(/Mon 5 January\s*80.4 kg\s*2,100 kcal/);
+  await expect(logged(page).nth(1)).toHaveText(/Mon 5 January\s*80.4 kg\s*2,100 kcal/);
 });
 
 test("doesn't save to the wrong day after midnight", async ({ page }) => {
@@ -125,8 +126,8 @@ test("keeps what's typed when another day is chosen", async ({ page }) => {
   await expect(saved(page)).toBeVisible();
   await page.clock.setFixedTime(new Date(2026, 0, 6, 9));
   await page.reload();
-  await page.getByRole("button", { name: "Log another day" }).click();
-  const day = dialog(page).getByLabel("Day");
+  await page.getByRole("button", { name: "Another day" }).click();
+  const day = dialog(page).getByLabel("Another day");
   await dialog(page).getByLabel("Weight").fill("95");
   await dialog(page).getByRole("button", { name: "Save" }).click();
   const question = page.getByText("Save 95.0 kg?");
@@ -144,11 +145,12 @@ test("doesn't let the date change while asking whether to remove a day", async (
   page,
 }) => {
   await setUp(page);
-  await page.getByRole("button", { name: "Log another day" }).click();
+  await page.getByRole("button", { name: "Another day" }).click();
+  await dialog(page).getByRole("button", { name: "More" }).click();
   await dialog(page).getByRole("button", { name: "Remove" }).click();
-  await expect(dialog(page).getByLabel("Day")).toBeDisabled();
+  await expect(dialog(page).getByLabel("Another day")).toBeDisabled();
   await dialog(page).getByRole("button", { name: "Keep it" }).click();
-  await expect(dialog(page).getByLabel("Day")).toBeEnabled();
+  await expect(dialog(page).getByLabel("Another day")).toBeEnabled();
 });
 
 test("shows more days when asked", async ({ page }) => {
@@ -162,7 +164,7 @@ test("shows more days when asked", async ({ page }) => {
   await openDays(page);
   await expect(logged(page)).toHaveCount(30);
   await page.getByRole("button", { name: "Show more" }).click();
-  await expect(logged(page)).toHaveCount(32);
+  await expect(logged(page)).toHaveCount(36);
 });
 
 test("asks before saving a weight far from the trend", async ({ page }) => {
@@ -207,8 +209,8 @@ test("only says the trend will leave out a weight that it will", async ({ page }
 
 test("doesn't compare a weight with weigh-ins from after it", async ({ page }) => {
   await setUp(page, { weight: "90" });
-  await page.getByRole("button", { name: "Log another day" }).click();
-  await dialog(page).getByLabel("Day").fill("2026-01-03");
+  await page.getByRole("button", { name: "Another day" }).click();
+  await dialog(page).getByLabel("Another day").fill("2026-01-03");
   await dialog(page).getByLabel("Weight").fill("80.4");
   await dialog(page).getByRole("button", { name: "Save" }).click();
   await expect(dialog(page)).toBeHidden();
@@ -402,7 +404,7 @@ test("shows everything on a day, and keeps it when only its weight and calories 
 }) => {
   await begin(page, [full]);
   await openDays(page);
-  const row = logged(page).getByRole("button");
+  const row = page.getByRole("button", { name: "Sat 3 January" });
   await expect(row).toHaveText(
     /80\.4 kg\s*2,100 kcal\s*121 g protein, 0 g fibre\s*28 to 32%, 31\.4% body fat\s*2 measurements/,
   );
@@ -427,6 +429,7 @@ test("shows everything on a day, and keeps it when only its weight and calories 
   ]);
 
   await row.click();
+  await dialog(page).getByRole("button", { name: "More" }).click();
   await dialog(page).getByRole("button", { name: "Remove" }).click();
   await expect(dialog(page)).toContainText("Remove everything logged for");
   await dialog(page).getByRole("button", { name: "Remove" }).click();

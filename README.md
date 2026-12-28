@@ -6,7 +6,7 @@ What you log is only saved on your device, so save a backup now and then. It nev
 
 It works without a connection after your first visit, and you can install it. On an iPhone, iPad or Mac, the installed app doesn't share entries with Safari, so the app has steps for moving them.
 
-You can import weight, calories, macros, fibre, body fat and measurements from MacroFactor and Cronometer, and move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
+You can log weight, calories, macros, fibre, body fat and measurements, or import them from MacroFactor and Cronometer. You can also move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
 
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
 
@@ -51,6 +51,18 @@ The page's content security policy, in `vite.config.ts`, blocks requests to othe
 The version is at the bottom of every page, and it's only written in `package.json`. Every merge to `main` goes live, so raise it whenever a branch changes `src/`, `offline/`, `public/`, `index.html`, `vite.config.ts` or `dependencies` in `package.json`. GitHub Actions runs `scripts/check-version.ts` on every branch, which fails if it isn't higher than when the branch left `main`. Changes to only tests, scripts, docs or development tools don't need a new number.
 
 Before launch, new features raise the middle number and fixes raise the last one. Launch will be 1.0.0.
+
+## Logging by hand
+
+The main screen asks for today's weight and yesterday's calories. "More" adds boxes for yesterday's macros and fibre, and today's body fat and measurements. It's still there once both are saved and the form is one line. "Another day" and each day in "Logged days" have the same boxes for one day.
+
+Body fat has a box for the scale used most recently, one for a DEXA and two for an estimate, which can be a range. "Another scale" adds one with its own name. If a day has readings from other scales, they have boxes too.
+
+Settings has the unit for measurements. Everything is saved in kg and cm, and boxes show two decimals. What's saved only changes if what's in its box does, so opening a day or changing units never rounds anything.
+
+"Logged days" also shows days with nothing logged, back to the first entry, except in gaps of over a year. "Go to a date" works for any day from 1950 on.
+
+`src/boxes.ts` has what each box shows and reads what's typed in them. `src/EntryForm.svelte` is the form, and `src/MoreFields.svelte` has the boxes that "More" adds.
 
 ## Importing and exporting
 
@@ -103,7 +115,7 @@ The numbers match `trendline targets --from` in the terminal app, run in order, 
 
 A backup is a JSON file with the settings, every logged day and every accepted weekly target. Weights are in kg, measurements in cm and food in g, all with every decimal. It isn't encrypted.
 
-`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json`, `tests/backup-2.json` and `tests/backup-3.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements.
+`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` to `tests/backup-4.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements. In format 4, the settings have a unit for measurements.
 
 ## Updates and offline use
 

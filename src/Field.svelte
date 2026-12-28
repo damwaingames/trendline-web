@@ -12,6 +12,8 @@ type Props = {
   /** The first and last dates to offer. */
   min?: string;
   max?: string;
+  /** What to suggest while they type. */
+  suggestions?: string[];
 };
 let {
   label,
@@ -23,6 +25,7 @@ let {
   type,
   min,
   max,
+  suggestions = [],
 }: Props = $props();
 const id = $props.id();
 const described = $derived(
@@ -45,6 +48,7 @@ const described = $derived(
       {max}
       inputmode={type ? undefined : whole ? "numeric" : "decimal"}
       autocomplete="off"
+      list={suggestions.length ? `${id}-suggestions` : undefined}
       bind:value
       oninput={() => {
         problem = undefined;
@@ -52,6 +56,13 @@ const described = $derived(
       aria-invalid={problem ? "true" : undefined}
       aria-describedby={described || undefined}
     >
+    {#if suggestions.length}
+      <datalist id="{id}-suggestions">
+        {#each suggestions as value (value)}
+          <option {value}></option>
+        {/each}
+      </datalist>
+    {/if}
     {#if suffix}
       <span id="{id}-suffix">{suffix}</span>
     {/if}

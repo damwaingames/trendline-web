@@ -2,7 +2,7 @@
 import { type Day, FIRST_DAY, isDay } from "./days";
 import { labelOf } from "./describe";
 import { named, Problem, quoted } from "./files";
-import { amountLimit, isAmount, isSpan, metricPer, SPAN_LIMIT } from "./numbers";
+import { amountLimit, IMPERIAL, isAmount, isSpan, SPAN_LIMIT, sizeOf } from "./numbers";
 import {
   AMOUNTS,
   type Amount,
@@ -172,7 +172,7 @@ function readAmount(
     );
   }
   // Adding 0 is for "-0".
-  const value = Number(cell) * (imperial ? metricPer(name) : 1) + 0;
+  const value = Number(cell) * (imperial ? sizeOf(name, IMPERIAL) : 1) + 0;
   if (!isAmount(name, value)) {
     throw new Problem(`${found}. ${amountLimit(name, imperial)}`);
   }

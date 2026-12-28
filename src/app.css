@@ -175,6 +175,47 @@ legend {
   margin: 0;
 }
 
+/* As many boxes side by side as fit. A long name lines up with a short one's box. */
+.groups {
+  container-type: inline-size;
+}
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: 0 1rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.group .field {
+  margin-bottom: 0.75rem;
+}
+
+.group .whole {
+  grid-column: 1 / -1;
+}
+
+/* Both boxes of a pair share a row, or stack if there's only room for one. */
+.pair {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: end;
+}
+
+@container (min-width: 19rem) {
+  .group {
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  }
+
+  .pair {
+    grid-column: span 2;
+  }
+}
+
 .choices {
   display: grid;
   gap: 0.5rem;
@@ -249,6 +290,32 @@ button,
 .quiet {
   background: transparent;
   color: var(--plum);
+}
+
+.find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.find .field {
+  flex: 1 1 10rem;
+  margin: 0;
+}
+
+/* Only for screen readers. An empty row shows this to everyone else. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.reveal {
+  margin-bottom: 1.25rem;
 }
 
 .question {
