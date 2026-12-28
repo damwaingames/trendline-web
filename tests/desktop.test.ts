@@ -18,13 +18,17 @@ test.use({ viewport: { width: 1440, height: 900 } });
 test.beforeEach(({ page }) => page.clock.setFixedTime(on(0)));
 
 const menu = (page: Page) => page.getByRole("navigation", { name: "Pages" });
-/** WebKit changes the styles at once, but only tells the app about it a moment later. */
+/**
+ * WebKit changes the styles at once, but what the app reads the width from only changes at
+ * the next frame. A new query would be right too soon, so this has one from before.
+ */
 async function resize(page: Page, size: { width: number; height: number }) {
+  const query = await page.evaluateHandle(() => matchMedia("(min-width: 75em)"));
   await page.setViewportSize(size);
-  await page.waitForFunction(
-    (isWide) => matchMedia("(min-width: 75em)").matches === isWide,
-    size.width >= 1200,
-  );
+  await page.waitForFunction(({ query, isWide }) => query.matches === isWide, {
+    query,
+    isWide: size.width >= 1200,
+  });
 }
 const entries = (count: number) =>
   Array.from({ length: count }, (_, day) => ({
