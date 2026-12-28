@@ -32,8 +32,9 @@ const by = $derived(change ? change.week.kcal - change.before.kcal : 0);
 const weeks_since = $derived(
   isBreak(calendar, now) ? null : weeksSinceBreak(calendar, now),
 );
+const unlogged = $derived(unloggedIn(days, now));
 const missing = $derived(
-  Object.entries(unloggedIn(days, now))
+  Object.entries(unlogged ?? {})
     .filter(([, count]) => count)
     .map(([what, count]) => `${what} on ${showCount(count, "day")}`),
 );
@@ -63,9 +64,13 @@ const missing = $derived(
     {/if}
   {:else if name === "unlogged"}
     <p>
-      {missing.length
-        ? `In the last 7 days, not counting today: no ${showList(missing)}.`
-        : "There's nothing missing from the last 7 days, not counting today."}
+      {#if !unlogged}
+        You haven't logged any food or weight yet.
+      {:else if missing.length}
+        In the last 7 days, not counting today: no {showList(missing)}.
+      {:else}
+        There's nothing missing from the last 7 days, not counting today.
+      {/if}
     </p>
   {:else if !aim}
     <p>Your care team sets your target, so there's nothing to show here.</p>

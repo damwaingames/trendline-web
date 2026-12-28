@@ -269,7 +269,8 @@ async function open(page: Page, person: Person) {
 }
 
 /** What the rest of the terminal app's Home says, in this app's words. */
-async function checkReport(page: Page, { settings, report, calendar, day }: Person) {
+async function checkReport(page: Page, person: Person) {
+  const { settings, report, calendar, day } = person;
   await chooseHome(page, ["rate", "breaks", "unlogged"]);
   await page.goto("/#home");
   await page.reload();
@@ -316,8 +317,13 @@ async function checkReport(page: Page, { settings, report, calendar, day }: Pers
     ([, what, count]) =>
       `${what.toLowerCase()} on ${count} day${count === "1" ? "" : "s"}`,
   );
+  const isNew = !person.days.some(({ kcal, weight_kg }) => kcal ?? weight_kg);
   await expect(card(page, "Days not logged")).toContainText(
-    missing.length ? `no ${missing.join(" and ")}.` : "nothing missing",
+    isNew
+      ? "You haven't logged any food or weight yet."
+      : missing.length
+        ? `no ${missing.join(" and ")}.`
+        : "nothing missing",
   );
 }
 

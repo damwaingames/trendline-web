@@ -23,16 +23,20 @@ test("puts what they choose on the main screen, in their order", async ({ page }
   await expect(chosen(page).getByRole("listitem")).toHaveCount(1);
   await add(page, "Calories");
   await add(page, "Waist");
+  await add(page, "TDEE");
   await page.getByRole("button", { name: "Move Waist up" }).click();
   await expect(chosen(page).getByRole("listitem")).toHaveText([
     /Trend weight/,
     /Waist/,
     /Calories/,
+    /TDEE/,
   ]);
   await page.reload();
   await page.goto("/#home");
   await expect(card(page, "Waist")).toContainText("90.0 cm");
-  expect(await headings(page)).toEqual([...before, "Waist", "Calories"]);
+  // TDEE moves from where it was, so it isn't there twice.
+  const others = before.filter((name) => name !== "TDEE");
+  expect(await headings(page)).toEqual([...others, "Waist", "Calories", "TDEE"]);
 });
 
 test("can be done with a keyboard, and says what happened", async ({

@@ -6,6 +6,7 @@ import { type Measured, measuredLengths, measuredRatios, rowFor } from "./measur
 import { type LeanNow, type Model, type TrendDay, tdeeOn } from "./model";
 import { KG_PER, mean, round, showNumber, showRange } from "./numbers";
 import {
+  type Amount,
   CHARTS,
   type ChartName,
   type Days,
@@ -91,7 +92,8 @@ export interface Chart {
   graph: Lines | Bars | null;
 }
 
-const NAMES: Partial<Record<ChartName, string>> = {
+/** The ones that aren't logged as an amount, which have names already. */
+const NAMES: Record<Exclude<ChartName, Amount>, string> = {
   weight: "Trend weight",
   tdee: "TDEE",
   waist_to_hip: "Waist to hip",
@@ -99,13 +101,16 @@ const NAMES: Partial<Record<ChartName, string>> = {
   bmi: "BMI",
   body_fat: "Body fat",
 };
+const isAmount = (name: ChartName): name is ChartName & Amount =>
+  !Object.hasOwn(NAMES, name);
 export const titleOf = (name: ChartName) =>
-  NAMES[name] ?? inTitle(labelOf(name as Food));
+  isAmount(name) ? inTitle(labelOf(name)) : NAMES[name];
 
+const WEIGHT_AND_FOOD: readonly ChartName[] = ["weight", "tdee", ...FOOD];
 /** The charts in the order they're listed, by what they're about. */
-export const GROUPS: { label: string; names: ChartName[] }[] = [
-  { label: "Weight and food", names: CHARTS.slice(0, 2 + FOOD.length) },
-  { label: "Body", names: CHARTS.slice(2 + FOOD.length) },
+export const GROUPS: { label: string; names: readonly ChartName[] }[] = [
+  { label: "Weight and food", names: WEIGHT_AND_FOOD },
+  { label: "Body", names: CHARTS.filter((name) => !WEIGHT_AND_FOOD.includes(name)) },
 ];
 
 const firstOf = (days: Days, now: Day) => [now, ...days.keys()].sort()[0];

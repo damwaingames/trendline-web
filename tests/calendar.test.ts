@@ -141,6 +141,12 @@ test("stays at the breaks they chose for the main screen after turning one down"
   await open(page, 84);
   await chooseHome(page, ["weight", "breaks"]);
   await page.reload();
+  // It isn't in the target's card as well, before or after there's one for this week.
+  const suggestion = page.getByText(/weeks of losing weight/);
+  await expect(suggestion).toHaveCount(1);
+  await press(page, "Accept");
+  await expect(card(page, "This week's target")).toBeVisible();
+  await expect(suggestion).toHaveCount(1);
   await press(page, "No break for now");
   await expect(card(page, "Breaks").getByRole("heading")).toBeFocused();
 });

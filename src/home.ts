@@ -60,13 +60,20 @@ export function rateOf(trend: readonly TrendDay[]): Rate | null {
   return { percent: (change * 7 * 100) / now.trend_kg, days, last: now.date };
 }
 
-/** How many of the last 7 days have no food or weight, not counting today. */
-export function unloggedIn(days: Days, now: Day): { food: number; weight: number } {
-  const all = [...days].filter(
-    ([, day]) => day.kcal !== null || day.weight_kg !== null,
-  );
+/**
+ * How many of the last 7 days have no food or weight, not counting today, or null if they
+ * haven't logged either yet.
+ */
+export function unloggedIn(
+  days: Days,
+  now: Day,
+): { food: number; weight: number } | null {
+  const [first] = [...days]
+    .filter(([, day]) => day.kcal !== null || day.weight_kg !== null)
+    .map(([day]) => day)
+    .sort();
+  if (!first) return null;
   // Nothing's missing from before they started.
-  const [first = now] = all.map(([day]) => day).sort();
   const week = Array.from({ length: 7 }, (_, n) => addDays(now, -1 - n))
     .filter((day) => day >= first)
     .map((day) => days.get(day));

@@ -332,6 +332,15 @@ PLANNERS = [
         eats=2350,
         guess=2300,
     ),
+    Planner(
+        "adds a day type on the last day of a week",
+        ("lose", 0.5, 1500),
+        {
+            28: [accept()],
+            34: [day_type("Long run", 300, "sun"), accept()],
+            35: [accept()],
+        },
+    ),
 ]
 
 

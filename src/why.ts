@@ -48,20 +48,24 @@ const EASED = {
   floor: "Your calorie floor doesn't set it any more.",
 };
 
-/**
- * Whether some weekdays get more or less than they did, next to the others. A week doesn't
- * keep what each type adds, but rounding can only move two days this far apart.
- */
+/** Rounding can only move two days this far apart. */
 const MOST_ROUNDED = 1;
+/**
+ * Whether a weekday has another type, or some get more or less than they did next to the
+ * others. A week doesn't keep what each type adds, and with only a day of it left there are
+ * no others.
+ */
 function isSharedDifferently(old: Week, week: Week): boolean {
-  const before = new Map(
-    daysAhead(old).map(({ date, kcal }) => [weekdayOf(date), kcal]),
-  );
-  const moved = daysAhead(week).flatMap(({ date, kcal }) => {
-    const was = before.get(weekdayOf(date));
-    return was === undefined ? [] : [kcal - was];
+  const before = new Map(daysAhead(old).map((day) => [weekdayOf(day.date), day]));
+  const both = daysAhead(week).flatMap((day) => {
+    const was = before.get(weekdayOf(day.date));
+    return was ? [{ was, day }] : [];
   });
-  return Math.max(...moved) - Math.min(...moved) > MOST_ROUNDED;
+  const moved = both.map(({ was, day }) => day.kcal - was.kcal);
+  return (
+    both.some(({ was, day }) => day.type !== was.type) ||
+    Math.max(...moved) - Math.min(...moved) > MOST_ROUNDED
+  );
 }
 
 /** Each thing that made it different. It's empty if nothing did. */
