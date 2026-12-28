@@ -539,18 +539,36 @@ test.describe("in half of a screen", () => {
         await expect(each.locator(".figure")).toBeInViewport({ ratio: 1 });
       const graph = await card(page, "Trend weight").boundingBox();
       expect(graph?.width).toBeGreaterThan(600);
-      const number = card(page, "Trend weight").locator(".figure");
-      const [whole, unitBox] = await Promise.all(
-        [number, number.locator("span")].map((each) => each.boundingBox()),
-      );
-      expect(whole?.height, "the unit is beside the number").toBeLessThan(
-        3 * (unitBox?.height ?? 0),
-      );
       const boxes = await Promise.all(below.map((each) => each.boundingBox()));
       for (const [n, box] of boxes.entries()) {
         expect(box?.y).toBe(boxes[0]?.y);
         if (n) expect(box?.x).toBeGreaterThan(boxes[n - 1]?.x ?? 0);
       }
+    });
+  }
+
+  for (const [first, name, unit] of [
+    ["weight", "Trend weight", "lb"],
+    ["tdee", "TDEE", "kg"],
+  ]) {
+    test(`keeps the unit beside the number, with ${name} first in ${unit}`, async ({
+      page,
+    }) => {
+      await restore(page, {
+        ...{ app: "trendline", format: 9, made: date(0), days: losing.slice(60) },
+        settings: {
+          ...{ unit, length_unit: "cm", guess_kcal: null, plan: own, ...untouched },
+        },
+        ...{ weeks: [week(date(0))], calendar: noCalendar, renamed_scales: [] },
+        home: [first],
+      });
+      const number = card(page, name).locator(".figure");
+      await expect(
+        card(page, name).getByRole("button", { name: "1 year" }),
+      ).toBeVisible();
+      const whole = await number.boundingBox();
+      const small = await number.locator("span").boundingBox();
+      expect(whole?.height).toBeLessThan(3 * (small?.height ?? 0));
     });
   }
 

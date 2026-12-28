@@ -269,9 +269,9 @@
     grid-column: 1;
   }
 
-  /* So that a weight of 100 or more keeps its unit beside it. */
+  /* So that a weight of 100 or more, or calories, keep their unit beside them. */
   .large .spans button {
-    padding-inline: 0.625rem;
+    padding-inline: 0.5rem;
   }
 
   .first .plot {
