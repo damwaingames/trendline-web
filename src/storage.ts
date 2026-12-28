@@ -4,23 +4,35 @@ import type { Day } from "./days";
 import {
   type Calendar,
   type Changes,
+  type Days,
   isEmpty,
   isReplacedBy,
   type Logged,
   NO_CALENDAR,
   type Records,
+  type Rename,
   type Settings,
   UNTOUCHED,
   type Week,
   withChange,
 } from "./records";
+import { Refused } from "./saving";
+import {
+  areRenamed,
+  refuseName,
+  renameChanges,
+  renamesSince,
+  scalesIn,
+  withNewNames,
+} from "./scales";
 
 const NAME = "trendline";
-const VERSION = 6;
+const VERSION = 7;
 // These are all kept in the settings store. The last two are about this browser, so they
 // aren't in backups.
 const SETTINGS = "settings";
 const CALENDAR = "calendar";
+const RENAMED = "renamed scales";
 const LAST_BACKUP = "last backup";
 const NO_INSTALL = "don't suggest installing";
 
@@ -39,9 +51,11 @@ function upgrade(database: IDBDatabase, saved: IDBTransaction, from: number) {
   if (from < 2) database.createObjectStore("weeks", { keyPath: "start" });
   // Days can have more in them from 3 on. What was saved before is right as it is, but an
   // older version would lose the rest, so this keeps those out.
-  // Before 6, there were no day types, so there's nothing to add for those.
-  // Before 4, measurements were only shown in cm. Before 5, there were no macros or goals.
-  if (from < 5) {
+  // Before 6, there were no day types, and before 7 no scale had been renamed, so there's
+  // nothing to add for those.
+  // Before 4, measurements were only shown in cm. Before 5, there were no macros or goals,
+  // and before 7 there were no sizes. This only adds the ones that aren't there.
+  if (from < 7) {
     const store = saved.objectStore("settings");
     const old: IDBRequest<Partial<Settings> | undefined> = store.get(SETTINGS);
     old.onsuccess = () => {
@@ -66,6 +80,8 @@ interface Stores {
   days: IDBObjectStore;
   settings: IDBObjectStore;
   weeks: IDBObjectStore;
+  /** Works on what's asked for once it's here. If that throws, nothing's saved. */
+  once: <Result>(request: IDBRequest<Result>, work: (result: Result) => void) => void;
 }
 
 /**
@@ -82,12 +98,23 @@ async function transact<Result>(
     try {
       return await new Promise((resolve, reject) => {
         const transaction = database.transaction(["days", "settings", "weeks"], mode);
+        // If `once` has said why already, this does nothing.
         transaction.onabort = () => reject(transaction.error);
         try {
           const result = work({
             days: transaction.objectStore("days"),
             settings: transaction.objectStore("settings"),
             weeks: transaction.objectStore("weeks"),
+            once(request, work) {
+              request.onsuccess = () => {
+                try {
+                  work(request.result);
+                } catch (error) {
+                  reject(error);
+                  transaction.abort();
+                }
+              };
+            },
           });
           transaction.oncomplete = () => resolve(result());
         } catch (error) {
@@ -111,27 +138,32 @@ export interface Saved extends Omit<Records, "settings"> {
   suggest_install: boolean;
 }
 
+const daysFrom = (saved: SavedDay[]): Days =>
+  new Map(saved.map(({ date, ...logged }) => [date, logged]));
+
 export const readAll = (): Promise<Saved> =>
   transact("readonly", (stores) => {
     const settings: IDBRequest<Settings | undefined> = stores.settings.get(SETTINGS);
     const days: IDBRequest<SavedDay[]> = stores.days.getAll();
     const weeks: IDBRequest<Week[]> = stores.weeks.getAll();
     const calendar: IDBRequest<Calendar | undefined> = stores.settings.get(CALENDAR);
+    const renamed: IDBRequest<Rename[] | undefined> = stores.settings.get(RENAMED);
     const last: IDBRequest<Day | undefined> = stores.settings.get(LAST_BACKUP);
     const hidden: IDBRequest<true | undefined> = stores.settings.get(NO_INSTALL);
     return () => ({
       settings: settings.result ?? null,
-      days: new Map(days.result.map(({ date, ...logged }) => [date, logged])),
+      days: daysFrom(days.result),
       weeks: weeks.result,
       calendar: calendar.result ?? NO_CALENDAR,
+      renamed_scales: renamed.result ?? [],
       last_backup: last.result ?? null,
       suggest_install: !hidden.result,
     });
   });
 
 /** Everything they'd want kept, to notice if another tab changes it. */
-export const asText = ({ settings, days, weeks, calendar }: Saved) =>
-  JSON.stringify([settings, [...days], weeks, calendar]);
+export const asText = ({ settings, days, weeks, calendar, renamed_scales }: Saved) =>
+  JSON.stringify([settings, [...days], weeks, calendar, renamed_scales]);
 
 /** Changes only what's given, and removes any day that has nothing left. */
 function change(days: IDBObjectStore, changes: Changes) {
@@ -145,9 +177,44 @@ function change(days: IDBObjectStore, changes: Changes) {
   }
 }
 
-export const saveDays = (changes: Changes): Promise<void> =>
+/** `renamed` is what this tab last read, as another can have renamed a scale since. */
+export const saveDays = (changes: Changes, renamed: readonly Rename[]): Promise<void> =>
   transact("readwrite", (stores) => {
-    change(stores.days, changes);
+    const now: IDBRequest<Rename[] | undefined> = stores.settings.get(RENAMED);
+    stores.once(now, (now = []) => {
+      change(stores.days, withNewNames(changes, renamesSince(renamed, now)));
+    });
+    return () => undefined;
+  });
+
+/**
+ * Gives a scale's readings a new name. If another tab has renamed any scale since this one
+ * read `renamed`, or used the new name, nothing's saved.
+ */
+export const renameScale = (
+  rename: Rename,
+  renamed: readonly Rename[],
+): Promise<void> =>
+  transact("readwrite", (stores) => {
+    const old: IDBRequest<Rename[] | undefined> = stores.settings.get(RENAMED);
+    const saved: IDBRequest<SavedDay[]> = stores.days.getAll();
+    // This is asked for last, so the other's here by now.
+    stores.once(saved, (saved) => {
+      const days = daysFrom(saved);
+      const now = old.result ?? [];
+      const scales = scalesIn(days, now);
+      if (
+        areRenamed(renamed, now) ||
+        !scales.includes(rename.from) ||
+        refuseName(scales, rename)
+      ) {
+        throw new Refused(
+          "Another tab has changed your scales, so nothing was saved. Check the name, then save again.",
+        );
+      }
+      change(stores.days, renameChanges(days, rename));
+      stores.settings.put([...now, rename], RENAMED);
+    });
     return () => undefined;
   });
 
@@ -171,13 +238,7 @@ export const saveSettings = (settings: Settings, changes?: Changes): Promise<voi
 export const saveCalendar = (change: (calendar: Calendar) => Calendar): Promise<void> =>
   transact("readwrite", (stores) => {
     const old: IDBRequest<Calendar | undefined> = stores.settings.get(CALENDAR);
-    old.onsuccess = () => {
-      try {
-        stores.settings.put(change(old.result ?? NO_CALENDAR), CALENDAR);
-      } catch {
-        stores.settings.transaction.abort();
-      }
-    };
+    stores.once(old, (old = NO_CALENDAR) => stores.settings.put(change(old), CALENDAR));
     return () => undefined;
   });
 
@@ -212,6 +273,7 @@ export const replaceAll = (records: Records, made: Day): Promise<void> =>
     stores.weeks.clear();
     stores.settings.put(records.settings, SETTINGS);
     stores.settings.put(records.calendar, CALENDAR);
+    stores.settings.put(records.renamed_scales, RENAMED);
     stores.settings.put(made, LAST_BACKUP);
     for (const [date, logged] of records.days) stores.days.put({ ...logged, date });
     for (const week of records.weeks) stores.weeks.put(week);

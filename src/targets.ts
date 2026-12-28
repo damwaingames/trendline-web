@@ -71,18 +71,17 @@ export function waitEnds(days: Days, today: Day): Day | null {
 
 export function findTargets(
   model: Model,
-  { settings, days, weeks: saved, calendar }: Records,
+  records: Records,
   trend: readonly TrendDay[],
   today: Day,
 ): Targets {
-  const weeks = saved.filter((week) => isPossible(week, today));
+  const { settings, days, calendar } = records;
+  const weeks = records.weeks.filter((week) => isPossible(week, today));
   const { plan, guess_kcal } = settings;
   if (plan.kind === "supervised") return { kind: "supervised", kcal: plan.kcal };
   const wait = findWait(settings, days, today);
   if (wait) {
-    const basis = trend.length
-      ? findBasis(model, settings, days, trend, null, today)
-      : null;
+    const basis = trend.length ? findBasis(model, records, trend, null, today) : null;
     return { kind: "waiting", ...wait, basis };
   }
   if (!trend.length) return { kind: "no weight" };
@@ -90,7 +89,7 @@ export function findTargets(
   const due = model.week(trend, days, guess_kcal, own, weeks, today, calendar);
   const accepted = weeks.findLast(({ start }) => start <= today) ?? null;
   const week = due ?? accepted;
-  const basis = findBasis(model, settings, days, trend, week, today);
+  const basis = findBasis(model, records, trend, week, today);
   const offer = due && { ...due, ...macrosFrom(basis, settings) };
   return {
     kind: "ready",

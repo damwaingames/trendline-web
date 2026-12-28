@@ -16,7 +16,8 @@ import Field from "./Field.svelte";
 import MoreFields from "./MoreFields.svelte";
 import type { Model } from "./model";
 import { showKcal, showWeight } from "./numbers";
-import type { Days, Settings, Source } from "./records";
+import type { Days, Rename, Settings, Source } from "./records";
+import { whyNotSaved } from "./saving";
 import { saveDays } from "./storage";
 
 type Props = {
@@ -28,6 +29,7 @@ type Props = {
   weighed?: string;
   eaten?: string;
   days: Days;
+  renamed_scales: readonly Rename[];
   settings: Settings;
   model: Model;
   /** Puts the days right if they're out of date, and says whether they were. */
@@ -38,6 +40,8 @@ type Props = {
   more?: boolean;
   /** Once both are saved, it's one line with a button to change them. */
   shrinks?: boolean;
+  /** Reads everything again, in case another tab has changed it. */
+  refresh: () => Promise<void>;
   /** Resolves once `days` has what was saved. */
   onsaved: () => Promise<void>;
   /** Called after that, unless they've typed something else since. */
@@ -54,12 +58,14 @@ let {
   weighed,
   eaten,
   days,
+  renamed_scales,
   settings,
   model,
   movedOn,
   typed = $bindable(),
   more = $bindable(false),
   shrinks = false,
+  refresh,
   onsaved,
   ondone,
   onnext,
@@ -83,7 +89,13 @@ let question = $state<HTMLElement>();
 
 const weight_kg = $derived(days.get(weightOn)?.weight_kg ?? null);
 const kcal = $derived(days.get(kcalOn)?.kcal ?? null);
-const sheet = $derived<Sheet>({ weightOn, kcalOn, days, units: settings });
+const sheet = $derived<Sheet>({
+  weightOn,
+  kcalOn,
+  days,
+  renamed_scales,
+  units: settings,
+});
 const text = (box: Box) => textIn(sheet, typed, box);
 const hasChanged = $derived(boxesIn(typed).some((box) => isChanged(sheet, typed, box)));
 const needsMore = () =>
@@ -169,9 +181,9 @@ async function save({ sure = false, next = false } = {}) {
   // They can carry on typing while it saves.
   const sent = { ...typed };
   try {
-    await saveDays(changes);
-  } catch {
-    say("This couldn't be saved. What you typed is still here.");
+    await saveDays(changes, renamed_scales);
+  } catch (error) {
+    say(await whyNotSaved(error, "What you typed is still here.", refresh));
     return;
   }
   await onsaved();

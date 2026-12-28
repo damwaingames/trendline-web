@@ -26,7 +26,7 @@ import {
  * One in each format. Never change or delete them, as people will still have files like
  * them. If the format changes, add another.
  */
-const samples = [1, 2, 3, 4, 5, 6].map((format) =>
+const samples = [1, 2, 3, 4, 5, 6, 7].map((format) =>
   readFileSync(new URL(`backup-${format}.json`, import.meta.url), "utf8").trim(),
 );
 const MADE = 48;
@@ -53,6 +53,7 @@ const file = {
   days: days(20),
   weeks: [] as object[],
   calendar: noCalendar,
+  renamed_scales: [] as object[],
 };
 const week = {
   goal: "lose",
@@ -78,10 +79,16 @@ async function everything(page: Page) {
   return text;
 }
 const records = async (page: Page) => {
-  const { settings, days, weeks, calendar = noCalendar } = await database(page);
+  const {
+    settings,
+    days,
+    weeks,
+    calendar = noCalendar,
+    renamed_scales = [],
+  } = await database(page);
   // The rest of what's in settings is about this browser.
   const own = settings.filter((one) => typeof one === "object");
-  return { settings: own, days, weeks, calendar };
+  return { settings: own, days, weeks, calendar, renamed_scales };
 };
 const question = (page: Page) =>
   page.getByRole("region", { name: /^Restore the backup/ });
@@ -146,15 +153,17 @@ for (const [n, sample] of samples.entries()) {
     // Before format 5, nobody could change these.
     const now = {
       calendar: noCalendar,
+      renamed_scales: [],
       ...parsed,
       settings: { ...untouched, ...parsed.settings },
     };
-    const { settings, days, weeks, calendar } = now;
+    const { settings, days, weeks, calendar, renamed_scales } = now;
     expect(await records(page)).toEqual({
       settings: [settings],
       days,
       weeks,
       calendar,
+      renamed_scales,
     });
     await expect(card(page, "Trend weight")).toContainText("189.4 lb");
     await expect(card(page, "TDEE")).toContainText("2,743 kcal");
@@ -270,16 +279,27 @@ test("restores everything the app can save", async ({ page }) => {
         turned_down: date(3),
       },
     },
+    {
+      settings: {
+        ...settings,
+        sizes: { dress: "UK", bra: "EU", trousers: "EU", shirt: "cm", jacket: "EU" },
+      },
+      renamed_scales: [
+        { from: "", to: "a".repeat(200) },
+        { from: "a".repeat(200), to: ' "Gym", up ' },
+      ],
+    },
     { days: [] },
   ]) {
     const changed = { ...file, ...change };
     await restore(page, changed);
-    const { settings, days, weeks, calendar } = changed;
+    const { settings, days, weeks, calendar, renamed_scales } = changed;
     expect(await records(page)).toEqual({
       settings: [settings],
       days,
       weeks,
       calendar,
+      renamed_scales,
     });
     await openBackup(page);
     expect(JSON.parse((await download(page)).text)).toEqual(changed);
@@ -388,6 +408,7 @@ test("works with a large history", async ({ page }) => {
     days: history,
     weeks,
     calendar: noCalendar,
+    renamed_scales: [],
   });
   await openBackup(page);
   expect((await download(page)).text).toBe(JSON.stringify(large));
@@ -422,8 +443,11 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
   const lean = { method: "dexa", device: "", day: date(4), low_kg: 59, high_kg: 61 };
   const oneLean = (changes: object) =>
     oneWeek({ macros: { ...basis, lean: { ...lean, ...changes } } });
-  const { height_cm, goals: _goals, macros: _macros, ...inFormat4 } = settings;
-  const { calendar, ...inFormat5 } = file;
+  const { sizes, ...unsized } = settings;
+  const { height_cm, goals: _goals, macros: _macros, ...inFormat4 } = unsized;
+  const { renamed_scales: _renamed, ...before7 } = file;
+  const inFormat6 = { ...before7, settings: unsized, format: 6 };
+  const { calendar, ...inFormat5 } = inFormat6;
   const oldWeek = {
     ...inFormat5,
     weeks: [{ ...week, fibre_g: 30 }],
@@ -433,6 +457,10 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
   const planned = (changes: object) => ({
     ...file,
     calendar: { ...calendar, ...changes },
+  });
+  const sized = (changes: object) => ({
+    ...file,
+    settings: { ...settings, sizes: { ...sizes, ...changes } },
   });
   const gym = { name: "Gym", extra_kcal: 300 };
   const rest = { first: date(3), last: date(9) };
@@ -585,12 +613,23 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
     ["fat-free mass", oneLean({ low_kg: "59" }), "isn't a number"],
     ["fibre in an old week", oldWeek, '"fibre_g"'],
     ["no breaks", planned({ breaks: undefined }), 'no "breaks"'],
-    ["breaks in an old file", { ...file, format: 5 }, '"calendar"'],
+    ["breaks in an old file", { ...inFormat5, format: 5, calendar }, '"calendar"'],
     [
       "types in an old week",
       { ...inFormat5, format: 5, weeks: [{ ...week, types: Array(7).fill("") }] },
       '"types"',
     ],
+    ["sizes in an old file", { ...inFormat6, settings }, '"sizes"'],
+    [
+      "renames in an old file",
+      { ...inFormat6, renamed_scales: [] },
+      '"renamed_scales"',
+    ],
+    ["another garment's system", sized({ jacket: "AU/NZ" }), "a system this app"],
+    ["a garment missing", sized({ bra: undefined }), 'no "bra"'],
+    ["extra in sizes", sized({ sex: 1 }), '"sex"'],
+    ["a rename", { ...file, renamed_scales: [{ from: "Gym" }] }, 'no "to"'],
+    ["a name", { ...file, renamed_scales: [{ from: "", to: 1 }] }, "can't be read"],
     ["six types", oneWeek({ types: Array(6).fill("") }), "aren't for seven days"],
     ["type as a number", oneWeek({ types: Array(7).fill(1) }), "can't be read"],
     ["type without a name", planned({ day_types: [{ ...gym, name: " " }] }), "no name"],

@@ -1,5 +1,4 @@
 /** What a week's macros and their goals are worked out from, as in the terminal app. */
-import { scalesIn } from "./boxes";
 import { addDays, type Day } from "./days";
 import {
   type GoalWeight,
@@ -9,7 +8,8 @@ import {
   type TrendDay,
 } from "./model";
 import { showKcal, showRange } from "./numbers";
-import type { Days, Macros, Now, Settings, Week } from "./records";
+import type { Macros, Now, Records, Settings, Week } from "./records";
+import { scalesIn } from "./scales";
 
 export interface Basis {
   now: Now;
@@ -37,14 +37,13 @@ function trendFor(
  */
 export function findBasis(
   model: Model,
-  { goals, height_cm, macros }: Settings,
-  days: Days,
+  { settings: { goals, height_cm, macros }, days, renamed_scales }: Records,
   trend: readonly TrendDay[],
   week: Week | null,
   today: Day,
 ): Basis {
   const known = new Map([...days].filter(([day]) => day <= today));
-  const scale = scalesIn(known)[0] ?? null;
+  const scale = scalesIn(known, renamed_scales)[0] ?? null;
   const now = (week && trendFor(week, trend)) ?? trend[trend.length - 1];
   const until = [...trend.filter(({ date }) => date < now.date), now];
   const leanOn = (on: Day) => model.leanMass(until, known, macros, scale, on);

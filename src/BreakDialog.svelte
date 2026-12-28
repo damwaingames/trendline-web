@@ -1,9 +1,10 @@
 <script lang="ts">
-import CalendarDialog, { type CalendarChange } from "./CalendarDialog.svelte";
+import ChangeDialog, { type Change } from "./ChangeDialog.svelte";
 import { overlapping, withBreak, withoutBreak } from "./calendar";
 import { addDays, type Day, FIRST_DAY, isDay, LAST_DAY, showDay, today } from "./days";
 import Field from "./Field.svelte";
 import type { Break, Calendar } from "./records";
+import { saveCalendar } from "./storage";
 
 type Props = {
   /** The one to change, or null to add one. */
@@ -27,7 +28,7 @@ const show = ({ first, last }: Break) =>
   `${showDay(first, now)} to ${showDay(last, now)}`;
 const isPossible = (day: Day) => isDay(day) && day >= FIRST_DAY && day <= LAST_DAY;
 
-function read(): CalendarChange | null {
+function read(): Change | null {
   problems = {};
   if (!isPossible(first)) problems.first = "Choose a date from 1950 to 2099.";
   if (last && !isPossible(last)) problems.last = "Choose a date from 1950 to 2099.";
@@ -43,19 +44,19 @@ function read(): CalendarChange | null {
     return null;
   }
   return {
-    change: (calendar) => withBreak(calendar, next, old),
+    save: () => saveCalendar((calendar) => withBreak(calendar, next, old)),
     says: `Saved your break from ${show(next)}.`,
   };
 }
 </script>
 
-<CalendarDialog
+<ChangeDialog
   title={old ? "Change this break" : "Add a break"}
   {read}
   removal={old
     ? {
         question: `Remove your break from ${show(old)}? Targets you've accepted stay as they are.`,
-        change: (calendar) => withoutBreak(calendar, old),
+        save: () => saveCalendar((calendar) => withoutBreak(calendar, old)),
         says: `Removed your break from ${show(old)}.`,
       }
     : undefined}
@@ -79,4 +80,4 @@ function read(): CalendarChange | null {
     bind:problem={problems.last}
     bind:value={last}
   />
-</CalendarDialog>
+</ChangeDialog>

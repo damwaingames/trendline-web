@@ -10,6 +10,8 @@ With each weekly target, it can show protein, fat and carbs. You can set a goal 
 
 You can have more calories on some days, such as training days, and plan breaks from losing weight.
 
+It shows how your measurements have changed, and how your scale's body fat compares with the app's own estimate. If you choose a size system for a garment, it works out your size from your measurements.
+
 You can log weight, calories, macros, fibre, body fat and measurements, or import them from MacroFactor and Cronometer. You can also move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
 
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
@@ -44,6 +46,8 @@ uv run --locked --script scripts/people.py
 
 `tests/plan.json` has made-up people who use day types, breaks and past weeks, and what the terminal app shows them after each change. `scripts/plan.py` writes it, in the same way.
 
+`tests/body.json` has what the terminal app's Body screen shows made-up people, and the clothing size for lengths on, just under and just over every edge of its charts. `scripts/body.py` writes it, in the same way.
+
 `tests/macrofactor.xlsx` is a made-up file like the ones MacroFactor exports, and `tests/macrofactor.json` has what the terminal app reads from it. `scripts/macrofactor.py` writes both, in the same way.
 
 When the checks pass on `main`, GitHub Actions puts that build on <https://trendline.damwaingames.co.uk>.
@@ -64,7 +68,7 @@ Before launch, new features raise the middle number and fixes raise the last one
 
 The main screen asks for today's weight and yesterday's calories. "More" adds boxes for yesterday's macros and fibre, and today's body fat and measurements. It's still there once both are saved and the form is one line. "Another day" and each day in "Logged days" have the same boxes for one day.
 
-Body fat has a box for the scale used most recently, one for a DEXA and two for an estimate, which can be a range. "Another scale" adds one with its own name. If a day has readings from other scales, they have boxes too.
+Body fat has a box for the scale used most recently, one for a DEXA and two for an estimate, which can be a range. "Another scale" adds one with its own name, and the Body page can rename it. If a day has readings from other scales, they have boxes too.
 
 Settings has the unit for measurements. Everything is saved in kg and cm, and boxes show two decimals. What's saved only changes if what's in its box does, so opening a day or changing units never rounds anything.
 
@@ -112,7 +116,26 @@ The numbers match the terminal app's, with these differences:
 - The terminal app keeps suggesting a break until there is one. This one stops when someone presses "No break for now".
 - As above, accepted weeks keep their macros here.
 
-`src/calendar.ts` works out what kind of day each one is. `src/Plan.svelte` is the page, and `src/CalendarDialog.svelte` is what its three dialogs share.
+`src/calendar.ts` works out what kind of day each one is. `src/Plan.svelte` is the page. Its three dialogs share `src/ChangeDialog.svelte` with the one for renaming a scale.
+
+## Body
+
+This page is linked from settings, and from the main screen once someone has logged a measurement or any body fat. It has four parts:
+
+- The latest of each measurement, and how much it's changed since the time before and since the first time.
+- Waist to hip, waist to height and BMI, with the same changes. BMI uses the trend, not a single weigh-in. The last two need a height, which is in settings.
+- Clothing sizes for dresses, bras, trousers, shirts and jackets. Each one is off until someone chooses a size system for it in settings, and nothing about sizes shows until then. Past either end of a chart, it says "No size".
+- How each scale's body fat compares with an estimate that starts from the latest DEXA or estimate and follows their weight. It also compares the scale with each DEXA that has a reading from less than 7 days before or after.
+
+It doesn't call any of them normal, healthy or ideal, and there are no targets on it. People on a medically supervised diet see all of it.
+
+Renaming a scale there changes its name on past readings too. A scale can't have a name that another one has, whatever the capitals, as that would mix their readings. Accepted weeks keep the name the scale had then. Importing a file with the old name in it adds those readings as another scale, as it does in the terminal app.
+
+The app keeps a list of every rename, in backups too. It has two uses. If someone uses two scales on the same day, the list keeps the same one in use for macros after a rename. If another tab was open before a rename, what's typed there still goes to the right scale.
+
+The numbers match the terminal app's, but it lists the measurements that have nothing logged in one line instead of a row each.
+
+`src/measured.ts` works out the measurements, ratios and sizes, and `src/sizes.ts` has the size charts. The terminal app's `sizes.py` says where each chart was published. `src/compare.ts` compares the scales, `src/scales.ts` has what renaming one changes, and `src/Body.svelte` is the page.
 
 ## Working out a past week
 
@@ -171,9 +194,9 @@ The numbers match `trendline targets --from` in the terminal app, run in order, 
 
 ## Backup files
 
-A backup is a JSON file with the settings, every logged day, every accepted weekly target, and the day types and breaks. Weights are in kg, measurements in cm and food in g, all with every decimal. It isn't encrypted.
+A backup is a JSON file with the settings, every logged day, every accepted weekly target, the day types and breaks, and the scales that have been renamed. Weights are in kg, measurements in cm and food in g, all with every decimal. It isn't encrypted.
 
-`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` to `tests/backup-6.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements. In format 4, the settings have a unit for measurements. In format 5, they also have goals and what macros are worked out with, and an accepted week can have its macros. In format 6, there are also day types, changed dates and breaks, and an accepted week can have the type of each day.
+`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` to `tests/backup-7.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements. In format 4, the settings have a unit for measurements. In format 5, they also have goals and what macros are worked out with, and an accepted week can have its macros. In format 6, there are also day types, changed dates and breaks, and an accepted week can have the type of each day. In format 7, the settings also have a size system for each garment, and there's a list of renamed scales.
 
 ## Updates and offline use
 

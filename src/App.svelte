@@ -1,7 +1,8 @@
 <script lang="ts">
 import { tick } from "svelte";
 import Backup from "./Backup.svelte";
-import { changeUnits, type Typed } from "./boxes";
+import Body from "./Body.svelte";
+import { changeUnits, renameBoxes, type Typed } from "./boxes";
 import { hold } from "./busy";
 import Days from "./Days.svelte";
 import { today } from "./days";
@@ -14,6 +15,7 @@ import Past from "./Past.svelte";
 import Plan from "./Plan.svelte";
 import type { Confirming } from "./past";
 import Setup from "./Setup.svelte";
+import { renamesSince } from "./scales";
 import { askToKeep, deletePlaceholder, readAll, type Saved } from "./storage";
 import { keepUpdated } from "./updates";
 
@@ -40,6 +42,7 @@ const TITLES = {
   import: "Import",
   past: "What trendline would have said",
   plan: "Day types and breaks",
+  body: "Body",
   week: "Work out a past week",
 };
 const way = $derived(wayToInstall());
@@ -54,6 +57,7 @@ const page = $derived.by(() => {
   if (hash === "#past") return "past";
   if (hash === "#plan") return "plan";
   if (hash === "#week") return "week";
+  if (hash === "#body") return "body";
   return hash === "#import" ? "import" : "home";
 });
 const latest_kg = $derived(
@@ -65,9 +69,12 @@ const latest_kg = $derived(
 
 async function refresh() {
   try {
-    const before = saved?.settings;
+    const before = saved;
     saved = await readAll();
-    if (before && saved.settings) changeUnits(typed, before, saved.settings);
+    if (before?.settings && saved.settings) {
+      changeUnits(typed, before.settings, saved.settings);
+      renameBoxes(typed, renamesSince(before.renamed_scales, saved.renamed_scales));
+    }
     unsaved = "";
   } catch (error) {
     unsaved =
@@ -130,7 +137,8 @@ start();
   {:else if page === "days" ||
     page === "backup" ||
     page === "import" ||
-    page === "plan"}
+    page === "plan" ||
+    page === "body"}
     <a class="button quiet" href="#home">Back</a>
   {:else if page === "past" || page === "week"}
     <a class="button quiet" href="#days">Back</a>
@@ -170,7 +178,13 @@ start();
       onchanged={refresh}
     />
   {:else if page === "days" && saved.settings}
-    <Days days={saved.days} settings={saved.settings} {model} onchanged={refresh} />
+    <Days
+      days={saved.days}
+      renamed_scales={saved.renamed_scales}
+      settings={saved.settings}
+      {model}
+      onchanged={refresh}
+    />
   {:else if page === "past" && saved.settings}
     <Past
       days={saved.days}
@@ -189,6 +203,8 @@ start();
     <EarlierWeek {...saved} settings={saved.settings} {model} onchanged={refresh} />
   {:else if page === "plan" && saved.settings}
     <Plan {...saved} settings={saved.settings} {model} onchanged={refresh} />
+  {:else if page === "body" && saved.settings}
+    <Body {...saved} settings={saved.settings} {model} onchanged={refresh} />
   {:else if page === "backup"}
     <Backup
       {saved}
@@ -224,6 +240,7 @@ start();
         {#if saved.settings?.plan.kind === "own"}
           <a class="button quiet" href="#plan">Day types and breaks</a>
         {/if}
+        <a class="button quiet" href="#body">Body</a>
         <a class="button quiet" href="#backup">Back up or restore</a>
         <a class="button quiet" href="#import">Import entries</a>
       </p>

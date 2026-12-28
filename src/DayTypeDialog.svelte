@@ -1,9 +1,10 @@
 <script lang="ts">
-import CalendarDialog, { type CalendarChange } from "./CalendarDialog.svelte";
+import ChangeDialog, { type Change } from "./ChangeDialog.svelte";
 import { isSameName, WEEKDAYS, withoutType, withType } from "./calendar";
 import Field from "./Field.svelte";
 import { readExtra, typedNumber } from "./numbers";
 import type { Calendar, DayType } from "./records";
+import { saveCalendar } from "./storage";
 
 type Props = {
   /** The one to change, or null to add one. */
@@ -26,7 +27,7 @@ let weekdays = $state(
 );
 let problems = $state<{ name?: string; extra?: string }>({});
 
-function read(): CalendarChange | null {
+function read(): Change | null {
   problems = {};
   const chosen = name.trim();
   if (!chosen) problems.name = "Give it a name, like Training.";
@@ -42,19 +43,19 @@ function read(): CalendarChange | null {
   if (problems.name || "problem" in kcal) return null;
   const next = { name: chosen, extra_kcal: kcal.value, weekdays: [...weekdays] };
   return {
-    change: (calendar) => withType(calendar, old?.name ?? null, next),
+    save: () => saveCalendar((calendar) => withType(calendar, old?.name ?? null, next)),
     says: `Saved ${chosen}.`,
   };
 }
 </script>
 
-<CalendarDialog
+<ChangeDialog
   title={old ? `Change ${old.name}` : "Add a day type"}
   {read}
   removal={old
     ? {
         question: `Remove ${old.name}? It also goes from your usual week, and from any dates you changed to it. Targets you've accepted stay as they are.`,
-        change: (calendar) => withoutType(calendar, old.name),
+        save: () => saveCalendar((calendar) => withoutType(calendar, old.name)),
         says: `Removed ${old.name}.`,
       }
     : undefined}
@@ -90,4 +91,4 @@ function read(): CalendarChange | null {
       {/each}
     </div>
   </fieldset>
-</CalendarDialog>
+</ChangeDialog>

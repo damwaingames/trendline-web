@@ -1,0 +1,100 @@
+<script lang="ts">
+import { today } from "./days";
+import { labelOf } from "./describe";
+import {
+  type Missing,
+  measuredLengths,
+  measuredRatios,
+  type Row,
+  rowFor,
+  sizeRows,
+} from "./measured";
+import type { Model } from "./model";
+import { showList } from "./numbers";
+import { LENGTHS, type Records } from "./records";
+import ScaleReport from "./ScaleReport.svelte";
+import { scalesIn } from "./scales";
+
+type Props = Records & { model: Model; onchanged: () => Promise<void> };
+let { settings, days, renamed_scales, model, onchanged }: Props = $props();
+const id = $props.id();
+const now = today();
+
+const trend = $derived(model.trend(days, settings.guess_kcal));
+const lengths = $derived(measuredLengths(days, settings));
+const measured = $derived(lengths.filter(({ values }) => values.length));
+const missing = $derived(
+  LENGTHS.filter((_, n) => !lengths[n].values.length).map(labelOf),
+);
+const ratios = $derived(measuredRatios(days, trend, settings));
+const sizes = $derived(sizeRows(days, settings, now));
+const scales = $derived(scalesIn(days, renamed_scales));
+</script>
+
+{#snippet list(rows: (Row | Missing)[])}
+  <ul class="days">
+    {#each rows as row (row.name)}
+      <li>
+        <div class="row">
+          <span class="day">{row.name}</span>
+          {#if "needs" in row}
+            <span class="more"><span class="part">{row.needs}</span></span>
+          {:else}
+            <span>{row.latest}</span>
+            <span class="more">
+              {#each [row.day, ...row.changes] as part}
+                <span class="part">{part}</span>
+              {/each}
+            </span>
+          {/if}
+        </div>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
+<section class="card" aria-labelledby="{id}-lengths">
+  <h2 id="{id}-lengths">Measurements</h2>
+  {#if measured.length}
+    {@render list(measured.map((each) => rowFor(each, now)))}
+    {#if missing.length}
+      <p class="note">Not measured yet: {showList(missing)}.</p>
+    {/if}
+  {:else}
+    <p>
+      Nothing's measured yet. To add something, use More on the
+      <a href="#home">main screen</a>.
+    </p>
+  {/if}
+</section>
+
+{#if measured.length || settings.height_cm !== null}
+  <section class="card" aria-labelledby="{id}-ratios">
+    <h2 id="{id}-ratios">Ratios and BMI</h2>
+    {@render list(ratios.map((each) => rowFor(each, now)))}
+    {#if settings.height_cm === null}
+      <p><a href="#settings">Add your height in settings</a></p>
+    {/if}
+  </section>
+{/if}
+
+{#if sizes.length}
+  <section class="card" aria-labelledby="{id}-sizes">
+    <h2 id="{id}-sizes">Clothing sizes</h2>
+    <p>These are only a guide, as brands cut clothes differently.</p>
+    {@render list(sizes)}
+  </section>
+{/if}
+
+{#if scales.length}
+  <ScaleReport
+    {scales}
+    {days}
+    {renamed_scales}
+    {settings}
+    {trend}
+    {model}
+    {now}
+    {onchanged}
+  />
+{/if}

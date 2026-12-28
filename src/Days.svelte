@@ -6,16 +6,17 @@ import { summaryOf } from "./describe";
 import Field from "./Field.svelte";
 import type { Model } from "./model";
 import { showKcal, showWeight } from "./numbers";
-import { type Days, NOTHING, type Settings } from "./records";
+import { type Days, NOTHING, type Rename, type Settings } from "./records";
 import ShowMore, { MORE } from "./ShowMore.svelte";
 
 type Props = {
   days: Days;
+  renamed_scales: readonly Rename[];
   settings: Settings;
   model: Model;
   onchanged: () => Promise<void>;
 };
-let { days, settings, model, onchanged }: Props = $props();
+let { days, renamed_scales, settings, model, onchanged }: Props = $props();
 const now = today();
 
 let shown = $state(MORE);
@@ -162,5 +163,13 @@ async function closed(done: string) {
 </section>
 
 {#if open}
-  <DayDialog day={open.day} {days} {settings} {model} {onchanged} onclose={closed} />
+  <DayDialog
+    day={open.day}
+    {days}
+    {renamed_scales}
+    {settings}
+    {model}
+    {onchanged}
+    onclose={closed}
+  />
 {/if}

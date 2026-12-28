@@ -35,6 +35,7 @@ import {
   NO_CALENDAR,
   type Now,
   type OwnPlan,
+  type Span,
   type Week,
 } from "./records";
 
@@ -97,6 +98,8 @@ export interface LeanNow extends Lean {
   kg: number;
   each_kg: number[];
   each_share: number[];
+  /** What the reading said. */
+  percent: Span;
 }
 
 const GOALS = ["weight_kg", "bmi", "body_fat"] as const;
@@ -385,6 +388,7 @@ export async function loadModel() {
       );
       if (!used) return null;
       const [low_kg, high_kg] = found.range_kg;
+      const [low, high] = found.used_range;
       return {
         method: used.method,
         device: used.device,
@@ -394,7 +398,32 @@ export async function loadModel() {
         high_kg,
         each_kg: found.lean_kg,
         each_share: found.lean_share,
+        percent: { low, high },
       };
+    },
+
+    /** What it was or will be at another weight, in kg, going by a DEXA or an estimate. */
+    leanAt(
+      { method, day, percent }: LeanNow,
+      { lean_loss }: MacroSettings,
+      then_kg: number,
+      kg: number,
+    ): number {
+      const found = core.tl_lean_mass({
+        first_day: toNumber(day),
+        trend_kg: [then_kg, kg],
+        today: toNumber(day),
+        lean_loss: [lean_loss.low, lean_loss.high],
+        use_scale: false,
+        scale: 0,
+        reading_day: [toNumber(day)],
+        reading_method: [METHODS[method]],
+        reading_scale: [0],
+        reading_low: [percent.low],
+        reading_high: [percent.high],
+      });
+      if (!found) throw new Error("This needs a DEXA or an estimate");
+      return found.middle_kg;
     },
 
     /** Each goal that can be worked out, from what they weighed and how much was lean. */

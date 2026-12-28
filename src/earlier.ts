@@ -38,17 +38,18 @@ export function missingFor({ settings, days }: Records, start: Day): Missing | n
 /** null on a supervised diet, as their care team sets their targets. */
 export function weekFor(
   model: Model,
-  { settings, days, weeks, calendar }: Records,
+  records: Records,
   start: Day,
   today: Day,
 ): Week | null {
+  const { settings, days, weeks, calendar } = records;
   if (settings.plan.kind === "supervised") return null;
   const known = loggedBy(days, start);
   const trend = model.trend(known, settings.guess_kcal);
   const plan = planOn(calendar, settings.plan, start);
   const given = weeks.filter((week) => isPossible(week, today));
   const week = model.weekFrom(trend, known, plan, given, start, start, calendar);
-  const basis = findBasis(model, settings, days, trend, week, start);
+  const basis = findBasis(model, records, trend, week, start);
   return { ...week, ...macrosFrom(basis, settings) };
 }
 

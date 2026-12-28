@@ -1,20 +1,19 @@
 <script lang="ts">
 import { onMount, type Snippet, tick } from "svelte";
 import { hold } from "./busy";
-import type { Calendar } from "./records";
-import { saveCalendar } from "./storage";
+import { whyNotSaved } from "./saving";
 
 /** What to do, and what to say once it's done. */
-export interface CalendarChange {
-  change: (calendar: Calendar) => Calendar;
+export interface Change {
+  save: () => Promise<void>;
   says: string;
 }
 type Props = {
   title: string;
   /** null if something in the fields is wrong. */
-  read: () => CalendarChange | null;
+  read: () => Change | null;
   /** Only for something that's already saved. */
-  removal?: CalendarChange & { question: string };
+  removal?: Change & { question: string };
   children: Snippet;
   onchanged: () => Promise<void>;
   /** What was done, if anything. It's only announced if it's shown after this closes. */
@@ -36,12 +35,12 @@ onMount(() => {
   return hold();
 });
 
-async function make({ change, says }: CalendarChange) {
+async function make({ save, says }: Change) {
   failed = "";
   try {
-    await saveCalendar(change);
-  } catch {
-    failed = "This couldn't be saved. What you chose is still here.";
+    await save();
+  } catch (error) {
+    failed = await whyNotSaved(error, "What you chose is still here.", onchanged);
     return;
   }
   await onchanged();

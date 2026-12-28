@@ -14,11 +14,12 @@ import {
 
 test.beforeEach(({ page }) => page.clock.setFixedTime(on(0)));
 
-/** Opens settings and both of the parts that start closed. */
+/** Opens settings and all of the parts that start closed. */
 async function openSettings(page: Page) {
   await page.goto("/#settings");
   await page.getByText("Goal weight, BMI or body fat").click();
   await page.getByText("Protein, fat, carbs and fibre").click();
+  await page.getByText("Height and clothing sizes", { exact: true }).click();
 }
 const settingsIn = async (page: Page) =>
   (await database(page)).settings.find((one) => typeof one === "object");
@@ -111,7 +112,6 @@ test("opens a part with a mistake in it, and says what's wrong", async ({ page }
   const wrong: [string, string, string][] = [
     ["Goal weight", "700", "Weight has to be above 0 and under 700 kg."],
     ["Goal BMI", "0", "This has to be above 0."],
-    ["Height", "500", "Height has to be above 0 and under 500 cm."],
     ["Goal body fat", "", "Type the lower number of the range here."],
     ["Goal body fat, up to", "25", ""],
     ["Protein", "2", ""],
@@ -119,6 +119,7 @@ test("opens a part with a mistake in it, and says what's wrong", async ({ page }
     ["Least fat", "-1", "This has to be 0 or more."],
     ["Fibre", "lots", "Type a number, like 31.5."],
     ["Share that isn't fat", "0", "This has to be above 0% and under 100%."],
+    ["Height", "500", "Height has to be above 0 and under 500 cm."],
   ];
   for (const [label, text] of wrong) {
     await page.getByLabel(label, { exact: true }).fill(text);
@@ -159,7 +160,7 @@ test("shows no goals or macros of its own on a care team's diet, and keeps the s
   await page.goto("/#settings");
   await page.getByRole("checkbox", { name: /medical supervision/ }).check();
   await page.getByLabel("Daily target from your care team").fill("800");
-  await expect(page.locator("summary")).toHaveCount(0);
+  await expect(page.locator("summary")).toHaveText(["Height and clothing sizes"]);
   await save(page);
   const target = card(page, "This week's target");
   await expect(target).toContainText("800 kcal a day");

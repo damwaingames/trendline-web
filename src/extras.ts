@@ -1,4 +1,4 @@
-/** What's in the boxes for goals and macros in settings, before it's been checked. */
+/** What's in the boxes for everything else in settings, before it's been checked. */
 import {
   type Read,
   readAbove,
@@ -8,9 +8,9 @@ import {
   typedAmount,
   typedNumber,
 } from "./numbers";
-import { type Settings, type Span, UNTOUCHED, type Units } from "./records";
+import { type Settings, type Sizes, type Span, UNTOUCHED, type Units } from "./records";
 
-export type Extras = Pick<Settings, "height_cm" | "goals" | "macros">;
+export type Extras = Pick<Settings, "height_cm" | "goals" | "macros" | "sizes">;
 
 /** These have a unit. `is` is what `text` stands for, down to every decimal. */
 type Measured = "goal_weight" | "height";
@@ -23,6 +23,7 @@ export type ExtraBox =
   Measured | "bmi" | "fat_floor" | "fibre" | `${Range}_low` | `${Range}_high`;
 export type TypedExtras = Record<ExtraBox, string> & {
   use_scale: boolean;
+  sizes: Sizes;
   exact: Record<Measured, Exact>;
 };
 export type ExtraProblems = Partial<Record<ExtraBox, string>>;
@@ -34,7 +35,7 @@ const exactly = (name: Measured, is: number | null, units: Units): Exact => ({
 });
 
 export function typedExtras(
-  { height_cm, goals, macros }: Extras,
+  { height_cm, goals, macros, sizes }: Extras,
   units: Units,
 ): TypedExtras {
   const exact = {
@@ -57,6 +58,7 @@ export function typedExtras(
     lean_loss_low: typedNumber(macros.lean_loss.low),
     lean_loss_high: high(macros.lean_loss),
     use_scale: macros.use_scale,
+    sizes: { ...sizes },
   };
 }
 
@@ -86,11 +88,21 @@ export function changeExtraUnits(typed: TypedExtras, from: Units, to: Units) {
   }
 }
 
-/** Everything in the boxes. A blank one is what it was before anyone touched it. */
-export function readExtras(
+/** Height and sizes, which are for everyone. */
+export function readBody(
   typed: TypedExtras,
   units: Units,
-): { extras: Extras } | { problems: ExtraProblems } {
+): { body: Pick<Extras, "height_cm" | "sizes"> } | { problems: ExtraProblems } {
+  const height = readMeasured(typed, "height", units);
+  if ("problem" in height) return { problems: { height: height.problem } };
+  return { body: { height_cm: height.value, sizes: { ...typed.sizes } } };
+}
+
+/** Goals and macros. A blank box is what it was before anyone touched it. */
+export function readAims(
+  typed: TypedExtras,
+  units: Units,
+): { aims: Pick<Extras, "goals" | "macros"> } | { problems: ExtraProblems } {
   const problems: ExtraProblems = {};
   function found<Value>(box: ExtraBox, read: Found<Value>, otherwise: Value): Value {
     if ("value" in read) return read.value;
@@ -116,8 +128,7 @@ export function readExtras(
     return { low, high: high ?? low };
   }
   const start = UNTOUCHED.macros;
-  const extras: Extras = {
-    height_cm: found("height", readMeasured(typed, "height", units), null),
+  const aims = {
     goals: {
       weight_kg: found("goal_weight", readMeasured(typed, "goal_weight", units), null),
       bmi: one("bmi", readAbove, null),
@@ -131,5 +142,5 @@ export function readExtras(
       use_scale: typed.use_scale,
     },
   };
-  return Object.keys(problems).length ? { problems } : { extras };
+  return Object.keys(problems).length ? { problems } : { aims };
 }

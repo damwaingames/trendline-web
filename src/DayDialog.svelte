@@ -4,20 +4,22 @@ const EVERYTHING = "everything";
 
 <script lang="ts">
 import { onMount, tick, untrack } from "svelte";
-import { boxesFor, changeUnits, type Typed } from "./boxes";
+import { boxesFor, changeUnits, renameBoxes, type Typed } from "./boxes";
 import { hold } from "./busy";
 import Choices from "./Choices.svelte";
 import { addDays, type Day, FIRST_DAY, showDay, today } from "./days";
 import { detailsOf, inTitle, partsOf } from "./describe";
 import EntryForm from "./EntryForm.svelte";
 import type { Model } from "./model";
-import { type Days, NOTHING, type Settings } from "./records";
+import { type Days, NOTHING, type Rename, type Settings } from "./records";
+import { areRenamed, renamesSince } from "./scales";
 import { removeDay, saveDays } from "./storage";
 
 type Props = {
   /** The day to open, or null to choose one. */
   day: Day | null;
   days: Days;
+  renamed_scales: readonly Rename[];
   settings: Settings;
   model: Model;
   /** Resolves once `days` has what was saved. */
@@ -25,7 +27,8 @@ type Props = {
   /** What was done, if anything. It's only announced if it's shown after this closes. */
   onclose: (done: string) => void;
 };
-let { day, days, settings, model, onchanged, onclose }: Props = $props();
+let { day, days, renamed_scales, settings, model, onchanged, onclose }: Props =
+  $props();
 const id = $props.id();
 const now = today();
 
@@ -52,12 +55,20 @@ const parts = $derived(partsOf(logged));
 const possible = $derived(day !== null || (on >= FIRST_DAY && on <= now));
 
 // svelte-ignore state_referenced_locally
-let units = settings;
-// Another tab can change the units while this is open.
+let [units, renamed] = [settings, renamed_scales];
+// Another tab can change the units, or a scale's name, while this is open.
 $effect.pre(() => {
-  const next = settings;
-  untrack(() => changeUnits(typed, units, next));
-  units = next;
+  const [next, names] = [settings, renamed_scales];
+  untrack(() => {
+    changeUnits(typed, units, next);
+    renameBoxes(typed, renamesSince(renamed, names));
+    // What they chose to remove has its scale's old name, which can be another's now.
+    if (removing && part !== EVERYTHING && areRenamed(renamed, names)) {
+      part = null;
+      problem = "A scale has a new name now. Choose what to remove again.";
+    }
+  });
+  [units, renamed] = [next, names];
 });
 
 onMount(() => {
@@ -92,8 +103,14 @@ async function keepIt() {
 
 async function remove() {
   const chosen = parts.find(({ name }) => name === part);
+  if (!chosen && part !== EVERYTHING) {
+    problem = "Choose what to remove.";
+    return;
+  }
   try {
-    await (chosen ? saveDays(new Map([[on, chosen.change]])) : removeDay(on));
+    await (chosen
+      ? saveDays(new Map([[on, chosen.change]]), renamed_scales)
+      : removeDay(on));
   } catch {
     problem = "This couldn't be removed.";
     return;
@@ -137,7 +154,7 @@ async function remove() {
   </p>
   <p class="status" role="status">{status}</p>
   {#if removing}
-    {#if parts.length > 1}
+    {#if parts.length > 1 || part !== EVERYTHING}
       <Choices
         label="What to remove"
         options={[EVERYTHING, ...parts.map(({ name }) => name)].map((value) => ({
@@ -147,7 +164,9 @@ async function remove() {
         bind:value={part}
       />
     {/if}
-    <p>Remove {part} logged for {showDay(on, now)}?</p>
+    {#if part}
+      <p>Remove {part} logged for {showDay(on, now)}?</p>
+    {/if}
     <div class="buttons">
       <button type="button" onclick={remove}>Remove</button>
       <button type="button" class="quiet" bind:this={keep} onclick={keepIt}>
@@ -165,10 +184,12 @@ async function remove() {
       kcalLabel="Calories"
       kcalOn={on}
       {days}
+      {renamed_scales}
       {settings}
       {model}
       bind:typed
       bind:more
+      refresh={onchanged}
       onsaved={() => changed("Saved")}
       ondone={() => dialog.close()}
       onnext={on < now ? moveOn : undefined}

@@ -54,12 +54,13 @@ async function open(page: Page, day: number, changes: object = {}) {
   await page.clock.setFixedTime(on(day));
   await restore(page, {
     app: "trendline",
-    format: 6,
+    format: 7,
     made: date(day),
     settings,
     days: losing(day),
     weeks: [],
     calendar: noCalendar,
+    renamed_scales: [],
     ...changes,
   });
 }
@@ -253,8 +254,27 @@ test("keeps what two tabs change at once, and refuses what no longer fits", asyn
   await press(page, "Save");
   await expect(dialog(page)).toBeHidden();
   await press(other, "Save");
-  await expect(announced(other)).toContainText("couldn't be saved");
+  await expect(announced(other)).toHaveText(/^This overlaps another break/);
   expect(await kept(page)).toMatchObject({ breaks: { length: 3 } });
+  // It's read the other one by now, so it can say which.
+  await press(other, "Save");
+  await expect(problems(other)).toHaveText(
+    "This overlaps your break from Sat 14 February to Fri 27 February.",
+  );
+  await press(other, "Cancel");
+
+  // Now it's choosing a day type that's gone.
+  await press(other, /^Thu 5 February/);
+  await dialog(other).getByRole("radio", { name: "Gym" }).check();
+  await press(page, /^Gym/);
+  await press(page, "Remove");
+  await press(page, "Remove");
+  await expect(dialog(page)).toBeHidden();
+  const without = await kept(page);
+  await press(other, "Save");
+  await expect(announced(other)).toHaveText(/^Gym isn't one of your day types/);
+  await expect(dialog(other).getByRole("radio", { name: "Gym" })).toHaveCount(0);
+  expect(await kept(page)).toEqual(without);
 });
 
 test("asks again if another tab moves a day type before they accept", async ({

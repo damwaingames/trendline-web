@@ -1,6 +1,7 @@
 <script lang="ts">
 import { tick } from "svelte";
 import AimFields from "./AimFields.svelte";
+import BodyFields from "./BodyFields.svelte";
 import { hold } from "./busy";
 import Choices from "./Choices.svelte";
 import { today } from "./days";
@@ -8,7 +9,8 @@ import ExtraFields from "./ExtraFields.svelte";
 import {
   changeExtraUnits,
   type ExtraProblems,
-  readExtras,
+  readAims,
+  readBody,
   typedExtras,
 } from "./extras";
 import Field from "./Field.svelte";
@@ -86,18 +88,24 @@ function read(): { found: Settings | null; weight_kg: number | null } {
     if ("plan" in chosen) plan = chosen.plan;
     else Object.assign(problems, chosen.problems);
   }
-  // A care team's diet has no boxes for these, so they stay as they were.
+  // A care team's diet has no boxes for goals and macros, so they stay as they were.
+  const { goals, macros } = old ?? UNTOUCHED;
   const more = supervised
-    ? { extras: old ?? UNTOUCHED }
-    : readExtras(extras, { unit, length_unit });
-  extraProblems = "problems" in more ? more.problems : {};
+    ? { aims: { goals, macros } }
+    : readAims(extras, { unit, length_unit });
+  const body = readBody(extras, { unit, length_unit });
+  extraProblems = {
+    ...("problems" in more && more.problems),
+    ...("problems" in body && body.problems),
+  };
   const right = Object.keys(problems).length === 0;
-  if (!right || !plan || "problems" in more) return { found: null, weight_kg };
+  if (!right || !plan || "problems" in more || "problems" in body) {
+    return { found: null, weight_kg };
+  }
   // Setup doesn't ask, so it goes by the unit for weight.
   const lengths = old ? length_unit : unit === "lb" ? "in" : "cm";
-  const { height_cm, goals, macros } = more.extras;
   return {
-    found: { unit, length_unit: lengths, guess_kcal, plan, height_cm, goals, macros },
+    found: { unit, length_unit: lengths, guess_kcal, plan, ...body.body, ...more.aims },
     weight_kg,
   };
 }
@@ -205,6 +213,14 @@ async function submit(event: SubmitEvent) {
 
   {#if old && !supervised}
     <ExtraFields
+      bind:typed={extras}
+      bind:problems={extraProblems}
+      units={{ unit, length_unit }}
+    />
+  {/if}
+
+  {#if old}
+    <BodyFields
       bind:typed={extras}
       bind:problems={extraProblems}
       units={{ unit, length_unit }}
