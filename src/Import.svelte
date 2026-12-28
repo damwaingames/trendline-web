@@ -135,7 +135,7 @@ function next(history: History): typeof step {
     return {
       is: "choosing between",
       title: "Add your body fat estimates?",
-      text: `It has ${showReadings(estimates, "body fat estimate")}, that you made by eye in MacroFactor. When this app has targets for protein, fat and carbs, these can change them.`,
+      text: `It has ${showReadings(estimates, "body fat estimate")}, that you made by eye in MacroFactor. These can change your protein, fat and carbs, and your goals.`,
       answers: [
         { label: "Add them", history: giveEstimates(history, true) },
         { label: "Leave them out", history: giveEstimates(history, false) },

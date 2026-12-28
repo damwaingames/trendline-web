@@ -6,6 +6,8 @@ What you log is only saved on your device, so save a backup now and then. It nev
 
 It works without a connection after your first visit, and you can install it. On an iPhone, iPad or Mac, the installed app doesn't share entries with Safari, so the app has steps for moving them.
 
+With each weekly target, it can show protein, fat and carbs. You can set a goal weight, BMI or body fat.
+
 You can log weight, calories, macros, fibre, body fat and measurements, or import them from MacroFactor and Cronometer. You can also move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
 
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
@@ -33,6 +35,8 @@ uv run --locked --script scripts/people.py
 ```
 
 `tests/history.csv` is a file of made-up entries that the terminal app exported, and `tests/history.json` has what it shows for them. `scripts/history.py` writes both, in the same way. It only opens a temporary folder, never your own data.
+
+`tests/macros.json` has the macros and goals that the terminal app shows made-up people, as they log more and change their settings. `scripts/macros.py` writes it, in the same way.
 
 `tests/past.json` has made-up histories, and what the terminal app's `trendline targets --from` says about each week when it's run in order. `scripts/past.py` writes it, in the same way.
 
@@ -63,6 +67,29 @@ Settings has the unit for measurements. Everything is saved in kg and cm, and bo
 "Logged days" also shows days with nothing logged, back to the first entry, except in gaps of over a year. "Go to a date" works for any day from 1950 on.
 
 `src/boxes.ts` has what each box shows and reads what's typed in them. `src/EntryForm.svelte` is the form, and `src/MoreFields.svelte` has the boxes that "More" adds.
+
+## Macros and goals
+
+A weekly target comes with grams of protein, fat and carbs once there's something to work them out from. The app uses the first of these it finds:
+
+1. The latest DEXA or estimate. If they're from the same day, it uses the DEXA.
+2. The average from the scale used most recently, over 7 days.
+3. The goal weight, or the goal BMI if there's no goal weight.
+
+Protein and fat are per kg of fat-free mass, or of the goal weight. Carbs are the calories left. Each has a starting value in settings, the same as the terminal app's: 1.8 g of protein, at least 0.6 g of fat, and 15 to 25% of any weight lost or gained not being fat. A fibre target only shows if someone sets one.
+
+An accepted week keeps the macros it was accepted with, whatever is set or logged afterwards. If those would now be different, the main screen shows the new ones under the week's target with a button to use them. The calories stay the same. It doesn't offer new ones when only the scale's average has moved or a different scale was used, as that can happen most days. Weeks accepted before 0.9.0 have none until someone presses the button.
+
+Goals show on the main screen as weights. None of them change the calories. With a goal body fat set, a goal weight or BMI is called a milestone.
+
+People on a medically supervised diet see no macros or goals. Any they had set are kept, and come back if they untick the box.
+
+The numbers match the terminal app's, with these differences:
+
+- The terminal app works out macros again each time it's opened, so they can change during a week.
+- In the terminal app, people choose which scale to use. This one goes by the latest reading.
+
+`src/basis.ts` works out what macros and goals are based on. `src/extras.ts` reads the boxes in settings, and `src/ExtraFields.svelte` shows them. `src/MacroList.svelte` and `src/Goals.svelte` are on the main screen.
 
 ## Importing and exporting
 
@@ -115,7 +142,7 @@ The numbers match `trendline targets --from` in the terminal app, run in order, 
 
 A backup is a JSON file with the settings, every logged day and every accepted weekly target. Weights are in kg, measurements in cm and food in g, all with every decimal. It isn't encrypted.
 
-`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` to `tests/backup-4.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements. In format 4, the settings have a unit for measurements.
+`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` to `tests/backup-5.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements. In format 4, the settings have a unit for measurements. In format 5, they also have goals and what macros are worked out with, and an accepted week can have its macros.
 
 ## Updates and offline use
 

@@ -19,6 +19,7 @@ let model = $state.raw<Model>();
 let saved = $state.raw<Saved>();
 let unsaved = $state("");
 let unloaded = $state("");
+let isSlow = $state(false);
 // The main screen's day, and what's typed there for it. They're kept here so that looking
 // at another page doesn't lose what's typed, or move it to another day.
 let now = $state(today());
@@ -71,6 +72,10 @@ async function refresh() {
 }
 
 async function start() {
+  // Firefox can take 15 seconds after an update, if it reloaded another tab too.
+  setTimeout(() => {
+    isSlow = true;
+  }, 3000);
   deletePlaceholder();
   await refresh();
   if (saved?.settings) askToKeep();
@@ -141,6 +146,11 @@ start();
     <p role="alert">{unsaved || unloaded}</p>
   {:else if !saved || !model}
     <p>Opening…</p>
+    <p role="status">
+      {isSlow
+        ? "This can take around 20 seconds after an update. It'll open by itself."
+        : ""}
+    </p>
   {:else if page === "home" && saved.settings}
     <Home
       {...saved}

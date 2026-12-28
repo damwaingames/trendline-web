@@ -13,13 +13,27 @@ import {
   TL_LIMIT_NONE,
   TL_LIMIT_RESULTS,
   TL_LIMIT_TOO_FAST,
+  TL_METHOD_DEXA,
+  TL_METHOD_EYE,
+  TL_METHOD_SCALE,
   TL_PHASE_BULKING,
   TL_PHASE_CUTTING,
   TL_PHASE_MAINTENANCE,
 } from "trendline-core";
 import url from "trendline-core/trendline_core.wasm?url";
 import { addDays, type Day, daysBetween } from "./days";
-import { aimOf, type Days, type Limit, type OwnPlan, type Week } from "./records";
+import {
+  aimOf,
+  type Days,
+  type Goals,
+  type Lean,
+  type Limit,
+  type MacroSettings,
+  type Macros,
+  type Now,
+  type OwnPlan,
+  type Week,
+} from "./records";
 
 const PHASES = {
   lose: TL_PHASE_CUTTING,
@@ -33,7 +47,12 @@ const LIMITS: Record<number, Limit | null> = {
   [TL_LIMIT_TOO_FAST]: "too fast",
   [TL_LIMIT_FLOOR]: "floor",
 };
-const KCAL_PER_KG = 7700;
+const METHODS = {
+  dexa: TL_METHOD_DEXA,
+  eye: TL_METHOD_EYE,
+  scale: TL_METHOD_SCALE,
+} as const;
+export const KCAL_PER_KG = 7700;
 /** TDEE is still mostly a guess if it's less certain than this, in kcal. */
 const MOSTLY_GUESS_SD = 250;
 // There are no day types yet, so no day gets more than another.
@@ -69,6 +88,32 @@ export interface Tdee {
   low: number;
   high: number;
   mostly_guess: boolean;
+}
+
+/** Fat-free mass, with each way it could have changed since the reading. */
+export interface LeanNow extends Lean {
+  /** Halfway between the least and the most. */
+  kg: number;
+  each_kg: number[];
+  each_share: number[];
+}
+
+const GOALS = ["weight_kg", "bmi", "body_fat"] as const;
+/** A goal as a weight. The ends are the same unless it's for body fat. */
+export interface GoalWeight {
+  is: keyof Goals;
+  low_kg: number;
+  high_kg: number;
+  /** It's on the way to a goal for body fat. */
+  milestone: boolean;
+}
+
+/** Grams a day. Protein and carbs go from the least to the most. */
+export interface Grams {
+  protein: number[];
+  /** The least. */
+  fat: number;
+  carbs: number[];
 }
 
 const hasTdee = (days: Days, guess: number | null) =>
@@ -144,6 +189,7 @@ export async function loadModel() {
       limit: LIMITS[planned.limit],
       without_kcal: planned.without,
       change_kg: ((planned.target - now.tdee) * 7) / KCAL_PER_KG,
+      now: { date: now.date, trend_kg: now.trend_kg },
     };
   }
 
@@ -258,6 +304,96 @@ export async function loadModel() {
         start: toNumber(start),
         since: toNumber(since),
       });
+    },
+
+    /**
+     * Fat-free mass at the end of the trend, from the newest DEXA or estimate and how much
+     * their weight has changed since. Without one, it's from the average of `scale` over
+     * the 7 days up to `on`.
+     */
+    leanMass(
+      trend: readonly Now[],
+      days: Days,
+      { lean_loss, use_scale }: MacroSettings,
+      scale: string | null,
+      on: Day,
+    ): LeanNow | null {
+      const readings = [...days]
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .flatMap(([date, { body_fat = [] }]) =>
+          body_fat.map((fat) => ({ ...fat, date })),
+        );
+      const found = core.tl_lean_mass({
+        first_day: toNumber(trend[0].date),
+        trend_kg: trend.map(({ trend_kg }) => trend_kg),
+        today: toNumber(on),
+        lean_loss: [lean_loss.low, lean_loss.high],
+        use_scale,
+        // Only whether each one is theirs matters, and a name can be empty.
+        scale: 0,
+        reading_day: readings.map(({ date }) => toNumber(date)),
+        reading_method: readings.map(({ method }) => METHODS[method]),
+        reading_scale: readings.map(({ device }) => (device === scale ? 0 : 1)),
+        reading_low: readings.map(({ low }) => low),
+        reading_high: readings.map(({ high }) => high),
+      });
+      if (!found) return null;
+      const day = toDay(found.used_day);
+      // A scale's is an average, and another scale can have a reading on its last day.
+      const used = readings.find(
+        ({ date, method, device }) =>
+          METHODS[method] === found.used_method &&
+          (method === "scale" ? device === scale : date === day),
+      );
+      if (!used) return null;
+      const [low_kg, high_kg] = found.range_kg;
+      return {
+        method: used.method,
+        device: used.device,
+        day,
+        kg: found.middle_kg,
+        low_kg,
+        high_kg,
+        each_kg: found.lean_kg,
+        each_share: found.lean_share,
+      };
+    },
+
+    /** Each goal that can be worked out, from what they weighed and how much was lean. */
+    goals(
+      { weight_kg, bmi, body_fat }: Goals,
+      height_cm: number | null,
+      lean: LeanNow | null,
+      trend_kg: number,
+    ): GoalWeight[] {
+      const unknown = Array<number>(4).fill(Number.NaN);
+      const found = core.tl_goals({
+        weight_kg: trend_kg,
+        goal_weight_kg: orNaN(weight_kg),
+        goal_bmi: orNaN(bmi),
+        height_cm: orNaN(height_cm),
+        goal_body_fat: [orNaN(body_fat?.low), orNaN(body_fat?.high)],
+        lean_kg: lean?.each_kg ?? unknown,
+        lean_share: lean?.each_share ?? unknown,
+      });
+      if (!found) return [];
+      return GOALS.map((is, n) => ({
+        is,
+        low_kg: found.low_kg[n],
+        high_kg: found.high_kg[n],
+        milestone: found.milestone[n],
+      })).filter(({ low_kg }) => !Number.isNaN(low_kg));
+    },
+
+    /** What a day's calories come to. Carbs get what protein and fat leave. */
+    grams(kcal: number, { kg, protein, fat_floor }: Macros): Grams {
+      const found = core.tl_macros({
+        kcal,
+        per_kg: kg,
+        protein: [protein.low, protein.high],
+        fat_floor,
+      });
+      return { protein: found.protein_g, fat: found.fat_g, carbs: found.carbs_g };
     },
   };
 }

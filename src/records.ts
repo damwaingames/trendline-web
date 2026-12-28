@@ -24,11 +24,49 @@ export interface SupervisedPlan {
   kcal: number;
 }
 
+/** Where they'd like to end up, in as many ways as they like. */
+export interface Goals {
+  weight_kg: number | null;
+  bmi: number | null;
+  body_fat: Span | null;
+}
+
+/** What protein, fat, carbs and fibre are worked out with. */
+export interface MacroSettings {
+  /** Grams a day for each kg of fat-free mass. */
+  protein: Span;
+  /** The least fat, in the same terms. */
+  fat_floor: number;
+  /** Grams a day. */
+  fibre_g: number | null;
+  /** The % of any weight lost or gained that's assumed not to be fat. */
+  lean_loss: Span;
+  /** Whether their scale's body fat counts when there's no DEXA or estimate. */
+  use_scale: boolean;
+}
+
 export interface Settings extends Units {
   /** Roughly what they burn a day, if they said. */
   guess_kcal: number | null;
   plan: OwnPlan | SupervisedPlan;
+  /** Only for a goal BMI. */
+  height_cm: number | null;
+  goals: Goals;
+  macros: MacroSettings;
 }
+
+/** What these are until someone changes them, the same as in the terminal app. */
+export const UNTOUCHED: Pick<Settings, "height_cm" | "goals" | "macros"> = {
+  height_cm: null,
+  goals: { weight_kg: null, bmi: null, body_fat: null },
+  macros: {
+    protein: { low: 1.8, high: 1.8 },
+    fat_floor: 0.6,
+    fibre_g: null,
+    lean_loss: { low: 15, high: 25 },
+    use_scale: true,
+  },
+};
 
 export const FOOD = ["kcal", "protein_g", "fat_g", "carbs_g", "fibre_g"] as const;
 /** Everything in food apart from its calories. */
@@ -97,6 +135,30 @@ export interface Logged
   body_fat?: readonly BodyFat[];
 }
 
+/** Fat-free mass, and the body fat reading it's from. */
+export interface Lean extends Source {
+  low_kg: number;
+  high_kg: number;
+  /** The day of the reading, or the last of the 7 days that a scale's are averaged over. */
+  day: Day;
+}
+
+/** Their trend weight on the day of their last weigh-in. */
+export interface Now {
+  date: Day;
+  trend_kg: number;
+}
+
+/** What a week's macros are worked out from. */
+export interface Macros {
+  /** What protein and fat are for: halfway along their fat-free mass, or a goal weight. */
+  kg: number;
+  protein: Span;
+  fat_floor: number;
+  /** null if it's a goal weight. */
+  lean: Lean | null;
+}
+
 /** The rule that set a week's target, if it wasn't just their TDEE and goal. */
 export type Limit = "cap" | "results" | "too fast" | "floor";
 
@@ -114,6 +176,12 @@ export type Week = Aim & {
   without_kcal: number;
   /** What they'd gain in a week at that TDEE, or lose if it's negative. */
   change_kg: number;
+  /** The trend when it was given. Weeks accepted before 0.9.0 don't have it. */
+  now?: Now;
+  /** Only there if there was something to work them out from. */
+  macros?: Macros;
+  /** Only there if they had a target for it. */
+  fibre_g?: number;
 };
 
 /**

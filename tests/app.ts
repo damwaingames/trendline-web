@@ -23,6 +23,19 @@ export const dialog = (page: Page) => page.getByRole("dialog");
 export const on = (day: number) => new Date(Date.UTC(2026, 0, 5 + day, 12));
 export const date = (day: number) => on(day).toISOString().slice(0, 10);
 
+/** The settings for goals and macros that nobody has to touch. */
+export const untouched = {
+  height_cm: null,
+  goals: { weight_kg: null, bmi: null, body_fat: null },
+  macros: {
+    protein: { low: 1.8, high: 1.8 },
+    fat_floor: 0.6,
+    fibre_g: null,
+    lean_loss: { low: 15, high: 25 },
+    use_scale: true,
+  },
+};
+
 export type Entry = {
   date: string;
   weight_kg: number | null;
@@ -64,7 +77,10 @@ export const comeBack = (page: Page, days: Entry[] = [], settings?: object) =>
           };
         };
       }),
-    [days, settings] as const,
+    [
+      days,
+      settings && { guess_kcal: null, length_unit: "cm", ...untouched, ...settings },
+    ] as const,
   );
 export const problems = (page: Page) => page.locator(".problem:not(:empty)");
 

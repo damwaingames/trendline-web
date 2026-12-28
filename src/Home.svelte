@@ -1,17 +1,21 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
+import { fibreRow } from "./basis";
 import type { Typed } from "./boxes";
 import DayDialog from "./DayDialog.svelte";
 import { addDays, type Day, showDay, today } from "./days";
 import EntryForm from "./EntryForm.svelte";
+import Figures from "./Figures.svelte";
+import Goals from "./Goals.svelte";
 import Graph from "./Graph.svelte";
 import Install from "./Install.svelte";
 import { wayToInstall } from "./install.svelte";
+import MacroList from "./MacroList.svelte";
 import type { Model } from "./model";
 import { KG_PER, showKcal, showNumber } from "./numbers";
 import type { Days, Settings, Week } from "./records";
 import { saveWeek, stopSuggestingInstall } from "./storage";
-import { explain, findTargets, findWait } from "./targets";
+import { explain, findTargets, findWait, looksSame } from "./targets";
 
 type Props = {
   days: Days;
@@ -51,8 +55,9 @@ async function hideInstall() {
 
 let another = $state(false);
 let status = $state("");
-/** About accepting a target, which only makes sense until the next day. */
-let accepting = $state({ on: "", says: "" });
+type Offered = "offer" | "update";
+/** About accepting something, which only makes sense until the next day. */
+let accepting = $state<{ on: Day; says: string; what?: Offered }>({ on: "", says: "" });
 let said = $state<HTMLElement>();
 
 let entry = $state<EntryForm>();
@@ -64,6 +69,7 @@ const wait = $derived(findWait(settings, days, now));
 const targets = $derived(findTargets(model, settings, days, weeks, trend, now));
 const offer = $derived(targets.kind === "ready" ? targets.offer : null);
 const accepted = $derived(targets.kind === "ready" ? targets.accepted : null);
+const update = $derived(targets.kind === "ready" ? targets.update : null);
 
 function movedOn(): boolean {
   const before = now;
@@ -78,31 +84,34 @@ function comeBack() {
 onMount(comeBack);
 
 /** Only what they can see, in case it's a new day or another tab has changed something. */
-async function accept(seen: Week): Promise<string> {
+async function accept(seen: Week, what: Offered): Promise<string> {
   await onchanged();
   if (now !== today() && entry?.isTyping()) {
     return "It's a new day. Save or clear what you've typed above, then come back.";
   }
   movedOn();
   await tick();
-  if (!offer) return "There's nothing to accept any more.";
-  if (JSON.stringify(offer) !== JSON.stringify(seen)) {
+  const found = what === "offer" ? offer : update;
+  if (!found) return "There's nothing to accept any more.";
+  if (!looksSame(model, found, seen, settings.unit)) {
     return "This has changed since you opened it. Check it, then accept it.";
   }
   try {
-    await saveWeek(offer);
+    await saveWeek(found);
   } catch {
     return "This couldn't be saved. Try again.";
   }
   await onchanged();
-  return `Accepted: ${showKcal(seen.kcal)} a day.`;
+  return what === "offer"
+    ? `Accepted: ${showKcal(seen.kcal)} a day.`
+    : "Updated: your calories for this week are the same.";
 }
 
 let busy = false;
-async function pressAccept(seen: Week) {
+async function pressAccept(seen: Week, what: Offered) {
   if (busy) return;
   busy = true;
-  accepting = { says: await accept(seen), on: now };
+  accepting = { says: await accept(seen, what), on: now, what };
   await tick();
   // The button they pressed may have gone.
   said?.focus();
@@ -111,6 +120,16 @@ async function pressAccept(seen: Week) {
 </script>
 
 <svelte:document onvisibilitychange={comeBack} />
+
+{#snippet macros(week: Week)}
+  <MacroList {week} {model} unit={settings.unit} first={trend[0]?.date ?? now} {now} />
+{/snippet}
+
+{#snippet says(what: Offered)}
+  {#if accepting.on === now && accepting.what === what && accepting.says}
+    <p tabindex="-1" class="said" bind:this={said}>{accepting.says}</p>
+  {/if}
+{/snippet}
 
 <section class="card" aria-label="Log">
   <EntryForm
@@ -166,12 +185,11 @@ async function pressAccept(seen: Week) {
         ? `This is for the rest of the week, up to ${showDay(addDays(offer.start, 6), now)}. The days before today keep the target they had.`
         : `This is from ${showDay(offer.start, now)} to ${showDay(addDays(offer.start, 6), now)}.`}
     </p>
-    <button type="button" onclick={() => pressAccept(offer)}>Accept</button>
+    {@render macros(offer)}
+    <button type="button" onclick={() => pressAccept(offer, "offer")}>Accept</button>
   </section>
 {/if}
-{#if accepting.on === now && accepting.says}
-  <p tabindex="-1" class="said" bind:this={said}>{accepting.says}</p>
-{/if}
+{@render says("offer")}
 
 <section class="card" aria-labelledby="{id}-trend">
   <h2 id="{id}-trend">Trend weight</h2>
@@ -191,6 +209,10 @@ async function pressAccept(seen: Week) {
   {/if}
 </section>
 
+{#if "basis" in targets && targets.basis}
+  <Goals {settings} basis={targets.basis} />
+{/if}
+
 {#if !offer || accepted}
   <section class="card" aria-labelledby="{id}-target">
     <h2 id="{id}-target">This week's target</h2>
@@ -208,6 +230,9 @@ async function pressAccept(seen: Week) {
         <a href="#settings">settings</a>
         and there's no wait.
       </p>
+      {#if settings.macros.fibre_g}
+        <Figures rows={[fibreRow(settings.macros.fibre_g)]} />
+      {/if}
     {:else if targets.kind === "no weight"}
       <p>This needs at least one weigh-in.</p>
     {:else if accepted}
@@ -220,6 +245,25 @@ async function pressAccept(seen: Week) {
         {/each}
         <p>The next one is due on {showDay(addDays(accepted.start, 7), now)}.</p>
       {/if}
+      {@render macros(accepted)}
+      {#if update}
+        <section class="question" aria-labelledby="{id}-update">
+          <p id="{id}-update">
+            {accepted.macros || accepted.fibre_g
+              ? "With what you've set or logged since, these would be:"
+              : "You can have these with this week's target too:"}
+          </p>
+          {@render macros(update)}
+          <button
+            type="button"
+            class="quiet"
+            onclick={() => pressAccept(update, "update")}
+          >
+            Use these this week
+          </button>
+        </section>
+      {/if}
+      {@render says("update")}
     {/if}
   </section>
 {/if}

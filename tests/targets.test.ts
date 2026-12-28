@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  begin,
   calories,
   card,
   comeBack,
@@ -234,6 +235,39 @@ test("offers a new target when settings change, and past days keep theirs", asyn
       rate: 0.25,
       days: [2078, 2078, 2078, 2339, 2339, 2339, 2339],
     },
+  ]);
+});
+
+test("accepts a target that looks the same, if a weigh-in was saved just before", async ({
+  page,
+}) => {
+  const days = Array.from({ length: 29 }, (_, n) => ({
+    date: date(n - 28),
+    weight_kg: 80,
+    kcal: n === 28 ? null : 2300,
+  }));
+  await begin(page, days);
+  await expect(offer(page)).toBeVisible();
+  // As if it's saved while they press the button, or in another tab.
+  await page.evaluate(
+    (day) =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open("trendline");
+        request.onsuccess = () => {
+          const transaction = request.result.transaction("days", "readwrite");
+          transaction.objectStore("days").put(day);
+          transaction.oncomplete = () => {
+            request.result.close();
+            resolve();
+          };
+        };
+      }),
+    { ...days[28], weight_kg: 80.001 },
+  );
+  await accept(page).click();
+  await expect(page.getByText(/^Accepted: /)).toBeFocused();
+  expect((await database(page)).weeks).toMatchObject([
+    { now: { date: date(0), trend_kg: expect.not.closeTo(80, 6) } },
   ]);
 });
 

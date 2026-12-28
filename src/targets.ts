@@ -1,4 +1,5 @@
 /** Whether there can be weekly targets yet, what they are, and how to explain one. */
+import { type Basis, findBasis, macroRows, macrosFrom, withNewMacros } from "./basis";
 import { addDays, type Day } from "./days";
 import type { Model, TrendDay } from "./model";
 import { LOWEST_FLOOR, showKcal, showWeight } from "./numbers";
@@ -25,7 +26,7 @@ export interface Wait {
 
 export type Targets =
   | { kind: "supervised"; kcal: number }
-  | ({ kind: "waiting" } & Wait)
+  | ({ kind: "waiting"; basis: Basis | null } & Wait)
   | { kind: "no weight" }
   | {
       kind: "ready";
@@ -33,7 +34,10 @@ export type Targets =
       accepted: Week | null;
       /** A new one that's due, for them to accept. */
       offer: Week | null;
+      /** The accepted one with different macros, if something newer would change them. */
+      update: Week | null;
       eats_more_unlogged: boolean;
+      basis: Basis;
     };
 
 /** Setup refuses a lower one than this allows, but it could come from anywhere it's saved. */
@@ -69,18 +73,27 @@ export function findTargets(
   const { plan, guess_kcal } = settings;
   if (plan.kind === "supervised") return { kind: "supervised", kcal: plan.kcal };
   const wait = findWait(settings, days, today);
-  if (wait) return { kind: "waiting", ...wait };
+  if (wait) {
+    const basis = trend.length
+      ? findBasis(model, settings, days, trend, null, today)
+      : null;
+    return { kind: "waiting", ...wait, basis };
+  }
   if (!trend.length) return { kind: "no weight" };
   const own = { ...plan, floor_kcal: safeFloor(plan) };
-  const offer = model.week(trend, days, guess_kcal, own, weeks, today);
+  const due = model.week(trend, days, guess_kcal, own, weeks, today);
   const accepted = weeks.findLast(({ start }) => start <= today) ?? null;
-  const week = offer ?? accepted;
+  const week = due ?? accepted;
+  const basis = findBasis(model, settings, days, trend, week, today);
+  const offer = due && { ...due, ...macrosFrom(basis, settings) };
   return {
     kind: "ready",
     accepted,
     offer,
+    update: !offer && accepted ? withNewMacros(model, accepted, basis, settings) : null,
     eats_more_unlogged:
       week !== null && model.eatsMoreUnlogged(trend, days, weeks, week),
+    basis,
   };
 }
 
@@ -138,6 +151,19 @@ const THEN = (without: string): Record<Reason, string> => ({
   stay: "This was your TDEE, to stay about the same.",
   pace: "This came from your TDEE and the rate you chose.",
 });
+
+/** Whether two weeks are the same on screen. What isn't shown can move with each weigh-in. */
+export function looksSame(model: Model, one: Week, other: Week, unit: Unit): boolean {
+  const shown = (week: Week) =>
+    JSON.stringify([
+      week.start,
+      week.since,
+      week.kcal,
+      explain(week, unit),
+      macroRows(model, week),
+    ]);
+  return shown(one) === shown(other);
+}
 
 /** Which rule set a week's target, and what to expect from it. */
 export function explain(week: Week, unit: Unit, isOver = false): string[] {

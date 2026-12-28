@@ -493,7 +493,7 @@ test("upgrades the database while an old tab is open", async ({
     await expect(tab.getByRole("alert")).toBeHidden();
   }
   const after = await database(page);
-  expect(after.version).toBe(5);
+  expect(after.version).toBe(6);
   expect(after.settings).toEqual(before.settings);
   expect(after.days).toHaveLength(2);
 });
@@ -508,6 +508,8 @@ test("says what to do in an old tab from before there were updates", async ({
   live.deploy("upgraded");
   const other = await context.newPage();
   await other.goto(live.url);
+  // Firefox can take 15 seconds to open it if it's reloaded while it's still opening.
+  await expect(card(other, "Log")).toBeVisible();
   // The browser can keep the page itself for ten minutes, unless it's reloaded.
   await other.reload();
   await shows(other, "upgraded");
@@ -523,7 +525,7 @@ test("says what to do in an old tab from before there were updates", async ({
   );
   await page.reload();
   await expect(weight(page)).toHaveValue("80.4");
-  expect((await database(page)).version).toBe(5);
+  expect((await database(page)).version).toBe(6);
 });
 
 test("keeps one older version at most", async ({ page, live }) => {

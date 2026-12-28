@@ -16,6 +16,7 @@ import {
   restore,
   setUp,
   shareSheet,
+  untouched,
   upload,
   weight,
 } from "./app";
@@ -24,7 +25,7 @@ import {
  * One in each format. Never change or delete them, as people will still have files like
  * them. If the format changes, add another.
  */
-const samples = [1, 2, 3, 4].map((format) =>
+const samples = [1, 2, 3, 4, 5].map((format) =>
   readFileSync(new URL(`backup-${format}.json`, import.meta.url), "utf8").trim(),
 );
 const MADE = 48;
@@ -36,7 +37,13 @@ const days = (count: number) =>
     kcal: day % 9 === 8 ? null : 2150 + ((day * 37) % 200),
   }));
 const own = { kind: "own", goal: "lose", rate: 0.5, floor_kcal: 1500 };
-const settings = { unit: "kg", length_unit: "cm", guess_kcal: 2500, plan: own };
+const settings = {
+  unit: "kg",
+  length_unit: "cm",
+  guess_kcal: 2500,
+  plan: own,
+  ...untouched,
+};
 const file = {
   app: "trendline",
   format: samples.length,
@@ -132,7 +139,10 @@ for (const [n, sample] of samples.entries()) {
       .replace(/"format":\d/, `"format":${samples.length}`)
       // Measurements were only shown in cm before format 4.
       .replace('"unit":"lb","guess', '"unit":"lb","length_unit":"cm","guess');
-    const { settings, days, weeks } = JSON.parse(latest);
+    const parsed = JSON.parse(latest);
+    // Before format 5, nobody could change these.
+    const now = { ...parsed, settings: { ...untouched, ...parsed.settings } };
+    const { settings, days, weeks } = now;
     expect(await records(page)).toEqual({ settings: [settings], days, weeks });
     await expect(card(page, "Trend weight")).toContainText("189.4 lb");
     await expect(card(page, "TDEE")).toContainText("2,743 kcal");
@@ -140,7 +150,9 @@ for (const [n, sample] of samples.entries()) {
     await openBackup(page);
     // Whichever it came from, the new one is in the latest format.
     const { text } = await download(page);
-    expect(text).toBe(latest);
+    expect(JSON.parse(text)).toEqual(now);
+    // Every sample has its settings in the order that they're written in.
+    if (n + 1 === samples.length) expect(text).toBe(sample);
   });
 }
 
@@ -156,6 +168,9 @@ test("restores everything the app can save", async ({ page }) => {
         length_unit: "in",
         guess_kcal: null,
         plan: { kind: "supervised", kcal: 800 },
+        ...untouched,
+        // From before they ticked the box, in case they untick it.
+        goals: { weight_kg: 60.5, bmi: null, body_fat: { low: 0.5, high: 99.5 } },
       },
     },
     {
@@ -168,6 +183,34 @@ test("restores everything the app can save", async ({ page }) => {
     {
       weeks: [
         { ...stayed, goal: "stay", limit: "floor", without_kcal: -50, change_kg: 0 },
+      ],
+    },
+    {
+      settings: {
+        ...settings,
+        height_cm: 499.9,
+        goals: { weight_kg: 0.1, bmi: 1e6, body_fat: null },
+        macros: {
+          protein: { low: 0.1 + 0.2, high: 1e9 },
+          fat_floor: 0,
+          fibre_g: 0.1,
+          lean_loss: { low: 0.1, high: 99.9 },
+          use_scale: false,
+        },
+      },
+      weeks: [
+        { ...week, fibre_g: 30, now: { date: date(13), trend_kg: 80.123456789 } },
+        {
+          ...week,
+          start: date(21),
+          since: date(21),
+          macros: {
+            kg: -3.5,
+            protein: { low: 1, high: 2 },
+            fat_floor: 0,
+            lean: { method: "dexa", device: "", day: date(4), low_kg: -9, high_kg: 2 },
+          },
+        },
       ],
     },
     { weeks: [week, { ...week, start: date(17), since: date(19), limit: "cap" }] },
@@ -311,6 +354,7 @@ test("works with a large history", async ({ page }) => {
 test("refuses a file with anything wrong, says what, and changes nothing", async ({
   page,
 }) => {
+  test.slow();
   await page.clock.setFixedTime(on(20));
   await setUp(page);
   await openBackup(page);
@@ -324,6 +368,20 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
     settings: { ...settings, plan: { ...own, ...changes } },
   });
   const oneWeek = (changes: object) => ({ ...file, weeks: [{ ...week, ...changes }] });
+  const macros = (changes: object) => ({
+    ...file,
+    settings: { ...settings, macros: { ...untouched.macros, ...changes } },
+  });
+  const goals = (changes: object) => ({
+    ...file,
+    settings: { ...settings, goals: { ...untouched.goals, ...changes } },
+  });
+  const basis = { kg: 60, protein: { low: 1, high: 2 }, fat_floor: 0.6, lean: null };
+  const lean = { method: "dexa", device: "", day: date(4), low_kg: 59, high_kg: 61 };
+  const oneLean = (changes: object) =>
+    oneWeek({ macros: { ...basis, lean: { ...lean, ...changes } } });
+  const { height_cm, goals: _goals, macros: _macros, ...inFormat4 } = settings;
+  const oldWeek = { ...oneWeek({ fibre_g: 30 }), format: 4, settings: inFormat4 };
   const raw = (old: string, next: string) =>
     JSON.stringify(file).replace(old, () => next);
   const { kcal: _, ...noKcal } = day;
@@ -441,6 +499,37 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
       "the change expected can't be used",
     ],
     ["no change", oneWeek({ change_kg: null }), "the change expected isn't a number"],
+    [
+      "no goals",
+      { ...file, settings: { ...settings, goals: undefined } },
+      'no "goals"',
+    ],
+    ["goals in an old file", { ...file, format: 4 }, '"height_cm"'],
+    ["tall", { ...file, settings: { ...settings, height_cm: 500 } }, "under 500 cm"],
+    ["goal weight", goals({ weight_kg: 0 }), "above 0 and under 700 kg"],
+    ["goal BMI", goals({ bmi: 0 }), "has to be above 0"],
+    ["goal body fat", goals({ body_fat: { low: 20, high: 100 } }), "under 100%"],
+    [
+      "goals backwards",
+      goals({ body_fat: { low: 9, high: 8 } }),
+      "higher number first",
+    ],
+    ["extra in goals", goals({ sex: 1 }), '"sex"'],
+    ["protein", macros({ protein: { low: 0, high: 1 } }), "has to be above 0"],
+    ["protein backwards", macros({ protein: { low: 2, high: 1 } }), "number first"],
+    ["least fat", macros({ fat_floor: -1 }), "has to be 0 or more"],
+    ["fibre", macros({ fibre_g: 0 }), "has to be above 0"],
+    ["share", macros({ lean_loss: { low: 0, high: 25 } }), "above 0% and under 100%"],
+    ["scale", macros({ use_scale: "yes" }), "whether to use the scale"],
+    ["extra in macros", macros({ note: "" }), '"note"'],
+    ["fibre in a week", oneWeek({ fibre_g: "30" }), "fibre isn't a number"],
+    ["trend in a week", oneWeek({ now: { date: date(1), trend_kg: 0 } }), "the trend"],
+    ["macros in a week", oneWeek({ macros: { ...basis, kg: null } }), "isn't a number"],
+    ["extra in those", oneWeek({ macros: { ...basis, note: "" } }), '"note"'],
+    ["fat-free method", oneLean({ method: "guess" }), "a method this app doesn't know"],
+    ["fat-free day", oneLean({ day: "2026-02-30" }), "a date that doesn't exist"],
+    ["fat-free mass", oneLean({ low_kg: "59" }), "isn't a number"],
+    ["fibre in an old week", oldWeek, '"fibre_g"'],
   ];
   for (const [name, content, says] of wrong) {
     await picker(page).setInputFiles(upload(content, `${name}.json`));

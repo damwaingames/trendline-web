@@ -8,6 +8,7 @@ import {
   problems,
   setUp,
   start,
+  untouched,
   weight,
 } from "./app";
 
@@ -17,7 +18,7 @@ test("saves setup, with weight in kg whichever unit they use", async ({ page }) 
   await openDays(page);
   await expect(logged(page)).toHaveText(/Mon 5 January\s*180.0 lb/);
   const { version, days, settings } = await database(page);
-  expect(version).toBe(4);
+  expect(version).toBe(5);
   expect(days).toEqual([
     { date: "2026-01-05", weight_kg: 180 * 0.45359237, kcal: null },
   ]);
@@ -27,6 +28,7 @@ test("saves setup, with weight in kg whichever unit they use", async ({ page }) 
       length_unit: "in",
       guess_kcal: 2400,
       plan: { kind: "own", goal: "lose", rate: 0.5, floor_kcal: 1500 },
+      ...untouched,
     },
   ]);
 });
@@ -108,6 +110,7 @@ test("shows how fast in their unit, and asks for no rate to stay the same", asyn
       length_unit: "in",
       guess_kcal: null,
       plan: { kind: "own", goal: "stay", floor_kcal: 1500 },
+      ...untouched,
     },
   ]);
 });
@@ -128,6 +131,7 @@ test("swaps the app's targets for the care team's", async ({ page }) => {
       length_unit: "cm",
       guess_kcal: null,
       plan: { kind: "supervised", kcal: 800 },
+      ...untouched,
     },
   ]);
 });

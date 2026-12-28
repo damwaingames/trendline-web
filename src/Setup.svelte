@@ -4,6 +4,13 @@ import AimFields from "./AimFields.svelte";
 import { hold } from "./busy";
 import Choices from "./Choices.svelte";
 import { today } from "./days";
+import ExtraFields from "./ExtraFields.svelte";
+import {
+  changeExtraUnits,
+  type ExtraProblems,
+  readExtras,
+  typedExtras,
+} from "./extras";
 import Field from "./Field.svelte";
 import {
   LOWEST_FLOOR,
@@ -14,7 +21,7 @@ import {
   typedNumber,
 } from "./numbers";
 import { type PlanProblems, readPlan, typedPlan } from "./plan";
-import type { LengthUnit, Settings, Unit } from "./records";
+import { type LengthUnit, type Settings, UNTOUCHED, type Unit } from "./records";
 import { saveSettings } from "./storage";
 
 type Props = {
@@ -37,6 +44,9 @@ let weight = $state("");
 let typed = $state(typedPlan(own));
 let guess = $state(typedNumber(old?.guess_kcal ?? null));
 let supervised = $state(old?.plan.kind === "supervised");
+// svelte-ignore state_referenced_locally
+let extras = $state(typedExtras(old ?? UNTOUCHED, { unit, length_unit }));
+let extraProblems = $state<ExtraProblems>({});
 let target = $state(old?.plan.kind === "supervised" ? typedNumber(old.plan.kcal) : "");
 
 type Name = "weight" | "guess" | "target";
@@ -51,6 +61,13 @@ const kg = $derived.by(() => {
   const read = readWeight(weight, unit);
   return "value" in read ? read.value : null;
 });
+
+function changeUnits(to: { unit?: Unit; length_unit?: LengthUnit }) {
+  const from = { unit, length_unit };
+  const next = { ...from, ...to };
+  changeExtraUnits(extras, from, next);
+  ({ unit, length_unit } = next);
+}
 
 function read(): { found: Settings | null; weight_kg: number | null } {
   problems = {};
@@ -69,11 +86,20 @@ function read(): { found: Settings | null; weight_kg: number | null } {
     if ("plan" in chosen) plan = chosen.plan;
     else Object.assign(problems, chosen.problems);
   }
+  // A care team's diet has no boxes for these, so they stay as they were.
+  const more = supervised
+    ? { extras: old ?? UNTOUCHED }
+    : readExtras(extras, { unit, length_unit });
+  extraProblems = "problems" in more ? more.problems : {};
   const right = Object.keys(problems).length === 0;
-  if (!right || !plan) return { found: null, weight_kg };
+  if (!right || !plan || "problems" in more) return { found: null, weight_kg };
   // Setup doesn't ask, so it goes by the unit for weight.
   const lengths = old ? length_unit : unit === "lb" ? "in" : "cm";
-  return { found: { unit, length_unit: lengths, guess_kcal, plan }, weight_kg };
+  const { height_cm, goals, macros } = more.extras;
+  return {
+    found: { unit, length_unit: lengths, guess_kcal, plan, height_cm, goals, macros },
+    weight_kg,
+  };
 }
 
 async function submit(event: SubmitEvent) {
@@ -81,6 +107,10 @@ async function submit(event: SubmitEvent) {
   const { found, weight_kg } = read();
   if (!found) {
     await tick();
+    // Otherwise what's wrong could be out of sight.
+    for (const part of form.querySelectorAll("details:has(.wrong)")) {
+      part.setAttribute("open", "");
+    }
     form.querySelector<HTMLElement>(".wrong input")?.focus();
     return;
   }
@@ -111,7 +141,7 @@ async function submit(event: SubmitEvent) {
       { value: "kg", label: "kg" },
       { value: "lb", label: "lb" },
     ]}
-    bind:value={unit}
+    bind:value={() => unit, (unit) => changeUnits({ unit })}
   />
   {#if old}
     <Choices
@@ -121,7 +151,7 @@ async function submit(event: SubmitEvent) {
         { value: "cm", label: "cm" },
         { value: "in", label: "in" },
       ]}
-      bind:value={length_unit}
+      bind:value={() => length_unit, (length_unit) => changeUnits({ length_unit })}
     />
   {:else}
     <Field
@@ -172,6 +202,14 @@ async function submit(event: SubmitEvent) {
     <input type="checkbox" bind:checked={supervised}>
     <span>I'm on a diet this low with medical supervision.</span>
   </label>
+
+  {#if old && !supervised}
+    <ExtraFields
+      bind:typed={extras}
+      bind:problems={extraProblems}
+      units={{ unit, length_unit }}
+    />
+  {/if}
 
   <div class="buttons">
     <button type="submit">{old ? "Save" : "Start"}</button>
