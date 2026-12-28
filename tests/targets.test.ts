@@ -237,6 +237,34 @@ test("offers a new target when settings change, and past days keep theirs", asyn
   ]);
 });
 
+test("accepts a target that looks the same, if a weigh-in was saved just before", async ({
+  page,
+}) => {
+  await setUp(page, { weight: "80", burn: "2500" });
+  await expect(offer(page)).toBeVisible();
+  // As if it's saved while they press the button, or in another tab.
+  await page.evaluate(
+    (day) =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open("trendline");
+        request.onsuccess = () => {
+          const transaction = request.result.transaction("days", "readwrite");
+          transaction.objectStore("days").put(day);
+          transaction.oncomplete = () => {
+            request.result.close();
+            resolve();
+          };
+        };
+      }),
+    { date: date(0), weight_kg: 80.02, kcal: null },
+  );
+  await accept(page).click();
+  await expect(page.getByText(/^Accepted: /)).toBeFocused();
+  expect((await database(page)).weeks).toMatchObject([
+    { now: { date: date(0), trend_kg: 80.02 } },
+  ]);
+});
+
 test("doesn't save a target that isn't the one they can see", async ({
   page,
   context,

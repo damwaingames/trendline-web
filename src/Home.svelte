@@ -1,6 +1,6 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
-import { fibreRow } from "./basis";
+import { fibreRow, looksSame } from "./basis";
 import type { Typed } from "./boxes";
 import DayDialog from "./DayDialog.svelte";
 import { addDays, type Day, showDay, today } from "./days";
@@ -93,7 +93,7 @@ async function accept(seen: Week, what: Offered): Promise<string> {
   await tick();
   const found = what === "offer" ? offer : update;
   if (!found) return "There's nothing to accept any more.";
-  if (JSON.stringify(found) !== JSON.stringify(seen)) {
+  if (!looksSame(model, found, seen)) {
     return "This has changed since you opened it. Check it, then accept it.";
   }
   try {

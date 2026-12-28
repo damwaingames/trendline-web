@@ -175,9 +175,13 @@ test("has a different title in the browser for each page", async ({ page }) => {
   const titles = new Set<string>();
   for (const name of ["days", "settings", "backup", "import", "past"]) {
     await page.goto(`/#${name}`);
-    const heading = await page.getByRole("heading", { level: 1 }).innerText();
-    await expect(page).toHaveTitle(`${heading} – trendline`);
-    titles.add(heading);
+    // The page before can still be there at first.
+    await expect(async () => {
+      const heading = await page.getByRole("heading", { level: 1 }).innerText();
+      expect(titles).not.toContain(heading);
+      await expect(page).toHaveTitle(`${heading} – trendline`, { timeout: 500 });
+      titles.add(heading);
+    }).toPass({ timeout: 5000 });
   }
   expect(titles.size).toBe(5);
 });
