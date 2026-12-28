@@ -15,6 +15,7 @@ import {
   on,
   openDays,
   pretend,
+  problems,
   save,
   saved,
   setUp,
@@ -185,12 +186,12 @@ test("keeps what's typed while something else is saving", async ({ page }) => {
 test("logs another day next to a link to the rest", async ({ page }) => {
   await setUp(page);
   const log = card(page, "Log");
-  await log.getByRole("button", { name: "Log another day" }).click();
-  await dialog(page).getByLabel("Day").fill("2026-01-03");
+  await log.getByRole("button", { name: "Another day" }).click();
+  await dialog(page).getByLabel("Another day").fill("2026-01-03");
   await dialog(page).getByLabel("Calories").fill("2300");
   await dialog(page).getByRole("button", { name: "Save" }).click();
   await expect(log.getByText("Saved Sat 3 January.")).toBeVisible();
-  await expect(log.getByRole("button", { name: "Log another day" })).toBeFocused();
+  await expect(log.getByRole("button", { name: "Another day" })).toBeFocused();
   await expect(log.getByRole("link", { name: "Logged days" })).toBeVisible();
   await openDays(page);
   await expect(page.getByRole("button", { name: /Sat 3 January/ })).toBeVisible();
@@ -226,7 +227,7 @@ test("reaches everything by keyboard, in order", async ({ page, browserName }) =
   expect(reached).toEqual([
     "save a backup",
     "Change today's weight and yesterday's calories",
-    "Log another day",
+    "Another day",
     "Logged days",
     "Accept",
     "Day on the graph",
@@ -279,7 +280,7 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       [
         document.documentElement,
         ...document.querySelectorAll(
-          "dialog, .card, .tick, .choices label, button, a, .plot, footer, footer span",
+          "dialog, .card, fieldset, .field, .box, .tick, .choices label, button, a, .plot, footer, footer span",
         ),
       ]
         .filter((one) => one.scrollWidth > one.clientWidth + 1 && one.clientWidth)
@@ -304,7 +305,18 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       await expect(page.getByRole("table")).toBeVisible();
       await fits(`home ${where}`);
       await page.getByText("Show as a table").click();
-      await page.getByRole("button", { name: "Log another day" }).click();
+      await page.getByRole("button", { name: "Change" }).click();
+      await page.getByRole("button", { name: "More" }).click();
+      await page.getByRole("button", { name: "Another scale" }).click();
+      await page.getByRole("button", { name: "Measurements" }).click();
+      for (const name of ["Protein", "My own estimate", "What it said", "Waist"]) {
+        await page.getByLabel(name, { exact: true }).fill("x");
+      }
+      await save(page);
+      await expect(problems(page)).toHaveCount(4);
+      await fits(`everything ${where}`);
+      await page.getByRole("button", { name: "Cancel" }).click();
+      await page.getByRole("button", { name: "Another day" }).click();
       await fits(`dialog ${where}`);
       await page.getByRole("button", { name: "Close" }).click();
       await openDays(page);
@@ -312,6 +324,11 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       await page.getByRole("button", { name: "3 measurements" }).click();
       await expect(dialog(page)).toContainText("Right upper arm");
       await fits(`full day ${where}`);
+      await dialog(page).getByRole("button", { name: "More" }).click();
+      await fits(`changing a full day ${where}`);
+      await page.getByRole("button", { name: "Remove" }).click();
+      await page.getByRole("radio", { name: "x".repeat(40) }).check();
+      await fits(`removing ${where}`);
       await page.getByRole("button", { name: "Close" }).click();
       await page.goto("/#past");
       await fits(`past ${where}`);

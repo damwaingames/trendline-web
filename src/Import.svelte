@@ -1,6 +1,7 @@
 <script lang="ts">
 import { tick } from "svelte";
 import BackupButton from "./BackupButton.svelte";
+import { scalesIn } from "./boxes";
 import { type Day, today } from "./days";
 import { kindsIn } from "./describe";
 import FilePicker from "./FilePicker.svelte";
@@ -156,12 +157,7 @@ function next(history: History): typeof step {
   return unsourced.size ? { is: "sourcing", history } : ask(history);
 }
 
-const lastScale = $derived(
-  [...saved.days]
-    .sort(([a], [b]) => (a < b ? 1 : -1))
-    .flatMap(([, { body_fat = [] }]) => body_fat)
-    .find(({ method }) => method === "scale")?.device ?? "",
-);
+const lastScale = $derived(scalesIn(saved.days)[0] ?? "");
 
 async function answerSource(history: History, source: Source | null, until: Day) {
   const given = giveSource(history, source, until);

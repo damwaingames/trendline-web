@@ -17,13 +17,14 @@ test("saves setup, with weight in kg whichever unit they use", async ({ page }) 
   await openDays(page);
   await expect(logged(page)).toHaveText(/Mon 5 January\s*180.0 lb/);
   const { version, days, settings } = await database(page);
-  expect(version).toBe(3);
+  expect(version).toBe(4);
   expect(days).toEqual([
     { date: "2026-01-05", weight_kg: 180 * 0.45359237, kcal: null },
   ]);
   expect(settings).toEqual([
     {
       unit: "lb",
+      length_unit: "in",
       guess_kcal: 2400,
       plan: { kind: "own", goal: "lose", rate: 0.5, floor_kcal: 1500 },
     },
@@ -104,6 +105,7 @@ test("shows how fast in their unit, and asks for no rate to stay the same", asyn
   expect((await database(page)).settings).toEqual([
     {
       unit: "lb",
+      length_unit: "in",
       guess_kcal: null,
       plan: { kind: "own", goal: "stay", floor_kcal: 1500 },
     },
@@ -121,7 +123,12 @@ test("swaps the app's targets for the care team's", async ({ page }) => {
   await expect(card(page, "This week's target")).toContainText("800 kcal a day");
   const { settings } = await database(page);
   expect(settings).toEqual([
-    { unit: "kg", guess_kcal: null, plan: { kind: "supervised", kcal: 800 } },
+    {
+      unit: "kg",
+      length_unit: "cm",
+      guess_kcal: null,
+      plan: { kind: "supervised", kcal: 800 },
+    },
   ]);
 });
 

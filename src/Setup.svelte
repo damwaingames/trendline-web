@@ -14,7 +14,7 @@ import {
   typedNumber,
 } from "./numbers";
 import { type PlanProblems, readPlan, typedPlan } from "./plan";
-import type { Settings, Unit } from "./records";
+import type { LengthUnit, Settings, Unit } from "./records";
 import { saveSettings } from "./storage";
 
 type Props = {
@@ -32,6 +32,7 @@ const old = settings;
 const own = old?.plan.kind === "own" ? old.plan : null;
 
 let unit = $state<Unit>(old?.unit ?? "kg");
+let length_unit = $state<LengthUnit>(old?.length_unit ?? "cm");
 let weight = $state("");
 let typed = $state(typedPlan(own));
 let guess = $state(typedNumber(old?.guess_kcal ?? null));
@@ -69,7 +70,10 @@ function read(): { found: Settings | null; weight_kg: number | null } {
     else Object.assign(problems, chosen.problems);
   }
   const right = Object.keys(problems).length === 0;
-  return { found: right && plan ? { unit, guess_kcal, plan } : null, weight_kg };
+  if (!right || !plan) return { found: null, weight_kg };
+  // Setup doesn't ask, so it goes by the unit for weight.
+  const lengths = old ? length_unit : unit === "lb" ? "in" : "cm";
+  return { found: { unit, length_unit: lengths, guess_kcal, plan }, weight_kg };
 }
 
 async function submit(event: SubmitEvent) {
@@ -109,7 +113,17 @@ async function submit(event: SubmitEvent) {
     ]}
     bind:value={unit}
   />
-  {#if !old}
+  {#if old}
+    <Choices
+      label="Unit for measurements"
+      inline
+      options={[
+        { value: "cm", label: "cm" },
+        { value: "in", label: "in" },
+      ]}
+      bind:value={length_unit}
+    />
+  {:else}
     <Field
       label="Weight today"
       suffix={unit}

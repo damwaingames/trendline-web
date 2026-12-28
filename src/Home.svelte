@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
+import type { Typed } from "./boxes";
 import DayDialog from "./DayDialog.svelte";
 import { addDays, type Day, showDay, today } from "./days";
 import EntryForm from "./EntryForm.svelte";
@@ -8,7 +9,7 @@ import Install from "./Install.svelte";
 import { wayToInstall } from "./install.svelte";
 import type { Model } from "./model";
 import { KG_PER, showKcal, showNumber } from "./numbers";
-import type { Days, Settings, Typed, Week } from "./records";
+import type { Days, Settings, Week } from "./records";
 import { saveWeek, stopSuggestingInstall } from "./storage";
 import { explain, findTargets, findWait } from "./targets";
 
@@ -118,6 +119,8 @@ async function pressAccept(seen: Week) {
     weightOn={now}
     kcalLabel="Calories yesterday, {showDay(yesterday, now)}"
     kcalOn={yesterday}
+    weighed=" today"
+    eaten=" yesterday"
     {days}
     {settings}
     {model}
@@ -135,7 +138,7 @@ async function pressAccept(seen: Week) {
         another = true;
       }}
     >
-      Log another day
+      Another day
     </button>
     <a href="#days">Logged days</a>
   </div>

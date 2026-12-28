@@ -1,19 +1,22 @@
 <script lang="ts">
 import { type Snippet, tick } from "svelte";
+import {
+  type Box,
+  boxesIn,
+  isChanged,
+  type Problems,
+  readBoxes,
+  type Sheet,
+  type Typed,
+  textIn,
+} from "./boxes";
 import { questions } from "./checks";
 import type { Day } from "./days";
 import Field from "./Field.svelte";
+import MoreFields from "./MoreFields.svelte";
 import type { Model } from "./model";
-import {
-  type Read,
-  readFood,
-  readWeight,
-  showKcal,
-  showWeight,
-  typedFood,
-  typedWeight,
-} from "./numbers";
-import type { Days, Logged, Settings, Typed } from "./records";
+import { showKcal, showWeight } from "./numbers";
+import type { Days, Settings } from "./records";
 import { saveDays } from "./storage";
 
 type Props = {
@@ -21,6 +24,9 @@ type Props = {
   weightOn: Day;
   kcalLabel: string;
   kcalOn: Day;
+  /** What goes after the headings for everything else, if they aren't for one day. */
+  weighed?: string;
+  eaten?: string;
   days: Days;
   settings: Settings;
   model: Model;
@@ -28,10 +34,14 @@ type Props = {
   movedOn?: () => boolean;
   /** What's typed that isn't saved. Whoever has the form keeps it. */
   typed: Typed;
+  /** Whether it has boxes for everything, not only weight and calories. */
+  more?: boolean;
   /** Once both are saved, it's one line with a button to change them. */
   shrinks?: boolean;
   /** Resolves once `days` has what was saved. */
   onsaved: () => Promise<void>;
+  /** Goes to the next day, if there's one. It's told whether anything was saved. */
+  onnext?: (isSaved: boolean) => Promise<void>;
   extra?: Snippet;
 };
 let {
@@ -39,20 +49,22 @@ let {
   weightOn,
   kcalLabel,
   kcalOn,
+  weighed,
+  eaten,
   days,
   settings,
   model,
   movedOn,
   typed = $bindable(),
+  more = $bindable(false),
   shrinks = false,
   onsaved,
+  onnext,
   extra,
 }: Props = $props();
 const id = $props.id();
 
-type Name = keyof Typed;
-const NAMES = ["weight_kg", "kcal"] as const;
-let problems = $state<Partial<Record<Name, string>>>({});
+let problems = $state<Problems>({});
 // These are about one day, so they go if another is chosen.
 let said = $state<{ on: Day; asked: string[]; status: string }>();
 let box: HTMLElement;
@@ -62,19 +74,19 @@ let question = $state<HTMLElement>();
 
 const weight_kg = $derived(days.get(weightOn)?.weight_kg ?? null);
 const kcal = $derived(days.get(kcalOn)?.kcal ?? null);
-const saved = $derived({
-  weight_kg: typedWeight(weight_kg, settings.unit),
-  kcal: typedFood(kcal),
-});
+const sheet = $derived<Sheet>({ weightOn, kcalOn, days, units: settings });
+const text = (box: Box) => textIn(sheet, typed, box);
+const hasChanged = $derived(boxesIn(typed).some((box) => isChanged(sheet, typed, box)));
+// If something's typed in the rest, it still shows after they've been to another page.
+// svelte-ignore state_referenced_locally
+if (boxesIn(typed).some((box) => box !== "weight_kg" && box !== "kcal")) more = true;
 
 /** The day they pressed Change on, so the next day starts afresh. */
 let changing = $state<Day>();
-const differs = (name: Name) =>
-  typed[name] !== undefined && typed[name].trim() !== saved[name];
 const both = $derived(
   shrinks && weight_kg !== null && kcal !== null ? { weight_kg, kcal } : null,
 );
-const shrunk = $derived(changing === weightOn || NAMES.some(differs) ? null : both);
+const shrunk = $derived(changing === weightOn || hasChanged || more ? null : both);
 
 // It can shrink or open by itself, such as when another tab saves something. If that
 // takes away what they were on, focus moves to what's there instead. Safari doesn't
@@ -99,31 +111,19 @@ const say = (status: string, asked: string[] = []) => {
 
 /** Whether anything typed is different from what's saved. */
 export function isTyping(): boolean {
-  for (const name of NAMES) if (!differs(name)) delete typed[name];
-  return Object.keys(typed).length > 0;
+  for (const box of boxesIn(typed))
+    if (!isChanged(sheet, typed, box)) delete typed[box];
+  return boxesIn(typed).length > 0;
 }
 
-function type(name: Name, text: string) {
-  typed[name] = text;
+function type(box: Box, text: string) {
+  typed[box] = { text };
   isTyping();
   say("");
 }
 
-/** Only what's different, so that saving it again doesn't round anything. */
-function read() {
-  const changes = new Map<Day, Partial<Logged>>();
-  const found: typeof problems = {};
-  const add = (name: Name, day: Day, reader: (text: string) => Read) => {
-    const text = typed[name]?.trim();
-    if (text === undefined || text === saved[name]) return;
-    const result = text === "" ? { value: null } : reader(text);
-    if ("problem" in result) found[name] = result.problem;
-    else changes.set(day, { ...changes.get(day), [name]: result.value });
-  };
-  add("weight_kg", weightOn, (text) => readWeight(text, settings.unit));
-  add("kcal", kcalOn, readFood);
-  return { changes, found };
-}
+/** Whether to go to the next day after saving. */
+let movingOn = false;
 
 async function save(sure: boolean) {
   if (movedOn?.()) {
@@ -134,16 +134,21 @@ async function save(sure: boolean) {
     form?.querySelector("input")?.focus();
     return;
   }
-  const { changes, found } = read();
-  problems = found;
-  if (Object.keys(found).length) {
+  const read = readBoxes(sheet, typed);
+  const { changes } = read;
+  problems = read.problems;
+  if (Object.keys(problems).length) {
     await tick();
     form?.querySelector<HTMLElement>(".wrong input")?.focus();
     return;
   }
   if (!changes.size) {
+    if (movingOn) {
+      await moveOn(false);
+      return;
+    }
     say("There's nothing new to save.");
-    shrink();
+    await shrink();
     return;
   }
   const unlikely = sure ? [] : questions(model, settings, days, changes);
@@ -161,20 +166,39 @@ async function save(sure: boolean) {
     say("This couldn't be saved. What you typed is still here.");
     return;
   }
+  if (movingOn) {
+    await moveOn(true);
+    return;
+  }
   await onsaved();
-  for (const name of NAMES) if (typed[name] === sent[name]) delete typed[name];
+  for (const box of boxesIn(sent)) if (typed[box] === sent[box]) delete typed[box];
   say("Saved.");
-  shrink();
+  await shrink();
+}
+
+async function moveOn(isSaved: boolean) {
+  // Anything typed while it was saving was for the day before.
+  for (const box of boxesIn(typed)) delete typed[box];
+  await onnext?.(isSaved);
   await tick();
-  // "Save anyway" goes once it's pressed.
+  form?.querySelector("input")?.focus();
+}
+
+async function shrink() {
+  acted = both !== null;
+  changing = undefined;
+  more = false;
+  await tick();
+  // What they pressed, or were typing in, may have gone.
   if (document.activeElement === document.body) {
     form?.querySelector<HTMLElement>("[type=submit]")?.focus();
   }
 }
 
-function shrink() {
-  acted = both !== null;
-  changing = undefined;
+async function showMore() {
+  more = true;
+  await tick();
+  form?.querySelector<HTMLElement>("fieldset input")?.focus();
 }
 
 function open() {
@@ -184,7 +208,7 @@ function open() {
 }
 
 function cancel() {
-  for (const name of NAMES) delete typed[name];
+  for (const box of boxesIn(typed)) delete typed[box];
   problems = {};
   say("");
   shrink();
@@ -192,6 +216,12 @@ function cancel() {
 
 function submit(event: SubmitEvent) {
   event.preventDefault();
+  movingOn = false;
+  save(false);
+}
+
+function saveAndMoveOn() {
+  movingOn = true;
   save(false);
 }
 
@@ -227,17 +257,19 @@ async function goBack() {
         label={weightLabel}
         suffix={settings.unit}
         bind:problem={problems.weight_kg}
-        bind:value={
-          () => typed.weight_kg ?? saved.weight_kg,
-          (text) => type("weight_kg", text)
-        }
+        bind:value={() => text("weight_kg"), (value) => type("weight_kg", value)}
       />
       <Field
         label={kcalLabel}
         suffix="kcal"
         bind:problem={problems.kcal}
-        bind:value={() => typed.kcal ?? saved.kcal, (text) => type("kcal", text)}
+        bind:value={() => text("kcal"), (value) => type("kcal", value)}
       />
+      {#if more}
+        {#key weightOn}
+          <MoreFields {sheet} {typed} bind:problems {weighed} {eaten} ontype={type} />
+        {/key}
+      {/if}
       {#if asked.length}
         <section
           class="question"
@@ -258,7 +290,14 @@ async function goBack() {
       {:else}
         <div class="buttons">
           <button type="submit">Save</button>
-          {#if both}
+          {#if !more}
+            <button type="button" class="quiet" onclick={showMore}>More</button>
+          {:else if onnext}
+            <button type="button" class="quiet" onclick={saveAndMoveOn}>
+              Save and next day
+            </button>
+          {/if}
+          {#if both || (shrinks && more)}
             <button type="button" class="quiet" onclick={cancel}>Cancel</button>
           {/if}
           {@render extra?.()}

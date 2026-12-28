@@ -13,7 +13,7 @@ import {
 } from "./records";
 
 const NAME = "trendline";
-const VERSION = 3;
+const VERSION = 4;
 // These are all kept in the settings store. The last two are about this browser, so they
 // aren't in backups.
 const SETTINGS = "settings";
@@ -27,7 +27,7 @@ type SavedDay = Logged & { date: Day };
  * VERSION and another step here. Never edit a step that's been live, as it won't run
  * again for anyone who's had it.
  */
-function upgrade(database: IDBDatabase, from: number) {
+function upgrade(database: IDBDatabase, saved: IDBTransaction, from: number) {
   if (from < 1) {
     database.createObjectStore("days", { keyPath: "date" });
     database.createObjectStore("settings");
@@ -35,12 +35,23 @@ function upgrade(database: IDBDatabase, from: number) {
   if (from < 2) database.createObjectStore("weeks", { keyPath: "start" });
   // Days can have more in them from 3 on. What was saved before is right as it is, but an
   // older version would lose the rest, so this keeps those out.
+  // Before 4, measurements were only shown in cm.
+  if (from < 4) {
+    const store = saved.objectStore("settings");
+    const old: IDBRequest<Omit<Settings, "length_unit"> | undefined> =
+      store.get(SETTINGS);
+    old.onsuccess = () => {
+      if (old.result) store.put({ ...old.result, length_unit: "cm" }, SETTINGS);
+    };
+  }
 }
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(NAME, VERSION);
-    request.onupgradeneeded = (event) => upgrade(request.result, event.oldVersion);
+    request.onupgradeneeded = ({ oldVersion }) => {
+      if (request.transaction) upgrade(request.result, request.transaction, oldVersion);
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });

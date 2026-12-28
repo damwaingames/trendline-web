@@ -368,7 +368,7 @@ test("never reloads during setup, in a dialog or with a file chosen", async ({
   await fillIn(page);
   await stays("setup");
   await start(page);
-  await page.getByRole("button", { name: "Log another day" }).click();
+  await page.getByRole("button", { name: "Another day" }).click();
   await stays("dialog");
   await page.getByRole("button", { name: "Close" }).click();
   await page.getByRole("link", { name: "Back up", exact: true }).click();
@@ -493,7 +493,7 @@ test("upgrades the database while an old tab is open", async ({
     await expect(tab.getByRole("alert")).toBeHidden();
   }
   const after = await database(page);
-  expect(after.version).toBe(4);
+  expect(after.version).toBe(5);
   expect(after.settings).toEqual(before.settings);
   expect(after.days).toHaveLength(2);
 });
@@ -523,7 +523,7 @@ test("says what to do in an old tab from before there were updates", async ({
   );
   await page.reload();
   await expect(weight(page)).toHaveValue("80.4");
-  expect((await database(page)).version).toBe(4);
+  expect((await database(page)).version).toBe(5);
 });
 
 test("keeps one older version at most", async ({ page, live }) => {

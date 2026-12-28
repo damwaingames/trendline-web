@@ -229,9 +229,15 @@ export const own = { kind: "own", goal: "lose", rate: 0.5, floor_kcal: 1500 };
 export const begin = (page: Page, days: Entry[] = [], settings: object = {}) =>
   restore(page, {
     app: "trendline",
-    format: 3,
+    format: 4,
     made: date(0),
-    settings: { unit: "kg", guess_kcal: null, plan: own, ...settings },
+    settings: {
+      unit: "kg",
+      length_unit: "cm",
+      guess_kcal: null,
+      plan: own,
+      ...settings,
+    },
     days,
     weeks: [],
   });

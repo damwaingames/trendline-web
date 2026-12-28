@@ -1,12 +1,18 @@
+<script module lang="ts">
+const EVERYTHING = "everything";
+</script>
+
 <script lang="ts">
 import { onMount, tick } from "svelte";
+import type { Typed } from "./boxes";
 import { hold } from "./busy";
-import { type Day, FIRST_DAY, showDay, today } from "./days";
-import { detailsOf, inTitle } from "./describe";
+import Choices from "./Choices.svelte";
+import { addDays, type Day, FIRST_DAY, showDay, today } from "./days";
+import { detailsOf, inTitle, partsOf } from "./describe";
 import EntryForm from "./EntryForm.svelte";
 import type { Model } from "./model";
-import { type Days, NOTHING, type Settings, type Typed } from "./records";
-import { removeDay } from "./storage";
+import { type Days, NOTHING, type Settings } from "./records";
+import { removeDay, saveDays } from "./storage";
 
 type Props = {
   /** The day to open, or null to choose one. */
@@ -24,17 +30,24 @@ const id = $props.id();
 const now = today();
 
 let dialog: HTMLDialogElement;
-let chosen = $state(now);
+// It can move on from the day it opened with.
+// svelte-ignore state_referenced_locally
+let on = $state(day ?? now);
 let typed = $state<Typed>({});
+let more = $state(false);
 let removing = $state(false);
+let part = $state<string | null>(EVERYTHING);
 let problem = $state("");
+/** What was saved before it moved on to the next day. */
+let moved = $state("");
 let done = "";
 let keep = $state<HTMLButtonElement>();
 let ask = $state<HTMLButtonElement>();
 
-const on = $derived(day ?? chosen);
+const logged = $derived(days.get(on) ?? NOTHING);
+const details = $derived(more ? [] : detailsOf(logged, settings));
+const parts = $derived(partsOf(logged));
 // A saved day can be after today, if they've flown west since.
-const details = $derived(detailsOf(days.get(on) ?? NOTHING));
 const possible = $derived(day !== null || (on >= FIRST_DAY && on <= now));
 
 onMount(() => {
@@ -45,10 +58,21 @@ onMount(() => {
 async function changed(what: string) {
   await onchanged();
   done = `${what} ${showDay(on, now)}.`;
+}
+
+async function saved() {
+  await changed("Saved");
   dialog.close();
 }
 
+async function moveOn(isSaved: boolean) {
+  if (isSaved) await changed("Saved");
+  on = addDays(on, 1);
+  moved = `${isSaved ? `${done} ` : ""}This is ${showDay(on, now)}.`;
+}
+
 async function askToRemove() {
+  part = EVERYTHING;
   removing = true;
   await tick();
   keep?.focus();
@@ -56,26 +80,30 @@ async function askToRemove() {
 
 async function keepIt() {
   removing = false;
+  problem = "";
   await tick();
   ask?.focus();
 }
 
 async function remove() {
+  const chosen = parts.find(({ name }) => name === part);
   try {
-    await removeDay(on);
+    await (chosen ? saveDays(new Map([[on, chosen.change]])) : removeDay(on));
   } catch {
     problem = "This couldn't be removed.";
     return;
   }
-  await changed("Removed");
+  await changed(chosen ? `Removed ${chosen.name} from` : "Removed");
+  dialog.close();
 }
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="{id}-title" onclose={() => onclose(done)}>
-  <h2 id="{id}-title">{day ? showDay(day, now) : "Another day"}</h2>
-  {#if !day}
+  {#if day}
+    <h2 id="{id}-title">{showDay(on, now)}</h2>
+  {:else}
+    <h2 id="{id}-title"><label for="{id}-day">Another day</label></h2>
     <div class="field">
-      <label for="{id}-day">Day</label>
       <div class="box">
         <input
           id="{id}-day"
@@ -83,7 +111,10 @@ async function remove() {
           min={FIRST_DAY}
           max={now}
           disabled={removing}
-          bind:value={chosen}
+          bind:value={on}
+          oninput={() => {
+            moved = "";
+          }}
           aria-describedby="{id}-limits"
         >
       </div>
@@ -94,8 +125,19 @@ async function remove() {
       Choose a day from 1950 up to today.
     {/if}
   </p>
+  <p class="status" role="status">{moved}</p>
   {#if removing}
-    <p>Remove everything logged for {showDay(on, now)}?</p>
+    {#if parts.length > 1}
+      <Choices
+        label="What to remove"
+        options={[EVERYTHING, ...parts.map(({ name }) => name)].map((value) => ({
+          value,
+          label: inTitle(value),
+        }))}
+        bind:value={part}
+      />
+    {/if}
+    <p>Remove {part} logged for {showDay(on, now)}?</p>
     <div class="buttons">
       <button type="button" onclick={remove}>Remove</button>
       <button type="button" class="quiet" bind:this={keep} onclick={keepIt}>
@@ -115,7 +157,9 @@ async function remove() {
       {settings}
       {model}
       bind:typed
-      onsaved={() => changed("Saved")}
+      bind:more
+      onsaved={saved}
+      onnext={on < now ? moveOn : undefined}
     >
       {#snippet extra()}
         {#if days.has(on)}
@@ -126,7 +170,7 @@ async function remove() {
       {/snippet}
     </EntryForm>
   </div>
-  {#if possible && details.length}
+  {#if possible && !removing && details.length}
     <section class="details" aria-labelledby="{id}-details">
       <h3 id="{id}-details">Also on this day</h3>
       <dl>
@@ -137,10 +181,7 @@ async function remove() {
           </div>
         {/each}
       </dl>
-      <p class="hint">
-        This is from a file you imported. You can't change it here yet, but Remove takes
-        out the whole day.
-      </p>
+      <p class="hint">Use More to change these.</p>
     </section>
   {/if}
   <button type="button" class="quiet close" onclick={() => dialog.close()}>

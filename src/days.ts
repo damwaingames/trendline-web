@@ -31,6 +31,21 @@ export const daysBetween = (first: Day, last: Day) =>
 export const addDays = (day: Day, count: number): Day =>
   new Date(Date.parse(day) + count * MS).toISOString().slice(0, 10);
 
+const MOST_MISSED = 366;
+/** These and the days between them, newest first. A gap of over a year stays a gap. */
+export function withMissed(days: Iterable<Day>): Day[] {
+  const all: Day[] = [];
+  for (const day of [...days].sort().reverse()) {
+    const later = all.at(-1);
+    const gap = later ? daysBetween(day, later) : 1;
+    if (later && gap <= MOST_MISSED) {
+      for (let n = 1; n < gap; n++) all.push(addDays(later, -n));
+    }
+    if (gap > 0) all.push(day);
+  }
+  return all;
+}
+
 /** "Tue 22 December", with the year if it isn't this one. */
 export function showDay(day: Day, now: Day): string {
   const format = new Intl.DateTimeFormat("en-GB", {

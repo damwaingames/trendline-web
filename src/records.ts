@@ -1,6 +1,12 @@
 import { addDays, type Day, MOST_AHEAD } from "./days";
 
 export type Unit = "kg" | "lb";
+export type LengthUnit = "cm" | "in";
+/** What they see and type. Everything is saved in kg and cm. */
+export interface Units {
+  unit: Unit;
+  length_unit: LengthUnit;
+}
 
 /** rate is the % of body weight a week. */
 export type Aim = { goal: "stay" } | { goal: "lose" | "gain"; rate: number };
@@ -18,14 +24,15 @@ export interface SupervisedPlan {
   kcal: number;
 }
 
-export interface Settings {
-  unit: Unit;
+export interface Settings extends Units {
   /** Roughly what they burn a day, if they said. */
   guess_kcal: number | null;
   plan: OwnPlan | SupervisedPlan;
 }
 
 export const FOOD = ["kcal", "protein_g", "fat_g", "carbs_g", "fibre_g"] as const;
+/** Everything in food apart from its calories. */
+export const NUTRIENTS = FOOD.filter((name) => name !== "kcal");
 export const LENGTHS = [
   "waist_cm",
   "hip_cm",
@@ -125,14 +132,18 @@ export interface Records {
   weeks: readonly Week[];
 }
 
-/** What's in the boxes for a day, if it isn't what's saved. */
-export type Typed = Partial<Record<"weight_kg" | "kcal", string>>;
-
 export type Days = ReadonlyMap<Day, Logged>;
-export type Changes = ReadonlyMap<Day, Partial<Logged>>;
+/** What to change on a day. An amount that's null is taken out. */
+export interface Change extends Partial<Record<Amount, number | null>> {
+  /** Each is added, or replaces what's there from the same source. */
+  body_fat?: readonly BodyFat[];
+  /** Where the readings to take out came from. */
+  without?: readonly Source[];
+}
+export type Changes = ReadonlyMap<Day, Change>;
 
 export const NOTHING: Logged = { weight_kg: null, kcal: null };
-export const isEmpty = (day: Partial<Logged>) =>
+export const isEmpty = (day: Change) =>
   !day.body_fat?.length && AMOUNTS.every((name) => (day[name] ?? null) === null);
 
 export const isSameSource = (one: Source, other: Source) =>
@@ -145,18 +156,19 @@ const inOrder = (one: Source, other: Source) =>
     ? -1
     : 1;
 
-/** Its body fat is added, or replaces what's there from the same source. */
 export function withChange(
   day: Logged | undefined,
-  { body_fat, ...amounts }: Partial<Logged>,
+  { body_fat = [], without = [], ...amounts }: Change,
 ): Logged {
-  const all: Logged = { ...NOTHING, ...day, ...amounts };
-  if (body_fat) {
-    const others = (day?.body_fat ?? []).filter(
-      (old) => !body_fat.some((fat) => isSameSource(old, fat)),
-    );
-    all.body_fat = [...others, ...body_fat].sort(inOrder);
-  }
+  const { body_fat: old = [], ...before } = day ?? NOTHING;
+  const { weight_kg = null, kcal = null, ...rest } = { ...before, ...amounts };
+  const found = Object.entries(rest).filter(([, value]) => value !== null);
+  const all: Logged = { weight_kg, kcal, ...Object.fromEntries(found) };
+  const kept = old.filter(
+    (fat) => ![...body_fat, ...without].some((other) => isSameSource(fat, other)),
+  );
+  const readings = [...kept, ...body_fat].sort(inOrder);
+  if (readings.length) all.body_fat = readings;
   return all;
 }
 

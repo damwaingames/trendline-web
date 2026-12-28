@@ -81,15 +81,15 @@ async function watchBehindDialogs(page: Page) {
 test("says a day is saved or removed once its dialog has closed", async ({ page }) => {
   await setUp(page);
   const behind = await watchBehindDialogs(page);
-  await page.getByRole("button", { name: "Log another day" }).click();
-  await dialog(page).getByLabel("Day").fill(date(-4));
+  await page.getByRole("button", { name: "Another day" }).click();
+  await dialog(page).getByLabel("Another day").fill(date(-4));
   await dialog(page).getByLabel("Weight").fill("80.8");
   await dialog(page).getByLabel("Weight").press("Enter");
   await expect(announced(page)).toHaveText(/Thu 1 January/);
 
   await openDays(page);
-  await page.getByRole("button", { name: "Log another day" }).click();
-  await dialog(page).getByLabel("Day").fill(date(-3));
+  await page.getByRole("button", { name: "Another day" }).click();
+  await dialog(page).getByLabel("Another day").fill(date(-3));
   await dialog(page).getByLabel("Weight").fill("80.9");
   await dialog(page).getByLabel("Weight").press("Enter");
   await expect(announced(page)).toHaveText(/Fri 2 January/);
@@ -114,7 +114,8 @@ test("moves to the first of the days that Show more adds", async ({ page }) => {
   await begin(page, entries(31));
   await openDays(page);
   await page.getByRole("button", { name: "Show more" }).press("Enter");
-  await expect(page.getByRole("button", { name: "Fri 5 December 2025" })).toBeFocused();
+  // Today is there too, with nothing logged.
+  await expect(page.getByRole("button", { name: "Sat 6 December 2025" })).toBeFocused();
 });
 
 test("moves to the first of the weeks that Show more adds", async ({ page }) => {
@@ -205,4 +206,60 @@ test("asks about body fat with only a keyboard, and announces what's wrong", asy
   await until.fill(date(-1));
   await until.press("Enter");
   await expect(page.getByRole("region", { name: /^Import this file/ })).toBeFocused();
+});
+
+test("logs macros, body fat and measurements by keyboard, in groups with names", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName === "webkit",
+    "Tab skips links and buttons in Safari by default",
+  );
+  await begin(page);
+  const inGroup = (group: string, name: string) =>
+    page
+      .getByRole("group", { name: group, exact: true })
+      .getByRole("textbox", { name, exact: true });
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key);
+  };
+  await weight(page).focus();
+  await press("Tab", "Tab", "Tab", "Enter");
+  await expect(inGroup("Macros and fibre yesterday", "Protein")).toBeFocused();
+  await page.keyboard.type("120");
+  await press("Tab", "Tab", "Tab", "Tab");
+  await expect(inGroup("Body fat today", "Scale")).toBeFocused();
+  await press("Tab", "Tab", "Tab", "Tab", "Enter");
+  await expect(inGroup("Body fat today", "Which scale, and which mode?")).toBeFocused();
+  await page.keyboard.type("Gym");
+  await press("Tab");
+  await page.keyboard.type("abc");
+  await press("Tab", "Enter");
+  await expect(inGroup("Measurements today", "Waist")).toBeFocused();
+  await page.keyboard.type("88");
+  await press("Enter");
+  await expect(inGroup("Body fat today", "What it said")).toBeFocused();
+  await expect(announced(page)).toHaveText(await problems(page).innerText());
+  await press("ControlOrMeta+a");
+  await page.keyboard.type("31");
+  await press("Enter");
+  await expect(announced(page)).toHaveText("Saved.");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeFocused();
+});
+
+test("says which day was saved and which is next, in the dialog", async ({ page }) => {
+  await begin(page, entries(3));
+  await openDays(page);
+  await page.getByRole("button", { name: "Sat 3 January" }).click();
+  await dialog(page).getByRole("button", { name: "More", exact: true }).click();
+  await dialog(page).getByLabel("Protein").fill("120");
+  const behind = await watchBehindDialogs(page);
+  await dialog(page).getByRole("button", { name: "Save and next day" }).click();
+  await expect(announced(page)).toHaveText(
+    "Saved Sat 3 January. This is Sun 4 January.",
+  );
+  await dialog(page).getByRole("button", { name: "Close" }).click();
+  await expect(announced(page)).toHaveText("Saved Sat 3 January.");
+  expect(await behind()).toEqual([]);
 });

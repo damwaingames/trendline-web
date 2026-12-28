@@ -8,6 +8,7 @@
       "!tests/backup-1.json",
       "!tests/backup-2.json",
       "!tests/backup-3.json",
+      "!tests/backup-4.json",
       "!tests/history.json",
       "!tests/past.json"
     ]
