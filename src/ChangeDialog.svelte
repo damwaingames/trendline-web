@@ -1,7 +1,7 @@
 <script lang="ts">
 import { onMount, type Snippet, tick } from "svelte";
 import { hold } from "./busy";
-import { ScalesChanged } from "./scales";
+import { whyNotSaved } from "./saving";
 
 /** What to do, and what to say once it's done. */
 export interface Change {
@@ -40,11 +40,7 @@ async function make({ save, says }: Change) {
   try {
     await save();
   } catch (error) {
-    failed = "This couldn't be saved. What you chose is still here.";
-    if (error instanceof ScalesChanged) {
-      await onchanged();
-      failed = error.message;
-    }
+    failed = await whyNotSaved(error, "What you chose is still here.", onchanged);
     return;
   }
   await onchanged();

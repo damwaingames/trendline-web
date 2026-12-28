@@ -16,12 +16,12 @@ import {
   type Week,
   withChange,
 } from "./records";
+import { Refused } from "./saving";
 import {
   areRenamed,
   refuseName,
   renameChanges,
   renamesSince,
-  ScalesChanged,
   scalesIn,
   withNewNames,
 } from "./scales";
@@ -208,7 +208,7 @@ export const renameScale = (
         !scales.includes(rename.from) ||
         refuseName(scales, rename)
       ) {
-        throw new ScalesChanged(
+        throw new Refused(
           "Another tab has changed your scales, so nothing was saved. Check the name, then save again.",
         );
       }

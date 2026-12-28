@@ -17,7 +17,7 @@ import MoreFields from "./MoreFields.svelte";
 import type { Model } from "./model";
 import { showKcal, showWeight } from "./numbers";
 import type { Days, Rename, Settings, Source } from "./records";
-import { ScalesChanged } from "./scales";
+import { whyNotSaved } from "./saving";
 import { saveDays } from "./storage";
 
 type Props = {
@@ -183,11 +183,7 @@ async function save({ sure = false, next = false } = {}) {
   try {
     await saveDays(changes, renamed_scales);
   } catch (error) {
-    say("This couldn't be saved. What you typed is still here.");
-    if (error instanceof ScalesChanged) {
-      await refresh();
-      say(error.message);
-    }
+    say(await whyNotSaved(error, "What you typed is still here.", refresh));
     return;
   }
   await onsaved();

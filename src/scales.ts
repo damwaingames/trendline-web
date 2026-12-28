@@ -2,9 +2,8 @@
 import { isSameName } from "./calendar";
 import type { Day } from "./days";
 import type { Change, Changes, Days, Rename, Source } from "./records";
+import { Refused } from "./saving";
 
-/** Another tab has changed the scales, so nothing's saved. It says what to do. */
-export class ScalesChanged extends Error {}
 /** Whether a scale has been renamed since `seen`, or they've restored other ones. */
 export const areRenamed = (seen: readonly Rename[], now: readonly Rename[]) =>
   JSON.stringify(seen) !== JSON.stringify(now);
@@ -86,7 +85,7 @@ export function withNewNames(changes: Changes, renames: readonly Rename[]): Chan
     if (!isScale(each)) return each;
     const device = nameAfter(renames, each.device);
     if (device === null) {
-      throw new ScalesChanged(
+      throw new Refused(
         `Another scale is called ${each.device} now, so nothing was saved. Give this one another name.`,
       );
     }

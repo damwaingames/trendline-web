@@ -148,14 +148,25 @@ test("what's typed in one tab goes to the same scale after another renames it", 
   const names = [fat("Bathroom", 20), fat("Upstairs", 41)];
   expect(await readingsOn(page, TODAY)).toEqual(names);
 
+  // This time it reads that first, with the box still open.
+  await openMore(page);
+  await page.getByLabel("Scale, Upstairs", { exact: true }).fill("43");
+  await rename(other, "Upstairs", "Loft");
+  await comeBack(page);
+  await expect(page.getByLabel("Scale, Upstairs")).toHaveCount(0);
+  await expect(page.getByLabel("Scale, Loft", { exact: true })).toHaveValue("43");
+  await save(page);
+  await expect(saved(page)).toBeVisible();
+  expect(await readingsOn(page, TODAY)).toEqual([fat("Bathroom", 20), fat("Loft", 43)]);
+
+  // The form for one day does the same.
   await page.goto("/#days");
   await page.getByRole("button", { name: "Mon 26 January" }).click();
   await dialog(page).getByRole("button", { name: "More", exact: true }).click();
-  await dialog(page).getByLabel("Scale, Upstairs", { exact: true }).fill("42");
-  await rename(other, "Upstairs", "Attic");
-  // This time it reads that first, with the box still open.
+  await dialog(page).getByLabel("Scale, Loft", { exact: true }).fill("42");
+  await rename(other, "Loft", "Attic");
   await comeBack(page);
-  await expect(dialog(page).getByLabel("Scale, Upstairs")).toHaveCount(0);
+  await expect(dialog(page).getByLabel("Scale, Loft")).toHaveCount(0);
   await expect(dialog(page).getByLabel("Scale, Attic", { exact: true })).toHaveValue(
     "42",
   );

@@ -148,8 +148,11 @@ async function checkSizes(page: Page, { settings, seen }: Visit, days: Entry[]) 
       .filter((day) => from.every((length) => day[length]))
       .map(({ date }) => date)
       .sort();
-    const was = (then: string, date: string) =>
-      then ? [`Was ${then.replace("from ", "")} on ${day(date)}`] : [];
+    const was = (from: string, date: string) => {
+      const then = from.replace("from ", "");
+      if (then === row.latest) return [`No change since ${day(date)}`];
+      return then ? [`Was ${then} on ${day(date)}`] : [];
+    };
     return [
       title,
       row.latest === "no size" ? "No size" : row.latest,

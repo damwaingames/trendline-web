@@ -1,6 +1,7 @@
 /** What kind of day each one is, and changing that. Nothing here changes a saved week. */
 import { addDays, type Day, daysBetween } from "./days";
 import { type Break, type Calendar, type OwnPlan, safeFloor } from "./records";
+import { Refused } from "./saving";
 
 export const WEEKDAYS = [
   "Monday",
@@ -82,7 +83,11 @@ export function withDate(calendar: Calendar, date: Day, type: string | null): Ca
   const others = calendar.changed.filter((day) => day.date !== date);
   // Another tab can have removed the type since.
   const isThere = !type || calendar.day_types.some(({ name }) => name === type);
-  if (!isThere) throw new Error(`There's no ${type}`);
+  if (!isThere) {
+    throw new Refused(
+      `${type} isn't one of your day types any more, so nothing was saved. Choose again.`,
+    );
+  }
   return {
     ...calendar,
     changed:
@@ -120,8 +125,11 @@ export const overlapping = (
 
 /** Adds a break, or changes `old`. Core refuses any that overlap, so this does too. */
 export function withBreak(calendar: Calendar, next: Break, old: Break | null) {
-  if (next.last < next.first || overlapping(calendar, next, old)) {
-    throw new Error("It overlaps another break, or ends before it starts");
+  if (next.last < next.first) throw new Error("It ends before it starts");
+  if (overlapping(calendar, next, old)) {
+    throw new Refused(
+      "This overlaps another break, so nothing was saved. Change the dates, then save again.",
+    );
   }
   const others = calendar.breaks.filter(({ first }) => first !== old?.first);
   const breaks = [...others, next].sort((a, b) => (a.first < b.first ? -1 : 1));

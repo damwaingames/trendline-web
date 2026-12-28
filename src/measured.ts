@@ -158,7 +158,11 @@ export function sizeRows(days: Days, { sizes }: Settings, now: Day): (Row | Miss
         // The charts don't say anything about sizes past their ends.
         changes: earlier(values)
           .filter(({ value }) => value !== NO_SIZE)
-          .map(({ day, value }) => `Was ${value} on ${showDay(day, now)}`),
+          .map(({ day, value }) =>
+            value === latest.value
+              ? `No change since ${showDay(day, now)}`
+              : `Was ${value} on ${showDay(day, now)}`,
+          ),
       },
     ];
   });
