@@ -225,3 +225,8 @@ button,
   border-radius: 0.75rem;
   background: var(--tint);
 }
+
+/* Only the desktop layout has anything to do with these. */
+form > :is(.part, .parts) {
+  display: contents;
+}

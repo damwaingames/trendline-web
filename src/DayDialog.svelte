@@ -48,7 +48,6 @@ const id = $props.id();
 const now = today();
 
 let dialog: HTMLDialogElement;
-let title = $state<HTMLElement>();
 let more = $state(false);
 let removing = $state(false);
 let part = $state<string | null>(EVERYTHING);
@@ -189,7 +188,7 @@ async function remove() {
   if (beside || (chosen && form?.isTyping())) {
     await keepIt();
     // There's nothing left to remove.
-    if (!ask) title?.focus();
+    if (!ask) focus();
     status = done;
   } else dialog.close();
 }
@@ -210,7 +209,9 @@ function finish() {
   }}
 >
   {#if !choose}
-    <h2 id="{id}-title" tabindex="-1" bind:this={title}>{showDay(on, now)}</h2>
+    <h2 id="{id}-title">
+      {showDay(on, now)}
+    </h2>
   {:else}
     <h2 id="{id}-title"><label for="{id}-day">Another day</label></h2>
     <div class="field">

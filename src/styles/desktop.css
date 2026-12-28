@@ -851,21 +851,21 @@ nav,
     gap: 0 2.5rem;
   }
 
-  .more-parts {
-    display: contents;
+  form > .part {
+    display: block;
   }
 
-  .more-parts > details {
+  .parts > details {
     margin: 0 0 1rem;
   }
 
-  form.card > :is(.ends, .status) {
+  form.card > :is(.finish, .status) {
     grid-column: 1 / -1;
     justify-content: start;
   }
 
   /* It's a long form, so this stays in reach. */
-  [data-page="settings"] .ends {
+  [data-page="settings"] .finish {
     position: sticky;
     bottom: 0;
     padding-block: 0.75rem;

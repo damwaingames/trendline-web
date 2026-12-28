@@ -142,7 +142,7 @@ async function submit(event: SubmitEvent) {
   }}
   novalidate
 >
-  <div>
+  <div class="part">
     <Choices
       label="Unit for weight"
       inline
@@ -176,7 +176,7 @@ async function submit(event: SubmitEvent) {
     {/if}
   </div>
 
-  <div>
+  <div class="part">
     <Field
       label="Roughly what you burn a day (optional)"
       suffix="kcal"
@@ -216,7 +216,7 @@ async function submit(event: SubmitEvent) {
   </div>
 
   {#if old}
-    <div class="more-parts">
+    <div class="parts">
       {#if !supervised}
         <ExtraFields
           bind:typed={extras}
@@ -232,7 +232,7 @@ async function submit(event: SubmitEvent) {
     </div>
   {/if}
 
-  <div class="buttons ends">
+  <div class="buttons finish">
     <button type="submit">{old ? "Save" : "Start"}</button>
     {#if old}
       <a class="button quiet" href="#home">Cancel</a>
