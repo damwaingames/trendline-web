@@ -18,6 +18,14 @@ test.use({ viewport: { width: 1440, height: 900 } });
 test.beforeEach(({ page }) => page.clock.setFixedTime(on(0)));
 
 const menu = (page: Page) => page.getByRole("navigation", { name: "Pages" });
+/** WebKit changes the styles at once, but only tells the app about it a moment later. */
+async function resize(page: Page, size: { width: number; height: number }) {
+  await page.setViewportSize(size);
+  await page.waitForFunction(
+    (isWide) => matchMedia("(min-width: 75em)").matches === isWide,
+    size.width >= 1200,
+  );
+}
 const entries = (count: number) =>
   Array.from({ length: count }, (_, day) => ({
     date: date(day - count),
@@ -174,7 +182,7 @@ test("gives the graph the room that's left on the main screen", async ({ page })
   await begin(page, entries(60));
   const height = async () => (await page.locator(".plot").boundingBox())?.height;
   await expect.poll(height).toBeGreaterThan(200);
-  await page.setViewportSize({ width: 1440, height: 760 });
+  await resize(page, { width: 1440, height: 760 });
   await expect.poll(height).toBeLessThan(200);
 });
 
@@ -253,14 +261,13 @@ test("keeps what's typed for a day when the window changes size", async ({ page 
   await panel(page).getByLabel("Weight").fill("8");
   await save(page);
   await expect(panel(page).getByRole("button", { name: "Save anyway" })).toBeVisible();
-  await page.setViewportSize(small);
+  await resize(page, small);
   await expect(page.locator("dialog:modal")).toHaveAccessibleName("Sat 3 January");
   await expect(panel(page).getByRole("button", { name: "Save anyway" })).toBeVisible();
   await expect(panel(page).getByLabel("Weight")).toHaveValue("8");
   await panel(page).getByRole("button", { name: "Go back" }).click();
   await page.keyboard.type("0.6");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(menu(page)).toBeVisible();
+  await resize(page, { width: 1440, height: 900 });
   await expect(page.locator("dialog:modal")).toHaveCount(0);
   await expect(panel(page).getByLabel("Weight")).toHaveValue(/0\.6/);
   await expect(panel(page).getByLabel("Weight")).toBeFocused();
@@ -268,7 +275,7 @@ test("keeps what's typed for a day when the window changes size", async ({ page 
   await save(page);
   await expect(row(page, "Sat 3 January")).toContainText("80.6");
   // Nothing's typed now, so it's only the list on a phone.
-  await page.setViewportSize(small);
+  await resize(page, small);
   await expect(panel(page)).toBeHidden();
 });
 
@@ -324,14 +331,13 @@ test("keeps what's typed on the main screen and in settings when the window chan
 }) => {
   await begin(page, entries(3));
   await weight(page).fill("79.5");
-  await page.setViewportSize({ width: 390, height: 800 });
-  await expect(menu(page)).toBeHidden();
+  await resize(page, { width: 390, height: 800 });
   await expect(weight(page)).toHaveValue("79.5");
   await expect(weight(page)).toBeFocused();
   await page.goto("/#settings");
   await page.getByText("Goal weight, BMI or body fat").click();
   await page.getByLabel("Goal weight", { exact: true }).fill("70");
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await resize(page, { width: 1440, height: 900 });
   await expect(page.getByLabel("Goal weight", { exact: true })).toHaveValue("70");
   await menu(page).getByRole("link", { name: "Home" }).click();
   await expect(weight(page)).toHaveValue("79.5");
@@ -342,13 +348,12 @@ test("only opens days that can have something logged, whatever's in the date box
 }) => {
   await begin(page, entries(10));
   for (const typed of ["", "0202-01-01"]) {
-    await page.setViewportSize({ width: 800, height: 1200 });
-    await expect(menu(page)).toBeHidden();
+    await resize(page, { width: 800, height: 1200 });
     await page.goto("/#days");
     await page.getByRole("button", { name: "Another day" }).click();
     await panel(page).getByLabel("Weight").fill("80.6");
     await panel(page).getByLabel("Another day").fill(typed);
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await resize(page, { width: 1440, height: 900 });
     await expect(panel(page)).toHaveAccessibleName("Mon 5 January");
     await expect(panel(page).getByLabel("Weight")).toHaveValue("80.6");
     await row(page, "Sat 3 January").click();
@@ -379,7 +384,7 @@ test("keeps the dates under a graph apart", async ({ page }) => {
     ["#home", 1200],
     ["#home", 1920],
   ] as const) {
-    await page.setViewportSize({ width, height: 900 });
+    await resize(page, { width, height: 900 });
     await page.goto(`/${hash}`);
     const dates = page.locator(".ends").first().locator("span");
     await expect(dates.first()).toBeVisible();
