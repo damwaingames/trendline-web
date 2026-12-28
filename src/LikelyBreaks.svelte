@@ -14,11 +14,11 @@ import { saveCalendar } from "./storage";
 type Props = {
   records: Records;
   model: Model;
-  /** Whether to say where else they can answer. */
-  later?: boolean;
+  /** Whether it's on the import page, where nothing else says what a break is. */
+  on_import?: boolean;
   onchanged: () => Promise<void>;
 };
-let { records, model, later = false, onchanged }: Props = $props();
+let { records, model, on_import = false, onchanged }: Props = $props();
 const id = $props.id();
 const now = today();
 /** They may still be on one that ends this close to today. */
@@ -107,8 +107,10 @@ function submit() {
       </strong>
     </p>
     <p>
-      A break is time spent eating about as much as you burn, instead of less. A holiday
-      can count as one.
+      {#if on_import}
+        A break is time spent eating about as much as you burn, instead of less.
+      {/if}
+      A holiday can count as one.
     </p>
     {#if asking[0].last >= addDays(now, -RECENT)}
       <p>
@@ -166,7 +168,7 @@ function submit() {
       </div>
       <p class="problem" role="status">{problem}</p>
     {/if}
-    {#if later}
+    {#if on_import}
       <p>You can also answer later, in <a href="#plan">Day types and breaks</a>.</p>
     {/if}
   </section>

@@ -370,6 +370,6 @@ async function cancel() {
       <a href="#home">See your entries</a>
       or <a href="#past">what trendline would have said</a>.
     </p>
-    <LikelyBreaks records={{ ...saved, settings }} {model} later {onchanged} />
+    <LikelyBreaks records={{ ...saved, settings }} {model} on_import {onchanged} />
   {/if}
 </section>

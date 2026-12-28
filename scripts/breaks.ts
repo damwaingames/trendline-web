@@ -3,15 +3,24 @@
  * Measures how well src/likely.ts finds the breaks that made-up people had.
  *
  * node scripts/breaks.ts [people of each kind] [seed]
+ * node scripts/breaks.ts --weekly [people of each kind] [seed]
+ *
+ * It looks once, at the end of what each person logged. With --weekly, it looks every week
+ * as they log, only at people who had no break, and they say no each time it asks.
  *
  * Its rules were chosen on people from seeds 1 to 9 and 77. To try changing them, use one of
  * those, and only then check the result on a new one.
  */
 import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 import { createServer } from "vite";
-import type { Logged } from "../src/records";
+import type { Break, Logged } from "../src/records";
 
-const [COUNT = 300, SEED = 2029] = process.argv.slice(2).map(Number);
+const { values: options, positionals } = parseArgs({
+  options: { weekly: { type: "boolean", default: false } },
+  allowPositionals: true,
+});
+const [COUNT = options.weekly ? 40 : 300, SEED = 2029] = positionals.map(Number);
 const FIRST = "2020-01-01";
 const KCAL_PER_KG = 7700;
 
@@ -278,6 +287,7 @@ const vite = await createServer({
 const load = <Module>(path: string) => vite.ssrLoadModule(path) as Promise<Module>;
 const { loadModel } = await load<typeof import("../src/model")>("/src/model.ts");
 const { likelyBreaks } = await load<typeof import("../src/likely")>("/src/likely.ts");
+const { isShared } = await load<typeof import("../src/calendar")>("/src/calendar.ts");
 const { addDays, daysBetween } =
   await load<typeof import("../src/days")>("/src/days.ts");
 const wasm = readFileSync(
@@ -288,16 +298,29 @@ globalThis.fetch = async () =>
 const model = await loadModel();
 await vite.close();
 
-function find({ days }: Person): Span[] {
+function findIn(days: readonly Logged[]): Break[] {
   const logged = days
     .map((day, n) => [addDays(FIRST, n), day] as const)
     .filter(([, { weight_kg, kcal }]) => weight_kg !== null || kcal !== null);
   const known = new Map(logged);
   const today = addDays(FIRST, days.length);
-  return likelyBreaks(known, model.trend(known, null), today).map((found) => ({
-    first: daysBetween(FIRST, found.first),
-    last: daysBetween(FIRST, found.last),
+  return likelyBreaks(known, model.trend(known, null), today);
+}
+
+const find = ({ days }: Person): Span[] =>
+  findIn(days).map(({ first, last }) => ({
+    first: daysBetween(FIRST, first),
+    last: daysBetween(FIRST, last),
   }));
+
+/** How many times it asks, if it looks every week and they always say no. */
+function countWeekly({ days }: Person): number {
+  const said_no: Break[] = [];
+  for (let day = 7; day <= days.length; day += 7) {
+    const asked = findIn(days.slice(0, day));
+    said_no.push(...asked.filter((one) => !said_no.some((no) => isShared(no, one))));
+  }
+  return said_no.length;
 }
 
 /** Whether it's the same break: they share at least half of all the days in either. */
@@ -314,11 +337,21 @@ const missBy = (one: Span, other: Span) =>
 const percent = (part: number, all: number) =>
   all ? `${Math.round((100 * part) / all)}%` : "";
 
-function measure(kind: string, rough: boolean, number: number): string {
+const peopleOf = (kind: string, rough: boolean, number: number): Person[] =>
+  Array.from({ length: COUNT }, (_, n) =>
+    makePerson(kind, chanceFrom(SEED * 1_000_003 + number * 10_007 + n), rough),
+  );
+
+function measureWeekly(kind: string, people: Person[]): string {
+  const counts = people.map(countWeekly);
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const asked = percent(counts.filter(Boolean).length, COUNT);
+  return `| ${kind} | ${asked} | ${(total / COUNT).toFixed(2)} |`;
+}
+
+function measure(kind: string, people: Person[]): string {
   let [had, found, close2, close3, wrongly] = [0, 0, 0, 0, 0];
-  for (let n = 0; n < COUNT; n++) {
-    const seed = SEED * 1_000_003 + number * 10_007 + n;
-    const person = makePerson(kind, chanceFrom(seed), rough);
+  for (const person of people) {
     const asked = find(person);
     for (const real of person.breaks) {
       had += 1;
@@ -347,10 +380,15 @@ for (const rough of [false, true]) {
     `\n${rough ? "People whose food and weight vary more" : "Most people"}\n`,
   );
   console.log(
-    "| Kind | Found | Within 2 days | Within 3 days | Asked about another time |",
+    options.weekly
+      ? "| Kind | Ever asked | Times asked, on average |\n|---|---|---|"
+      : "| Kind | Found | Within 2 days | Within 3 days | Asked about another time |\n|---|---|---|---|---|",
   );
-  console.log("|---|---|---|---|---|");
   for (const [number, kind] of Object.keys(KINDS).entries()) {
-    console.log(measure(kind, rough, number));
+    const people = peopleOf(kind, rough, number);
+    if (!options.weekly) console.log(measure(kind, people));
+    else if (people.every(({ breaks }) => !breaks.length)) {
+      console.log(measureWeekly(kind, people));
+    }
   }
 }

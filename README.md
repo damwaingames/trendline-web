@@ -174,6 +174,14 @@ Between 0% and 4% of these people were also asked about a time that wasn't a bre
 | Whole weeks missing | 0% | 0% |
 | Never cuts, slowly gains | 0% | 0% |
 
+These tables are from looking once, at the end of what each person logged. Someone who opens the page every week is asked more often. `node scripts/breaks.ts --weekly` measures that for people who had no break, looking every week and saying no each time. From 40 of each kind, so roughly:
+
+- People who stop losing weight for good are often asked once, as the first few weeks look the same as a break: 90% of steady people who finish losing, 95% who bulk and 65% who slowly raise their calories, and 65%, 78% and 30% of varied people. It stops asking once their goal isn't to lose weight.
+- It asked 20% of steady people with a few big days, 18% who slow down and 15% with looser weeks, and 38%, 13% and 30% of varied people.
+- It asked 0% to 3% of steady people of every other kind, and 0% to 15% of varied people.
+
+No kind of person was asked more than once on average.
+
 The terminal app doesn't do any of this.
 
 `src/likely.ts` finds the times and works out what an answer changes. `src/LikelyBreaks.svelte` is the question.

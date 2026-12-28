@@ -211,6 +211,19 @@ test("points to a likely break when it suggests one, and says what a yes changes
   await expect(page.getByRole("link", { name: "Check the dates" })).toBeHidden();
 });
 
+test("doesn't say they may have had one, if it was before their last break", async ({
+  page,
+}) => {
+  await open(page, 200, {
+    days: eating(200, rest(56, 69)),
+    calendar: { ...noCalendar, breaks: [{ first: date(100), last: date(106) }] },
+  });
+  await expect(suggestion(page)).toContainText("That's 13 weeks");
+  await expect(page.getByRole("link", { name: "Check the dates" })).toBeHidden();
+  await page.goto("/#plan");
+  await expect(question(page)).toContainText("Mon 2 March");
+});
+
 const settings = { unit: "kg", length_unit: "cm", guess_kcal: null, ...untouched };
 /** What they ate on some days, if it wasn't a break. */
 type Case = {
