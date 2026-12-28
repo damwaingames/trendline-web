@@ -31,7 +31,7 @@ import {
 
 const NAME = "trendline";
 const VERSION = 9;
-// These are all kept in the settings store. The last two are about this browser, so they
+// These are all kept in the settings store. The last three are about this browser, so they
 // aren't in backups.
 const SETTINGS = "settings";
 const CALENDAR = "calendar";
@@ -39,6 +39,7 @@ const RENAMED = "renamed scales";
 const HOME = "home";
 const LAST_BACKUP = "last backup";
 const NO_INSTALL = "don't suggest installing";
+const NO_SHORTCUTS = "no keyboard shortcuts";
 
 type SavedDay = Logged & { date: Day };
 
@@ -148,6 +149,8 @@ export interface Saved extends Omit<Records, "settings"> {
   /** The day the last backup was made, if there's been one. */
   last_backup: Day | null;
   suggest_install: boolean;
+  /** Whether single keys do anything in the desktop layout. */
+  shortcuts: boolean;
 }
 
 const daysFrom = (saved: SavedDay[]): Days =>
@@ -163,6 +166,7 @@ export const readAll = (): Promise<Saved> =>
     const home: IDBRequest<Chosen | undefined> = stores.settings.get(HOME);
     const last: IDBRequest<Day | undefined> = stores.settings.get(LAST_BACKUP);
     const hidden: IDBRequest<true | undefined> = stores.settings.get(NO_INSTALL);
+    const off: IDBRequest<true | undefined> = stores.settings.get(NO_SHORTCUTS);
     return () => ({
       settings: settings.result ?? null,
       days: daysFrom(days.result),
@@ -172,6 +176,7 @@ export const readAll = (): Promise<Saved> =>
       home: home.result ?? USUAL_HOME,
       last_backup: last.result ?? null,
       suggest_install: !hidden.result,
+      shortcuts: !off.result,
     });
   });
 
@@ -288,6 +293,13 @@ export const saveLastBackup = (day: Day): Promise<void> =>
 export const stopSuggestingInstall = (): Promise<void> =>
   transact("readwrite", (stores) => {
     stores.settings.put(true, NO_INSTALL);
+    return () => undefined;
+  });
+
+export const saveShortcuts = (on: boolean): Promise<void> =>
+  transact("readwrite", (stores) => {
+    if (on) stores.settings.delete(NO_SHORTCUTS);
+    else stores.settings.put(true, NO_SHORTCUTS);
     return () => undefined;
   });
 

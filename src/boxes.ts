@@ -56,6 +56,11 @@ export interface Draft {
   source?: Source;
 }
 export type Typed = Partial<Record<Box, Draft>>;
+/** A day they're changing, and what's typed for it that isn't saved. */
+export interface Editing {
+  on: Day;
+  typed: Typed;
+}
 export const boxesIn = (typed: Typed) => Object.keys(typed) as Box[];
 
 /** So that what they've typed is still the same weight or length, down to every decimal. */

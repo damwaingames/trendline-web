@@ -3,8 +3,8 @@ const EVERYTHING = "everything";
 </script>
 
 <script lang="ts">
-import { onMount, tick, untrack } from "svelte";
-import { boxesFor, changeUnits, renameBoxes, type Typed } from "./boxes";
+import { onDestroy, tick, untrack } from "svelte";
+import { boxesFor, type Editing } from "./boxes";
 import { hold } from "./busy";
 import Choices from "./Choices.svelte";
 import { addDays, type Day, FIRST_DAY, showDay, today } from "./days";
@@ -12,12 +12,15 @@ import { detailsOf, inTitle, partsOf } from "./describe";
 import EntryForm from "./EntryForm.svelte";
 import type { Model } from "./model";
 import { type Days, NOTHING, type Rename, type Settings } from "./records";
-import { areRenamed, renamesSince } from "./scales";
+import { areRenamed } from "./scales";
 import { removeDay, saveDays } from "./storage";
 
 type Props = {
-  /** The day to open, or null to choose one. */
-  day: Day | null;
+  editing: Editing;
+  /** Whether they can choose the day here. */
+  choose?: boolean;
+  /** Whether it stays on the page, instead of opening over it. */
+  beside?: boolean;
   days: Days;
   renamed_scales: readonly Rename[];
   settings: Settings;
@@ -26,17 +29,26 @@ type Props = {
   onchanged: () => Promise<void>;
   /** What was done, if anything. It's only announced if it's shown after this closes. */
   onclose: (done: string) => void;
+  /** Moves focus back to what's beside it. */
+  onleave?: () => void;
 };
-let { day, days, renamed_scales, settings, model, onchanged, onclose }: Props =
-  $props();
+let {
+  editing = $bindable(),
+  choose = false,
+  beside = false,
+  days,
+  renamed_scales,
+  settings,
+  model,
+  onchanged,
+  onclose,
+  onleave,
+}: Props = $props();
 const id = $props.id();
 const now = today();
 
 let dialog: HTMLDialogElement;
-// It can move on from the day it opened with.
-// svelte-ignore state_referenced_locally
-let on = $state(day ?? now);
-let typed = $state<Typed>({});
+let title = $state<HTMLElement>();
 let more = $state(false);
 let removing = $state(false);
 let part = $state<string | null>(EVERYTHING);
@@ -45,44 +57,100 @@ let problem = $state("");
 let status = $state("");
 let done = "";
 let form = $state<EntryForm>();
+/** The day they want to go to, if there's something here that isn't saved. */
+let leaving = $state<Day | null>(null);
+let question = $state<HTMLElement>();
 let keep = $state<HTMLButtonElement>();
 let ask = $state<HTMLButtonElement>();
 
+const on = $derived(editing.on);
 const logged = $derived(days.get(on) ?? NOTHING);
 const details = $derived(more ? [] : detailsOf(logged, settings));
 const parts = $derived(partsOf(logged));
 // A saved day can be after today, if they've flown west since.
-const possible = $derived(day !== null || (on >= FIRST_DAY && on <= now));
+const possible = $derived(!choose || (on >= FIRST_DAY && on <= now));
 
 // svelte-ignore state_referenced_locally
-let [units, renamed] = [settings, renamed_scales];
-// Another tab can change the units, or a scale's name, while this is open.
+let renamed = renamed_scales;
 $effect.pre(() => {
-  const [next, names] = [settings, renamed_scales];
+  const names = renamed_scales;
   untrack(() => {
-    changeUnits(typed, units, next);
-    renameBoxes(typed, renamesSince(renamed, names));
     // What they chose to remove has its scale's old name, which can be another's now.
     if (removing && part !== EVERYTHING && areRenamed(renamed, names)) {
       part = null;
       problem = "A scale has a new name now. Choose what to remove again.";
     }
   });
-  [units, renamed] = [next, names];
+  renamed = names;
 });
 
-onMount(() => {
-  dialog.showModal();
-  return hold();
+// There's room for everything there.
+$effect.pre(() => {
+  if (beside && !more) more = true;
 });
+
+// It's the same form either way, so changing the window's size doesn't lose anything.
+$effect(() => {
+  const focused = document.activeElement;
+  if (dialog.open) dialog.close();
+  // Unlike show(), this leaves focus where it is.
+  if (beside) dialog.open = true;
+  else dialog.showModal();
+  if (focused instanceof HTMLElement && dialog.contains(focused)) focused.focus();
+});
+$effect(() => (beside ? undefined : hold()));
+// What's typed beside the table stays while they look at another page.
+onDestroy(() => {
+  if (!beside) editing.typed = {};
+});
+
+/** It can also have closed to open again the other way. */
+function closed() {
+  if (!dialog.open) onclose(done);
+}
+
+/** Opens another day, if there's nothing here that would be lost. */
+export async function go(day: Day): Promise<boolean> {
+  if (day !== on && form?.isTyping()) {
+    leaving = day;
+    await tick();
+    question?.focus();
+    return false;
+  }
+  if (day !== on) open(day);
+  return true;
+}
+export const focus = () => form?.start();
+
+function open(day: Day) {
+  form?.clear();
+  leaving = null;
+  removing = false;
+  problem = "";
+  status = "";
+  editing.on = day;
+}
+
+async function leave(day: Day) {
+  open(day);
+  await tick();
+  focus();
+}
+
+async function stay() {
+  leaving = null;
+  await tick();
+  focus();
+}
 
 async function changed(what: string) {
   await onchanged();
+  leaving = null;
   done = `${what} ${showDay(on, now)}.`;
 }
 
 function moveOn(isSaved: boolean) {
-  on = addDays(on, 1);
+  editing.on = addDays(on, 1);
   status = `${isSaved ? `${done} ` : ""}This is ${showDay(on, now)}.`;
 }
 
@@ -117,17 +185,32 @@ async function remove() {
   }
   await changed(chosen ? `Removed ${chosen.name} from` : "Removed");
   // Saving what's still typed would put it back.
-  for (const box of boxesFor(chosen?.change ?? {})) delete typed[box];
-  if (chosen && form?.isTyping()) {
+  for (const box of boxesFor(chosen?.change ?? {})) delete editing.typed[box];
+  if (beside || (chosen && form?.isTyping())) {
     await keepIt();
+    // There's nothing left to remove.
+    if (!ask) title?.focus();
     status = done;
   } else dialog.close();
 }
+
+function finish() {
+  if (beside) status = done;
+  else dialog.close();
+}
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="{id}-title" onclose={() => onclose(done)}>
-  {#if day}
-    <h2 id="{id}-title">{showDay(on, now)}</h2>
+<dialog
+  class={{ card: beside }}
+  bind:this={dialog}
+  aria-labelledby="{id}-title"
+  onclose={closed}
+  onkeydown={(event) => {
+    if (beside && event.key === "Escape") onleave?.();
+  }}
+>
+  {#if !choose}
+    <h2 id="{id}-title" tabindex="-1" bind:this={title}>{showDay(on, now)}</h2>
   {:else}
     <h2 id="{id}-title"><label for="{id}-day">Another day</label></h2>
     <div class="field">
@@ -138,7 +221,7 @@ async function remove() {
           min={FIRST_DAY}
           max={now}
           disabled={removing}
-          bind:value={on}
+          bind:value={editing.on}
           oninput={() => {
             status = "";
           }}
@@ -153,6 +236,22 @@ async function remove() {
     {/if}
   </p>
   <p class="status" role="status">{status}</p>
+  {#if leaving}
+    <section
+      class="question"
+      aria-labelledby="{id}-leaving"
+      tabindex="-1"
+      bind:this={question}
+    >
+      <p id="{id}-leaving">What you typed for {showDay(on, now)} isn't saved.</p>
+      <div class="buttons">
+        <button type="button" onclick={stay}>Go back</button>
+        <button type="button" class="quiet" onclick={() => leaving && leave(leaving)}>
+          Open {showDay(leaving, now)} without saving
+        </button>
+      </div>
+    </section>
+  {/if}
   {#if removing}
     {#if parts.length > 1 || part !== EVERYTHING}
       <Choices
@@ -187,11 +286,11 @@ async function remove() {
       {renamed_scales}
       {settings}
       {model}
-      bind:typed
+      bind:typed={editing.typed}
       bind:more
       refresh={onchanged}
       onsaved={() => changed("Saved")}
-      ondone={() => dialog.close()}
+      ondone={finish}
       onnext={on < now ? moveOn : undefined}
     >
       {#snippet extra()}
@@ -217,7 +316,9 @@ async function remove() {
       <p class="hint">Use More to change or remove these.</p>
     </section>
   {/if}
-  <button type="button" class="quiet close" onclick={() => dialog.close()}>
-    Close
-  </button>
+  {#if !beside}
+    <button type="button" class="quiet close" onclick={() => dialog.close()}>
+      Close
+    </button>
+  {/if}
 </dialog>

@@ -361,7 +361,9 @@ const readAll = (page: Page) =>
         }
         const [head, ...rows] = card?.querySelectorAll("tr") ?? [];
         found[name][when] = {
-          text: [...(card?.querySelectorAll(":scope > p") ?? [])].map(tidy).join(" "),
+          text: [...(card?.querySelectorAll(":scope > p, :scope > .head p") ?? [])]
+            .map(tidy)
+            .join(" "),
           slider: card?.querySelector("input")?.getAttribute("aria-valuetext") ?? null,
           headings: [...(head?.children ?? [])].map(tidy),
           rows: rows.map((row) => [...row.children].map(tidy)),

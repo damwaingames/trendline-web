@@ -234,7 +234,14 @@ function open() {
   say("");
 }
 
-function clear() {
+/** Goes to the first box, which can be behind the one line. */
+export function start() {
+  if (shrunk) open();
+  else form?.querySelector("input")?.focus();
+}
+
+/** Forgets what's typed, and what it said about that. */
+export function clear() {
   for (const box of boxesIn(typed)) delete typed[box];
   problems = {};
   said = undefined;
@@ -257,7 +264,12 @@ async function goBack() {
 }
 </script>
 
-<div bind:this={box}>
+{#snippet moreLabel()}
+  <span class="narrow">More</span>
+  <span class="only-wide">Macros, body fat and measurements</span>
+{/snippet}
+
+<div class="entry" bind:this={box}>
   {#if shrunk}
     <div class="brief">
       <p>
@@ -276,7 +288,9 @@ async function goBack() {
         >
           Change
         </button>
-        <button type="button" class="quiet" onclick={showMore}>More</button>
+        <button type="button" class="quiet" onclick={showMore}>
+          {@render moreLabel()}
+        </button>
       </div>
     </div>
   {:else}
@@ -333,7 +347,9 @@ async function goBack() {
         <div class="buttons">
           <button type="submit">Save</button>
           {#if !more}
-            <button type="button" class="quiet" onclick={showMore}>More</button>
+            <button type="button" class="quiet" onclick={showMore}>
+              {@render moreLabel()}
+            </button>
           {:else if onnext}
             <button type="button" class="quiet" onclick={() => save({ next: true })}>
               Save and next day

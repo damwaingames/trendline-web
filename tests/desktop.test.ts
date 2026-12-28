@@ -1,0 +1,273 @@
+import { expect, type Page, test } from "@playwright/test";
+import {
+  begin,
+  card,
+  date,
+  download,
+  noCalendar,
+  on,
+  openBackup,
+  own,
+  restore,
+  save,
+  untouched,
+  weight,
+} from "./app";
+
+test.use({ viewport: { width: 1440, height: 900 } });
+test.beforeEach(({ page }) => page.clock.setFixedTime(on(0)));
+
+const menu = (page: Page) => page.getByRole("navigation", { name: "Pages" });
+const entries = (count: number) =>
+  Array.from({ length: count }, (_, day) => ({
+    date: date(day - count),
+    weight_kg: 80,
+    kcal: 2100,
+  }));
+
+test("has a menu on every page, which marks the one they're on", async ({ page }) => {
+  await begin(page, entries(3));
+  const pages = {
+    Log: "Logged days",
+    Charts: "Charts",
+    Body: "Body",
+    Plan: "Day types and breaks",
+    Settings: "Settings",
+    Home: "trendline",
+  };
+  for (const [name, heading] of Object.entries(pages)) {
+    await menu(page).getByRole("link", { name }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+    await expect(menu(page).locator("[aria-current]")).toHaveText(new RegExp(name));
+    await expect(page.getByRole("link", { name: "Back", exact: true })).toBeHidden();
+  }
+});
+
+/** Their weight falls for long enough for a break to be suggested. */
+const losing = Array.from({ length: 120 }, (_, day) => ({
+  date: date(day - 119),
+  weight_kg: 90 - 0.05 * day,
+  kcal: day === 119 ? null : 2000 + (day % 5) * 30,
+}));
+const week = (start: string) => ({
+  ...{ goal: "lose", rate: 0.5, start, since: start, kcal: 2000, floor_kcal: 1500 },
+  ...{ days: Array(7).fill(2000), limit: null, without_kcal: 2000, change_kg: -0.4 },
+});
+const goals = { weight_kg: 70, bmi: null, body_fat: null };
+const macros = { ...untouched.macros, fibre_g: 30 };
+
+test("fits the main things on one screen, with a target to accept and a break due", async ({
+  page,
+}) => {
+  await restore(page, {
+    ...{ app: "trendline", format: 9, made: date(0), days: losing },
+    settings: {
+      ...{ unit: "kg", length_unit: "cm", guess_kcal: null, plan: own },
+      ...{ ...untouched, goals, macros },
+    },
+    weeks: [week(date(-7))],
+    ...{ calendar: noCalendar, renamed_scales: [], home: ["weight"] },
+  });
+  await expect(page.getByText("This app isn't finished yet.")).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(page.getByRole("button", { name: "No break for now" })).toBeInViewport({
+    ratio: 1,
+  });
+  for (const name of [
+    "Log",
+    "New weekly target",
+    "Trend weight",
+    "This week's target",
+    "TDEE",
+  ]) {
+    await expect(card(page, name)).toBeInViewport({ ratio: 1 });
+  }
+  const { height = 0 } = (await page.locator(".plot").boundingBox()) ?? {};
+  expect(height).toBeGreaterThan(120);
+});
+
+test("goes to a page or to today's weight with one key, unless they're typing", async ({
+  page,
+}) => {
+  await begin(page, entries(3));
+  const heading = page.getByRole("heading", { level: 1 });
+  await page.keyboard.press("3");
+  await expect(heading).toHaveText("Charts");
+  for (const modifier of ["Control", "Alt", "Meta"]) {
+    // Not one that the browser uses, or it could close the tab.
+    await page.evaluate((modifier) => {
+      const init = {
+        key: "2",
+        bubbles: true,
+        [`${modifier.toLowerCase().replace("control", "ctrl")}Key`]: true,
+      };
+      document.body.dispatchEvent(new KeyboardEvent("keydown", init));
+    }, modifier);
+  }
+  await expect(heading).toHaveText("Charts");
+  await page.keyboard.press("l");
+  await expect(weight(page)).toBeFocused();
+  await expect(weight(page)).toHaveValue("");
+  await page.keyboard.type("2l");
+  await expect(weight(page)).toHaveValue("2l");
+  await expect(heading).toHaveText("trendline");
+});
+
+test("lets them turn the keys off, in this browser only", async ({ page }) => {
+  await begin(page);
+  await page.keyboard.press("6");
+  const keys = page.getByRole("checkbox", { name: "Use keyboard shortcuts" });
+  await keys.uncheck();
+  await expect(menu(page)).not.toContainText("6");
+  await page.reload();
+  await expect(keys).not.toBeChecked();
+  await page.keyboard.press("1");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+  await openBackup(page);
+  expect((await download(page)).text).not.toMatch(/shortcut|keys/);
+  await begin(page);
+  await page.keyboard.press("3");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("trendline");
+});
+
+test("has a way past the menu for the keyboard", async ({ page, browserName }) => {
+  test.skip(
+    browserName === "webkit",
+    "Tab skips links and buttons in Safari by default",
+  );
+  await begin(page);
+  await page.goto("/#days");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Logged days" })).toBeVisible();
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("button", { name: "Skip the menu" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "save a backup" })).toBeFocused();
+});
+
+const panel = (page: Page) => page.getByRole("dialog");
+const row = (page: Page, name: string) =>
+  page.getByRole("table", { name: "Logged days" }).getByRole("row", { name });
+
+test("changes a day beside the table, with the same questions", async ({ page }) => {
+  await begin(page, entries(10));
+  await page.goto("/#days");
+  await expect(panel(page)).toHaveAccessibleName("Mon 5 January");
+  await row(page, "Sat 3 January").click();
+  await expect(panel(page)).toHaveAccessibleName("Sat 3 January");
+  const [table, form] = await Promise.all([
+    page.getByRole("table").boundingBox(),
+    panel(page).boundingBox(),
+  ]);
+  expect(form?.x).toBeGreaterThan((table?.x ?? 0) + (table?.width ?? 0) - 1);
+  await panel(page).getByLabel("Weight").fill("8");
+  await panel(page).getByLabel("Protein").fill("120");
+  await save(page);
+  await panel(page).getByRole("button", { name: "Go back" }).click();
+  await panel(page).getByLabel("Weight").fill("80.6");
+  await save(page);
+  await expect(row(page, "Sat 3 January")).toContainText("80.6");
+  await expect(row(page, "Sat 3 January")).toContainText("120");
+  await expect(panel(page).getByRole("status").filter({ hasText: /\S/ })).toHaveText(
+    "Saved Sat 3 January.",
+  );
+  await expect(panel(page)).toHaveAccessibleName("Sat 3 January");
+});
+
+test("moves through the table with the arrow keys, and into the form", async ({
+  page,
+}) => {
+  await begin(page, entries(10));
+  await page.goto("/#days");
+  await row(page, "Sun 4 January").click();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("button", { name: "Sat 3 January" })).toBeFocused();
+  await expect(panel(page)).toHaveAccessibleName("Sat 3 January");
+  await page.keyboard.press("Enter");
+  await expect(panel(page).getByLabel("Weight")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Sat 3 January" })).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(panel(page)).toHaveAccessibleName("Mon 5 January");
+});
+
+test("asks before it leaves a day with something that isn't saved", async ({
+  page,
+}) => {
+  await begin(page, entries(10));
+  await page.goto("/#days");
+  await row(page, "Sat 3 January").click();
+  await panel(page).getByLabel("Weight").fill("80.6");
+  await row(page, "Fri 2 January").click();
+  await expect(panel(page)).toHaveAccessibleName("Sat 3 January");
+  await panel(page).getByRole("button", { name: "Go back" }).click();
+  // It's kept while they look at another page.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("3");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Charts");
+  await page.keyboard.press("2");
+  await expect(panel(page)).toHaveAccessibleName("Sat 3 January");
+  await expect(panel(page).getByLabel("Weight")).toHaveValue("80.6");
+  await row(page, "Fri 2 January").click();
+  await panel(page)
+    .getByRole("button", { name: /^Open Fri 2 January/ })
+    .click();
+  await expect(panel(page)).toHaveAccessibleName("Fri 2 January");
+  await expect(panel(page).getByLabel("Weight")).toHaveValue("80");
+});
+
+test("keeps what's typed for a day when the window changes size", async ({ page }) => {
+  const small = { width: 1000, height: 800 };
+  await begin(page, entries(10));
+  await page.goto("/#days");
+  await row(page, "Sat 3 January").click();
+  await panel(page).getByLabel("Weight").fill("8");
+  await save(page);
+  await expect(panel(page).getByRole("button", { name: "Save anyway" })).toBeVisible();
+  await page.setViewportSize(small);
+  await expect(page.locator("dialog:modal")).toHaveAccessibleName("Sat 3 January");
+  await expect(panel(page).getByRole("button", { name: "Save anyway" })).toBeVisible();
+  await expect(panel(page).getByLabel("Weight")).toHaveValue("8");
+  await panel(page).getByRole("button", { name: "Go back" }).click();
+  await page.keyboard.type("0.6");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator("dialog:modal")).toHaveCount(0);
+  await expect(panel(page).getByLabel("Weight")).toHaveValue(/0\.6/);
+  await expect(panel(page).getByLabel("Weight")).toBeFocused();
+  await panel(page).getByLabel("Weight").fill("80.6");
+  await save(page);
+  await expect(row(page, "Sat 3 January")).toContainText("80.6");
+  // Nothing's typed now, so it's only the list on a phone.
+  await page.setViewportSize(small);
+  await expect(panel(page)).toBeHidden();
+});
+
+test("lists every chart beside the one they chose, with its latest number", async ({
+  page,
+}) => {
+  const days = entries(40).map((day, n) => ({ ...day, weight_kg: 84 - n * 0.1 }));
+  await begin(page, [
+    ...days,
+    { date: date(0), weight_kg: 80, kcal: null, waist_cm: 91 },
+  ]);
+  await page.goto("/#charts");
+  const list = page.getByRole("group", { name: "Chart" });
+  await expect(list.getByRole("button", { pressed: true })).toHaveText(/^Trend weight/);
+  await expect(list.getByRole("button", { name: "Calories" })).toHaveText(/2,100 kcal/);
+  await list.getByRole("button", { pressed: true }).press("End");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(card(page, "Calories").locator(".figure")).toHaveText("2,100 kcal");
+  await list.getByRole("button", { name: "Waist 91" }).click();
+  await expect(card(page, "Waist").locator(".figure")).toHaveText("91.0 cm");
+  await list.getByRole("button", { name: "Trend weight" }).click();
+  await page.getByRole("button", { name: "4 weeks" }).click();
+  const facts = card(page, "Trend weight").getByRole("term");
+  await expect(facts).toHaveText(["Change over this time", "Highest", "Lowest"]);
+});

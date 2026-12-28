@@ -1,0 +1,112 @@
+:root {
+  color-scheme: light;
+  --page: #faf3e7;
+  --card: #fffcf5;
+  --text: #3a2a21;
+  --muted: #6d5a4c;
+  --line: #e4d6c3;
+  --edge: #8f7865;
+  --plum: #78406a;
+  --on-plum: #fffcf5;
+  --tint: #f3e4ea;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #1f1713;
+    --card: #2a201b;
+    --text: #f2e7da;
+    --muted: #c6b4a4;
+    --line: #453730;
+    --edge: #998576;
+    --plum: #dba9ca;
+    --on-plum: #2c1525;
+    --tint: #3d2a36;
+  }
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+body {
+  max-width: 34rem;
+  margin: 0 auto;
+  /* Less on a phone with large text, which needs the room. */
+  padding: min(1rem, 4vw);
+  background: var(--page);
+  color: var(--text);
+  font:
+    1.0625rem / 1.5 system-ui,
+    sans-serif;
+  /* Unlike break-word, this lets a flex item get narrower than its longest word. */
+  overflow-wrap: anywhere;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+h1,
+h2 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+h1 {
+  padding: 0.5rem 0;
+  font-size: 1.75rem;
+}
+
+h2 {
+  margin-bottom: 0.5rem;
+  font-size: 1.25rem;
+}
+
+p {
+  margin: 0.5rem 0;
+}
+
+a {
+  color: var(--plum);
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.25rem 0;
+}
+
+:focus-visible {
+  outline: 3px solid var(--plum);
+  outline-offset: 2px;
+}
+
+/* Moved to by the app, not by them. */
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.card,
+.notice,
+dialog {
+  margin: 1rem 0;
+  padding: 1rem min(1rem, 4vw);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--card);
+}
+
+.notice {
+  padding-block: 0.5rem;
+  background: var(--tint);
+}

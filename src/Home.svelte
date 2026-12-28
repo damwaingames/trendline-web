@@ -1,7 +1,7 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
 import { aDay, fibreRow, isVaried } from "./basis";
-import type { Typed } from "./boxes";
+import type { Editing, Typed } from "./boxes";
 import Chart from "./Chart.svelte";
 import DayDialog from "./DayDialog.svelte";
 import { addDays, type Day, showDay, today } from "./days";
@@ -16,9 +16,10 @@ import { breaksToAsk } from "./likely";
 import MacroList from "./MacroList.svelte";
 import { hasBody } from "./measured";
 import type { Model } from "./model";
-import { showKcal } from "./numbers";
+import { showKcal, showNumber } from "./numbers";
 import type {
   Calendar,
+  ChartName,
   Chosen,
   Days,
   HomeItem,
@@ -29,6 +30,7 @@ import type {
 import { saveCalendar, saveWeek, stopSuggestingInstall } from "./storage";
 import Tdee from "./Tdee.svelte";
 import { breakNews, explain, findTargets, looksSame, thisWeek } from "./targets";
+import { wide } from "./wide";
 
 type Props = {
   days: Days;
@@ -43,7 +45,11 @@ type Props = {
   /** The day it's showing, and what's typed for it that isn't saved. */
   now: Day;
   typed: Typed;
+  /** Another day, and what's typed for that. */
+  editing: Editing;
   onchanged: () => Promise<void>;
+  /** Opens one on the page for charts. */
+  onchart: (name: ChartName) => void;
 };
 let {
   days,
@@ -57,7 +63,9 @@ let {
   model,
   now = $bindable(),
   typed = $bindable(),
+  editing = $bindable(),
   onchanged,
+  onchart,
 }: Props = $props();
 const id = $props.id();
 
@@ -66,14 +74,16 @@ const DAYS_BEFORE_INSTALL = 3;
 const way = $derived(
   suggest_install && days.size >= DAYS_BEFORE_INSTALL ? wayToInstall() : null,
 );
-let backup: HTMLElement;
+let backup = $state<HTMLElement>();
+let front: HTMLElement;
 async function hideInstall() {
   await stopSuggestingInstall();
   await onchanged();
 }
 
 async function turnDown({ currentTarget }: { currentTarget: HTMLElement }) {
-  const heading = currentTarget.closest(".card")?.querySelector("h2");
+  const near = currentTarget.closest(".card") ?? front;
+  const heading = near.querySelector<HTMLElement>("h2[tabindex]");
   await saveCalendar((calendar) => ({ ...calendar, turned_down: today() }));
   await onchanged();
   // The button they pressed has gone.
@@ -88,6 +98,8 @@ let accepting = $state<{ on: Day; says: string; what?: Offered }>({ on: "", says
 let said = $state<HTMLElement>();
 
 let entry = $state<EntryForm>();
+/** Goes to the box for today's weight. */
+export const log = () => entry?.start();
 const yesterday = $derived(addDays(now, -1));
 const trend = $derived(model.trend(days, settings.guess_kcal));
 const records = $derived({ settings, days, weeks, calendar, renamed_scales, home });
@@ -105,6 +117,9 @@ const offer = $derived(targets.kind === "ready" ? targets.offer : null);
 const eats_more = $derived(targets.kind === "ready" && targets.eats_more_unlogged);
 const accepted = $derived(targets.kind === "ready" ? targets.accepted : null);
 const update = $derived(targets.kind === "ready" ? targets.update : null);
+
+/** What's to accept is above the graph there, so there's less room beside it. */
+const crowded = $derived(wide.current && Boolean(offer || update));
 
 function movedOn(): boolean {
   const before = now;
@@ -164,14 +179,13 @@ async function pressAccept(seen: Week, what: Offered) {
   <MacroList {week} {model} unit={settings.unit} first={trend[0]?.date ?? now} {now} />
 {/snippet}
 
-{#snippet breaks()}
-  {#if rest?.is === "on"}
-    <p>You're on a break until {showDay(rest.last, now)}.</p>
-  {:else if rest?.is === "planned"}
-    <p>
-      Your next break is from {showDay(rest.first, now)} to {showDay(rest.last, now)}.
-    </p>
-  {:else if rest?.is === "due"}
+{#snippet daily(week: Week)}
+  {const [, number, unit] = $derived(/^(\S+) (.*)$/.exec(aDay(week)) ?? [])}
+  <p class="figure">{number} <span class="unit">{unit}</span></p>
+{/snippet}
+
+{#snippet suggestion()}
+  {#if rest?.is === "due"}
     <section class="question" aria-labelledby="{id}-break">
       <p id="{id}-break">
         That's {rest.weeks} weeks of losing weight without a break, as far as trendline
@@ -189,8 +203,20 @@ async function pressAccept(seen: Week, what: Offered) {
       </div>
     </section>
   {/if}
+{/snippet}
+
+{#snippet breaks()}
+  {#if rest?.is === "on"}
+    <p>You're on a break until {showDay(rest.last, now)}.</p>
+  {:else if rest?.is === "planned"}
+    <p>
+      Your next break is from {showDay(rest.first, now)} to {showDay(rest.last, now)}.
+    </p>
+  {:else if !wide.current}
+    {@render suggestion()}
+  {/if}
   {#if calendar.day_types.length || calendar.breaks.length}
-    <p class="links"><a href="#plan">Day types and breaks</a></p>
+    <p class="links narrow"><a href="#plan">Day types and breaks</a></p>
   {/if}
 {/snippet}
 
@@ -198,7 +224,30 @@ async function pressAccept(seen: Week, what: Offered) {
   {#if isExtra(name)}
     <Extra {name} {about} {targets} {large} {breaks} />
   {:else}
-    <Chart {name} {about} {eats_more} {large} />
+    <Chart
+      {name}
+      {about}
+      {eats_more}
+      {large}
+      onopen={large ? undefined : () => onchart(name)}
+    />
+  {/if}
+{/snippet}
+
+{#snippet lastBackup()}
+  <p class="links backup" tabindex="-1" bind:this={backup}>
+    <span
+      >{last_backup
+        ? `Last backup: ${showDay(last_backup, now)}`
+        : "No backup yet"}</span
+    >
+    <a href="#backup">Back up</a>
+  </p>
+{/snippet}
+
+{#snippet goals()}
+  {#if "basis" in targets && targets.basis}
+    <Goals {settings} basis={targets.basis} />
   {/if}
 {/snippet}
 
@@ -208,172 +257,201 @@ async function pressAccept(seen: Week, what: Offered) {
   {/if}
 {/snippet}
 
-<section class="card" aria-label="Log">
-  <EntryForm
-    bind:this={entry}
-    weightLabel="Weight today, {showDay(now, now)}"
-    weightOn={now}
-    kcalLabel="Calories yesterday, {showDay(yesterday, now)}"
-    kcalOn={yesterday}
-    weighed=" today"
-    eaten=" yesterday"
-    {days}
-    {renamed_scales}
-    {settings}
-    {model}
-    {movedOn}
-    bind:typed
-    shrinks
-    refresh={onchanged}
-    onsaved={onchanged}
-  />
-  <div class="links">
-    <button
-      type="button"
-      class="quiet"
-      onclick={() => {
-        status = "";
-        another = true;
-      }}
-    >
-      Another day
-    </button>
-    <a href="#days">Logged days</a>
-    <a href="#charts">Charts</a>
-    {#if hasBody(days)}
-      <a href="#body">Body</a>
-    {/if}
-  </div>
-  <p class="status" role="status">{status}</p>
-</section>
-
-{#if offer}
-  <section class="card" aria-labelledby="{id}-offer">
-    <h2 id="{id}-offer" tabindex="-1">
-      {accepted ? "New weekly target" : "Your first weekly target"}
-    </h2>
-    <p class="figure">{aDay(offer)}</p>
-    {#if accepted}
-      <p>
-        {accepted.kcal === offer.kcal
-          ? `That's the same ${isVaried(accepted) || isVaried(offer) ? "average " : ""}as now.`
-          : `It's ${showKcal(accepted.kcal)} now, and stays that until you accept this.`}
+{#snippet newer()}
+  {#if update}
+    <section class="question" aria-labelledby="{id}-update">
+      <p id="{id}-update">
+        {accepted?.macros || accepted?.fibre_g
+          ? "With what you've set or logged since, these would be:"
+          : "You can have these with this week's target too:"}
       </p>
-    {/if}
-    {#each explain(offer, settings.unit) as text (text)}
-      <p>{text}</p>
-    {/each}
-    <p>
-      {offer.start < offer.since
-        ? `This is for the rest of the week, up to ${showDay(addDays(offer.start, 6), now)}. The days before today keep the target they had.`
-        : `This is from ${showDay(offer.start, now)} to ${showDay(addDays(offer.start, 6), now)}.`}
-    </p>
-    {@render macros(offer)}
-    <button type="button" onclick={() => pressAccept(offer, "offer")}>Accept</button>
-    {#if !accepted && !home.includes("breaks")}
-      {@render breaks()}
+      {@render macros(update)}
+      <button type="button" class="quiet" onclick={() => pressAccept(update, "update")}>
+        Use these this week
+      </button>
+    </section>
+  {/if}
+  {@render says("update")}
+{/snippet}
+
+<div class={["front", { peeks: home.length > 1 }]} bind:this={front}>
+  <section class="card log" aria-label="Log">
+    <EntryForm
+      bind:this={entry}
+      weightLabel="Weight today, {showDay(now, now)}"
+      weightOn={now}
+      kcalLabel="Calories yesterday, {showDay(yesterday, now)}"
+      kcalOn={yesterday}
+      weighed=" today"
+      eaten=" yesterday"
+      {days}
+      {renamed_scales}
+      {settings}
+      {model}
+      {movedOn}
+      bind:typed
+      shrinks
+      refresh={onchanged}
+      onsaved={onchanged}
+    />
+    <div class="links narrow">
+      <button
+        type="button"
+        class="quiet"
+        onclick={() => {
+          status = "";
+          if (!Object.keys(editing.typed).length) editing.on = today();
+          another = true;
+        }}
+      >
+        Another day
+      </button>
+      <a href="#days">Logged days</a>
+      <a href="#charts">Charts</a>
+      {#if hasBody(days)}
+        <a href="#body">Body</a>
+      {/if}
+    </div>
+    <p class="status" role="status">{status}</p>
+    {#if wide.current}
+      {@render lastBackup()}
     {/if}
   </section>
-{/if}
-{@render says("offer")}
 
-{@render item(home[0], true)}
-
-{#if "basis" in targets && targets.basis}
-  <Goals {settings} basis={targets.basis} />
-{/if}
-
-{#if !offer || accepted}
-  <section class="card" aria-labelledby="{id}-target">
-    <h2 id="{id}-target" tabindex="-1">This week's target</h2>
-    {#if targets.kind === "supervised"}
-      <p class="figure">{showKcal(targets.kcal)} a day</p>
-      <p>This is from your care team. The app doesn't set any of its own.</p>
-    {:else if targets.kind === "waiting"}
-      <p>
-        The first one can start on <strong>{showDay(targets.until, now)}</strong> if you
-        keep logging weight and food. That's
-        {targets.days === 1 ? "1 day" : `${targets.days} days`} from now.
-      </p>
-      <p>
-        If you know roughly what you burn a day, add it in
-        <a href="#settings">settings</a>
-        and there's no wait.
-      </p>
-      {#if settings.macros.fibre_g}
-        <Figures rows={[fibreRow(settings.macros.fibre_g)]} />
-      {/if}
-    {:else if targets.kind === "no weight"}
-      <p>This needs at least one weigh-in.</p>
-    {:else if accepted}
-      <p class="figure">{aDay(accepted)}</p>
-      {#if current?.kcal && (isVaried(accepted) || current.kcal !== accepted.kcal)}
-        <p>
-          <strong>Today: {showKcal(current.kcal)}</strong>{current.given_as &&
-            `, ${current.given_as}`}.
-        </p>
-      {/if}
-      {#if offer}
-        <p>There's a new one to accept above.</p>
-      {:else}
-        {#each explain(accepted, settings.unit) as text (text)}
+  {#if offer}
+    <section class="card offer" aria-labelledby="{id}-offer">
+      <div>
+        <h2 id="{id}-offer" tabindex="-1">
+          {accepted ? "New weekly target" : "Your first weekly target"}
+        </h2>
+        {@render daily(offer)}
+      </div>
+      <div class="why">
+        {#if accepted}
+          <p>
+            {accepted.kcal === offer.kcal
+              ? `That's the same ${isVaried(accepted) || isVaried(offer) ? "average " : ""}as now.`
+              : `It's ${showKcal(accepted.kcal)} now, and stays that until you accept this.`}
+          </p>
+        {/if}
+        {#each explain(offer, settings.unit) as text (text)}
           <p>{text}</p>
         {/each}
-        {#if targets.next_due}
-          <p>The next one is due on {showDay(targets.next_due, now)}.</p>
-        {/if}
+        <p>
+          {offer.start < offer.since
+            ? `This is for the rest of the week, up to ${showDay(addDays(offer.start, 6), now)}. The days before today keep the target they had.`
+            : `This is from ${showDay(offer.start, now)} to ${showDay(addDays(offer.start, 6), now)}.`}
+        </p>
+      </div>
+      {@render macros(offer)}
+      <button type="button" onclick={() => pressAccept(offer, "offer")}>Accept</button>
+      {#if !accepted && !home.includes("breaks")}
+        {@render breaks()}
       {/if}
-      {@render macros(accepted)}
-      {#if update}
-        <section class="question" aria-labelledby="{id}-update">
-          <p id="{id}-update">
-            {accepted.macros || accepted.fibre_g
-              ? "With what you've set or logged since, these would be:"
-              : "You can have these with this week's target too:"}
-          </p>
-          {@render macros(update)}
-          <button
-            type="button"
-            class="quiet"
-            onclick={() => pressAccept(update, "update")}
-          >
-            Use these this week
-          </button>
+    </section>
+  {/if}
+  {@render says("offer")}
+  {#if wide.current}
+    {@render newer()}
+    {@render suggestion()}
+  {/if}
+
+  <div class="middle">
+    <div class="first">
+      {@render item(home[0], true)}
+    </div>
+
+    <div class="beside">
+      {#if !crowded}
+        {@render goals()}
+      {/if}
+
+      {#if !offer || accepted}
+        <section class="card" aria-labelledby="{id}-target">
+          <h2 id="{id}-target" tabindex="-1">This week's target</h2>
+          {#if targets.kind === "supervised"}
+            <p class="figure">
+              {showNumber(targets.kcal)} <span class="unit">kcal a day</span>
+            </p>
+            <p>This is from your care team. The app doesn't set any of its own.</p>
+          {:else if targets.kind === "waiting"}
+            <p>
+              The first one can start on
+              <strong>{showDay(targets.until, now)}</strong> if you keep logging weight
+              and food. That's
+              {targets.days === 1 ? "1 day" : `${targets.days} days`} from now.
+            </p>
+            <p>
+              If you know roughly what you burn a day, add it in
+              <a href="#settings">settings</a>
+              and there's no wait.
+            </p>
+            {#if settings.macros.fibre_g}
+              <Figures rows={[fibreRow(settings.macros.fibre_g)]} />
+            {/if}
+          {:else if targets.kind === "no weight"}
+            <p>This needs at least one weigh-in.</p>
+          {:else if accepted}
+            {@render daily(accepted)}
+            {#if current?.kcal &&
+              (isVaried(accepted) || current.kcal !== accepted.kcal)}
+              <p>
+                <strong>Today: {showKcal(current.kcal)}</strong>{current.given_as &&
+                  `, ${current.given_as}`}.
+              </p>
+            {/if}
+            {#if offer}
+              <p>There's a new one to accept above.</p>
+            {:else}
+              {#each explain(accepted, settings.unit) as text (text)}
+                <p>{text}</p>
+              {/each}
+              {#if targets.next_due}
+                <p>The next one is due on {showDay(targets.next_due, now)}.</p>
+              {/if}
+            {/if}
+            {@render macros(accepted)}
+            {#if !wide.current}
+              {@render newer()}
+            {/if}
+          {/if}
+          {#if targets.kind !== "supervised" && !home.includes("breaks")}
+            {@render breaks()}
+          {/if}
         </section>
       {/if}
-      {@render says("update")}
-    {/if}
-    {#if targets.kind !== "supervised" && !home.includes("breaks")}
-      {@render breaks()}
-    {/if}
-  </section>
-{/if}
 
-{#if !home.includes("tdee")}
-  <section class="card" aria-labelledby="{id}-tdee">
-    <h2 id="{id}-tdee">TDEE</h2>
-    <Tdee {about} {eats_more} large={false} />
-  </section>
-{/if}
+      {#if !home.includes("tdee") || (wide.current && home[0] !== "tdee")}
+        <section class="card" aria-labelledby="{id}-tdee">
+          <h2 id="{id}-tdee">TDEE</h2>
+          <Tdee {about} {eats_more} large={false} />
+        </section>
+      {/if}
+    </div>
+  </div>
+</div>
 
-{#each home.slice(1) as each (each)}
-  {@render item(each, false)}
-{/each}
+<div class="rest">
+  {#if crowded}
+    {@render goals()}
+  {/if}
+  {#each home.slice(1) as each (each)}
+    {@render item(each, false)}
+  {/each}
+</div>
 
 {#if way}
-  <Install {way} onhide={hideInstall} ongone={() => backup.focus()} />
+  <Install {way} onhide={hideInstall} ongone={() => backup?.focus()} />
 {/if}
 
-<p class="links" tabindex="-1" bind:this={backup}>
-  <span
-    >{last_backup ? `Last backup: ${showDay(last_backup, now)}` : "No backup yet"}</span
-  >
-  <a href="#backup">Back up</a>
-</p>
+{#if !wide.current}
+  {@render lastBackup()}
+{/if}
 
 {#if another}
   <DayDialog
-    day={null}
+    bind:editing
+    choose
     {days}
     {renamed_scales}
     {settings}

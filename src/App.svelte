@@ -2,7 +2,7 @@
 import { tick } from "svelte";
 import Backup from "./Backup.svelte";
 import Body from "./Body.svelte";
-import { changeUnits, renameBoxes, type Typed } from "./boxes";
+import { changeUnits, type Editing, renameBoxes, type Typed } from "./boxes";
 import { hold } from "./busy";
 import Charts from "./Charts.svelte";
 import Choose from "./Choose.svelte";
@@ -14,12 +14,15 @@ import Home from "./Home.svelte";
 import { isExtra } from "./home";
 import Import from "./Import.svelte";
 import { wayToInstall } from "./install.svelte";
+import Menu from "./Menu.svelte";
 import { loadModel, type Model } from "./model";
 import Past from "./Past.svelte";
 import Plan from "./Plan.svelte";
+import { pageAt, titleFor } from "./pages";
 import type { Confirming } from "./past";
 import type { ChartName } from "./records";
 import Setup from "./Setup.svelte";
+import Shortcuts from "./Shortcuts.svelte";
 import { renamesSince } from "./scales";
 import { askToKeep, deletePlaceholder, readAll, type Saved } from "./storage";
 import { keepUpdated } from "./updates";
@@ -33,6 +36,8 @@ let isSlow = $state(false);
 // at another page doesn't lose what's typed, or move it to another day.
 let now = $state(today());
 let typed = $state<Typed>({});
+// The same for any other day.
+let editing = $state<Editing>({ on: today(), typed: {} });
 // Kept while the app is open, so they can check a date on another page and come back.
 let confirming = $state.raw<Confirming | null>(null);
 // The chart they last chose, and its time.
@@ -40,38 +45,19 @@ let chart = $state<ChartName>();
 let time = $state<Time>("3 months");
 let hash = $state(location.hash);
 let heading: HTMLElement;
+let home = $state<Home>();
+/** Whether to go to today's weight once the main screen shows. */
+let logging = false;
 
-const TITLES = {
-  setup: "trendline",
-  home: "trendline",
-  days: "Logged days",
-  settings: "Settings",
-  backup: "Backup",
-  import: "Import",
-  past: "What trendline would have said",
-  plan: "Day types and breaks",
-  body: "Body",
-  charts: "Charts",
-  choose: "Main screen",
-  week: "Work out a past week",
-};
 const way = $derived(wayToInstall());
-const isTyping = $derived(Object.keys(typed).length > 0);
+const isTyping = $derived(
+  [typed, editing.typed].some((typed) => Object.keys(typed).length > 0),
+);
 $effect(() => (isTyping || confirming ? hold() : undefined));
 
-const page = $derived.by(() => {
-  if (hash === "#backup") return "backup";
-  if (!saved?.settings) return "setup";
-  if (hash === "#settings") return "settings";
-  if (hash === "#days") return "days";
-  if (hash === "#past") return "past";
-  if (hash === "#plan") return "plan";
-  if (hash === "#week") return "week";
-  if (hash === "#body") return "body";
-  if (hash === "#charts") return "charts";
-  if (hash === "#choose") return "choose";
-  return hash === "#import" ? "import" : "home";
-});
+const page = $derived(pageAt(hash, Boolean(saved?.settings)));
+const title = $derived(titleFor(page));
+const supervised = $derived(saved?.settings?.plan.kind === "supervised");
 /** It opens on the first of those they've chosen, as in the terminal app. */
 const firstChart = $derived(
   saved?.home.find((item): item is ChartName => !isExtra(item)) ?? "weight",
@@ -88,8 +74,11 @@ async function refresh() {
     const before = saved;
     saved = await readAll();
     if (before?.settings && saved.settings) {
-      changeUnits(typed, before.settings, saved.settings);
-      renameBoxes(typed, renamesSince(before.renamed_scales, saved.renamed_scales));
+      const renames = renamesSince(before.renamed_scales, saved.renamed_scales);
+      for (const each of [typed, editing.typed]) {
+        changeUnits(each, before.settings, saved.settings);
+        renameBoxes(each, renames);
+      }
     }
     unsaved = "";
   } catch (error) {
@@ -121,7 +110,22 @@ async function show(where: string) {
   hash = where;
   await tick();
   scrollTo(0, 0);
-  heading.focus();
+  if (logging && home) home.log();
+  else heading.focus();
+  logging = false;
+}
+
+function log() {
+  if (page === "home") home?.log();
+  else {
+    logging = true;
+    location.hash = "#home";
+  }
+}
+
+function openChart(name: ChartName) {
+  chart = name;
+  location.hash = "#charts";
 }
 
 async function settingsSaved() {
@@ -135,7 +139,7 @@ start();
 </script>
 
 <svelte:head>
-  <title>{TITLES[page] === "trendline" ? "" : `${TITLES[page]} – `}trendline</title>
+  <title>{title === "trendline" ? "" : `${title} – `}trendline</title>
 </svelte:head>
 <svelte:window onhashchange={() => show(location.hash)} />
 <svelte:document
@@ -144,9 +148,16 @@ start();
   }}
 />
 
-<header>
+{#if saved?.settings}
+  <button type="button" class="skip only-wide" onclick={() => heading.focus()}>
+    Skip the menu
+  </button>
+  <Menu {page} {supervised} shortcuts={saved.shortcuts} onlog={log} />
+{/if}
+
+<header class={{ hushed: page === "home" }}>
   <h1 tabindex="-1" bind:this={heading}>
-    {TITLES[page]}
+    {title}
   </h1>
   {#if page === "home"}
     <a class="button quiet" href="#settings">Settings</a>
@@ -163,20 +174,20 @@ start();
   {/if}
 </header>
 
-<main>
-  <aside class="notice" aria-label="Not finished yet">
-    <p>
-      <strong>This app isn't finished yet.</strong> What you log is only saved on this
-      device, so
-      {#if saved?.settings && page !== "backup"}
-        <a href="#backup">save a backup</a>
-      {:else}
-        save a backup
-      {/if}
-      now and then.
-    </p>
-  </aside>
+<aside class="notice" aria-label="Not finished yet">
+  <p>
+    <strong>This app isn't finished yet.</strong> What you log is only saved on this
+    device, so
+    {#if saved?.settings && page !== "backup"}
+      <a href="#backup">save a backup</a>
+    {:else}
+      save a backup
+    {/if}
+    now and then.
+  </p>
+</aside>
 
+<main>
   {#if unsaved || unloaded}
     <p role="alert">{unsaved || unloaded}</p>
   {:else if !saved || !model}
@@ -188,15 +199,19 @@ start();
     </p>
   {:else if page === "home" && saved.settings}
     <Home
+      bind:this={home}
       {...saved}
       settings={saved.settings}
       {model}
       bind:typed
+      bind:editing
       bind:now
       onchanged={refresh}
+      onchart={openChart}
     />
   {:else if page === "days" && saved.settings}
     <Days
+      bind:editing
       days={saved.days}
       renamed_scales={saved.renamed_scales}
       settings={saved.settings}
@@ -268,6 +283,7 @@ start();
     {/if}
     <Setup settings={saved.settings} {latest_kg} onsaved={settingsSaved} />
     {#if page === "settings"}
+      <Shortcuts on={saved.shortcuts} onchanged={refresh} />
       <p class="buttons">
         {#if saved.settings?.plan.kind === "own"}
           <a class="button quiet" href="#plan">Day types and breaks</a>

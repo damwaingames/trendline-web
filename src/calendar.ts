@@ -16,6 +16,7 @@ export const WEEKDAYS = [
 const MONDAY: Day = "1950-01-02";
 /** From 0 for Monday. */
 const placeOf = (day: Day) => ((daysBetween(MONDAY, day) % 7) + 7) % 7;
+export const mondayOf = (day: Day) => addDays(day, -placeOf(day));
 export const weekdayOf = (day: Day) => WEEKDAYS[placeOf(day)];
 
 export const usualType = ({ usual_week }: Calendar, day: Day) =>
