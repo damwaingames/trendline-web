@@ -1,6 +1,6 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
-import { fibreRow, isVaried } from "./basis";
+import { aDay, fibreRow, isVaried } from "./basis";
 import type { Typed } from "./boxes";
 import DayDialog from "./DayDialog.svelte";
 import { addDays, type Day, showDay, today } from "./days";
@@ -21,7 +21,6 @@ import {
   findTargets,
   findWait,
   looksSame,
-  nextDue,
   thisWeek,
 } from "./targets";
 
@@ -91,11 +90,6 @@ const rest = $derived(breakNews(model, records, trend, now));
 const offer = $derived(targets.kind === "ready" ? targets.offer : null);
 const accepted = $derived(targets.kind === "ready" ? targets.accepted : null);
 const update = $derived(targets.kind === "ready" ? targets.update : null);
-const due = $derived(
-  accepted && settings.plan.kind === "own"
-    ? nextDue(calendar, settings.plan, accepted, now)
-    : now,
-);
 
 function movedOn(): boolean {
   const before = now;
@@ -133,8 +127,6 @@ async function accept(seen: Week, what: Offered): Promise<string> {
     : "Updated: your calories for this week are the same.";
 }
 
-const aDay = (week: Week) =>
-  `${showKcal(week.kcal)} a day${isVaried(week) ? " on average" : ""}`;
 const current = $derived(
   accepted && thisWeek(model, calendar, accepted, now).find(({ date }) => date === now),
 );
@@ -172,9 +164,12 @@ async function pressAccept(seen: Week, what: Offered) {
       </p>
       <div class="buttons">
         <a class="button quiet" href="#plan">Plan a break</a>
-        <button type="button" class="quiet" onclick={turnDown}>Not now</button>
+        <button type="button" class="quiet" onclick={turnDown}>No break for now</button>
       </div>
     </section>
+  {/if}
+  {#if calendar.day_types.length || calendar.breaks.length}
+    <p class="links"><a href="#plan">Day types and breaks</a></p>
   {/if}
 {/snippet}
 
@@ -226,7 +221,7 @@ async function pressAccept(seen: Week, what: Offered) {
     {#if accepted}
       <p>
         {accepted.kcal === offer.kcal
-          ? "That's the same as now."
+          ? `That's the same ${isVaried(accepted) || isVaried(offer) ? "average " : ""}as now.`
           : `It's ${showKcal(accepted.kcal)} now, and stays that until you accept this.`}
       </p>
     {/if}
@@ -297,8 +292,8 @@ async function pressAccept(seen: Week, what: Offered) {
       <p class="figure">{aDay(accepted)}</p>
       {#if current?.kcal && (isVaried(accepted) || current.kcal !== accepted.kcal)}
         <p>
-          <strong>Today: {showKcal(current.kcal)}</strong>{current.type &&
-            `, ${current.type}`}.
+          <strong>Today: {showKcal(current.kcal)}</strong>{current.given_as &&
+            `, ${current.given_as}`}.
         </p>
       {/if}
       {#if offer}
@@ -307,7 +302,9 @@ async function pressAccept(seen: Week, what: Offered) {
         {#each explain(accepted, settings.unit) as text (text)}
           <p>{text}</p>
         {/each}
-        <p>The next one is due on {showDay(due, now)}.</p>
+        {#if targets.next_due}
+          <p>The next one is due on {showDay(targets.next_due, now)}.</p>
+        {/if}
       {/if}
       {@render macros(accepted)}
       {#if update}
@@ -328,10 +325,9 @@ async function pressAccept(seen: Week, what: Offered) {
         </section>
       {/if}
       {@render says("update")}
+    {/if}
+    {#if targets.kind !== "supervised"}
       {@render breaks()}
-      {#if calendar.day_types.length || calendar.breaks.length}
-        <p class="links"><a href="#plan">Day types and breaks</a></p>
-      {/if}
     {/if}
   </section>
 {/if}

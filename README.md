@@ -99,9 +99,9 @@ The numbers match the terminal app's, with these differences:
 
 This page is linked from settings, and from the main screen once someone has a day type or a break. People with neither see nothing about them on the main screen, apart from a suggested break when one is due.
 
-A day type is a name and some extra calories, such as 300 more on training days. People choose which weekdays it's usually on, and can change any single date. The week still averages the same, so the other days get less. No day goes below the calorie floor, so when plain days reach it, the days with extra get less than was asked for. Protein and fat are the same every day, and only carbs change with the calories.
+A day type is a name and some extra calories, such as 300 more on training days. People choose which weekdays it's usually on, and can change any single date. The week still averages the same, so the other days get less. A new target never puts a day below the calorie floor. Protein and fat are the same every day, and only carbs change with the calories.
 
-A break is time at someone's TDEE, at the calories that should keep their weight about the same. It can be planned, or added after it's happened. If one starts or ends partway through a week, the main screen has a new target to accept that day. After 12 weeks of losing weight without a break, the main screen suggests one. "Not now" hides that until they've had a break and are due another.
+A break is time at someone's TDEE, at the calories that should keep their weight about the same. It can be planned, or added after it's happened. If one starts or ends partway through a week, the main screen has a new target to accept that day. After 12 weeks of losing weight without a break, the main screen suggests one. "No break for now" hides that until they've had a break and are due another.
 
 An accepted week keeps its calories and types for each day, whatever is changed afterwards. If a change would make the rest of this week different, the main screen shows a new target, and nothing changes until they accept it. The days before that keep what they had.
 
@@ -109,7 +109,7 @@ People on a medically supervised diet can't open this page or see any breaks. An
 
 The numbers match the terminal app's, with these differences:
 
-- The terminal app keeps suggesting a break until there is one. This one stops when someone presses "Not now".
+- The terminal app keeps suggesting a break until there is one. This one stops when someone presses "No break for now".
 - As above, accepted weeks keep their macros here.
 
 `src/calendar.ts` works out what kind of day each one is. `src/Plan.svelte` is the page, and `src/CalendarDialog.svelte` is what its three dialogs share.

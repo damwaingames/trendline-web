@@ -114,7 +114,7 @@ test("suggests a break once, then not until they've had one and need another", a
   await expect(suggestion).toBeHidden();
   await open(page, 84);
   await expect(suggestion).toBeVisible();
-  await press(page, "Not now");
+  await press(page, "No break for now");
   await expect(suggestion).toBeHidden();
   await expect(offer(page).getByRole("heading")).toBeFocused();
   for (const day of [85, 112, 200]) {
@@ -131,6 +131,64 @@ test("suggests a break once, then not until they've had one and need another", a
   await expect(announced(page)).toContainText("Wed 15 April to Tue 28 April");
   await goTo(page, "home");
   await expect(suggestion).toContainText("That's 12 weeks");
+});
+
+test("suggests the next break if the last one was only added after turning it down", async ({
+  page,
+}) => {
+  await open(page, 84);
+  const suggestion = page.getByText(/weeks of losing weight/);
+  await press(page, "No break for now");
+  await goTo(page, "plan");
+  await press(page, "Add a break");
+  await page.getByLabel("First day").fill(date(60));
+  await press(page, "Save");
+  await expect(dialog(page)).toBeHidden();
+  await goTo(page, "home");
+  for (const [day, isDue] of [
+    [157, false],
+    [158, true],
+  ] as const) {
+    await page.clock.setFixedTime(on(day));
+    await comeBack(page, losing(day));
+    await expect(card(page, "Trend weight")).toBeVisible();
+    await expect(suggestion).toBeVisible({ visible: isDue });
+  }
+});
+
+test("shows a break and where to change it before there's a target", async ({
+  page,
+}) => {
+  await open(page, 10, {
+    calendar: { ...planned, breaks: [{ first: date(5), last: date(15) }] },
+  });
+  const target = card(page, "This week's target");
+  await expect(target).toContainText("The first one can start on");
+  await expect(target).toContainText("You're on a break until Tue 20 January");
+  await target.getByRole("link", { name: "Day types and breaks" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Day types and breaks",
+  );
+});
+
+test("says what today was accepted as, until they accept a change to it", async ({
+  page,
+}) => {
+  // Mon 2 March, which is usually Gym.
+  await open(page, 56, { calendar: { ...planned, breaks: [] } });
+  const today = card(page, "This week's target").locator("p", { hasText: "Today:" });
+  await press(page, "Accept");
+  await expect(today).toContainText("Gym");
+  const gym = await today.innerText();
+  await goTo(page, "plan");
+  await press(page, /^Mon 2 March/);
+  await dialog(page).getByRole("radio", { name: "Plain day" }).check();
+  await press(page, "Save");
+  await expect(dialog(page)).toBeHidden();
+  await goTo(page, "home");
+  await expect(today).toHaveText(gym);
+  await press(page, "Accept");
+  await expect(today).not.toContainText("Gym");
 });
 
 test("refuses a break that overlaps another or ends before it starts", async ({
@@ -219,11 +277,35 @@ test("asks again if a past week changes in another tab before it's accepted", as
   await expect(page.locator(".figure")).toBeVisible();
   await comeBack(page, [{ date: date(45), weight_kg: 80, kcal: 6000 }]);
   await press(page, "Accept");
-  await expect(page.getByText("This has changed since")).toBeVisible();
+  // Focus stays on the question, so its name has to say why it's asked again.
+  const question = page.getByRole("region", { name: /^This has changed since/ });
+  await expect(question).toBeFocused();
   expect((await database(page)).weeks).toEqual([]);
   await press(page, "Accept");
   await expect(page.getByText(/^Accepted/)).toBeFocused();
   expect((await database(page)).weeks).toHaveLength(1);
+});
+
+test("says a DEXA was before their first weigh-in only if it was", async ({ page }) => {
+  const dexa = { method: "dexa", device: "", low: 30, high: 30 };
+  for (const [first, isBefore] of [
+    [0, false],
+    [15, true],
+  ] as const) {
+    const days = losing(60).map((day, n) => ({
+      ...day,
+      weight_kg: n < first ? null : day.weight_kg,
+      body_fat: n === 10 ? [dexa] : [],
+    }));
+    await open(page, 60, { days });
+    await goTo(page, "week");
+    await page.getByLabel("First day of the week").fill(date(50));
+    await press(page, "Work it out");
+    await page.getByText("Based on your DEXA").click();
+    await expect(page.getByText("before your first weigh-in")).toBeVisible({
+      visible: isBefore,
+    });
+  }
 });
 
 test("shows the same on the page that's only for looking, whatever's planned", async ({

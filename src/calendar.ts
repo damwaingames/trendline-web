@@ -47,6 +47,7 @@ export function withType(
   { name, extra_kcal, weekdays }: DayTypeChange,
 ): Calendar {
   const type = { name, extra_kcal };
+  const isIt = (was: string) => was === old || isSameName(was, name);
   const { day_types, usual_week } = calendar;
   // Another tab can have added one with this name, or removed the old one.
   const others = day_types.filter(
@@ -60,10 +61,10 @@ export function withType(
       : [...others, type],
     usual_week: usual_week.map((was, n) => {
       if (weekdays.includes(n)) return name;
-      return was === old ? "" : was;
+      return isIt(was) ? "" : was;
     }),
     changed: calendar.changed.map((day) =>
-      day.type === old ? { ...day, type: name } : day,
+      isIt(day.type) ? { ...day, type: name } : day,
     ),
   };
 }
@@ -120,7 +121,8 @@ export function withBreak(calendar: Calendar, next: Break, old: Break | null) {
   }
   const others = calendar.breaks.filter(({ first }) => first !== old?.first);
   const breaks = [...others, next].sort((a, b) => (a.first < b.first ? -1 : 1));
-  return { ...calendar, breaks };
+  // They've had or planned the one that was suggested, so the next can be too.
+  return { ...calendar, breaks, turned_down: old && calendar.turned_down };
 }
 
 export const withoutBreak = (calendar: Calendar, { first }: Break): Calendar => ({

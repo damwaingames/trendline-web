@@ -1,5 +1,5 @@
 <script lang="ts">
-import { endsWithoutCarbs, isVaried, kindRows, macroRows } from "./basis";
+import { endsWithoutCarbs, isVaried, macroRows } from "./basis";
 import { type Day, showDay } from "./days";
 import Figures from "./Figures.svelte";
 import type { Model } from "./model";
@@ -18,7 +18,6 @@ let { week, model, unit, first, now }: Props = $props();
 
 const NAMES = { dexa: "DEXA", eye: "estimate", scale: "scale" };
 const rows = $derived(macroRows(model, week));
-const kinds = $derived(kindRows(model, week));
 const without = $derived(endsWithoutCarbs(model, week));
 const who = $derived(isVaried(week) ? "On some days, protein" : "Protein");
 
@@ -38,10 +37,9 @@ function reading({ method, device, day }: Lean): string {
 }
 </script>
 
-{#if rows.length || kinds.length}
+{#if rows.length}
   <div>
     <Figures {rows} />
-    <Figures rows={kinds} />
     {#if without}
       <p>
         {without === 1 ? "At the top of your protein range, protein" : who}

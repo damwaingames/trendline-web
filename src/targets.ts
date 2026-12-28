@@ -3,7 +3,6 @@ import {
   type Basis,
   findBasis,
   isVaried,
-  kindRows,
   macroRows,
   macrosFrom,
   withNewMacros,
@@ -43,6 +42,8 @@ export type Targets =
       kind: "ready";
       /** The one they're on, which carries on until they accept another. */
       accepted: Week | null;
+      /** When there's a new one after that. */
+      next_due: Day | null;
       /** A new one that's due, for them to accept. */
       offer: Week | null;
       /** The accepted one with different macros, if something newer would change them. */
@@ -98,6 +99,7 @@ export function findTargets(
   return {
     kind: "ready",
     accepted,
+    next_due: accepted && nextDue(calendar, plan, accepted, today),
     offer,
     update: !offer && accepted ? withNewMacros(model, accepted, basis, settings) : null,
     eats_more_unlogged:
@@ -130,14 +132,17 @@ export type BreakNews =
 
 export function breakNews(
   model: Model,
-  { settings: { plan }, weeks, calendar }: Records,
+  { settings, days, weeks, calendar }: Records,
   trend: readonly TrendDay[],
   today: Day,
 ): BreakNews | null {
+  const { plan } = settings;
   if (plan.kind === "supervised") return null;
   const rest = breakBy(calendar, today);
   if (rest) return { is: rest.first <= today ? "on" : "planned", ...rest };
   if (plan.goal !== "lose" || !trend.length) return null;
+  // There's no TDEE to have a break at yet.
+  if (findWait(settings, days, today)) return null;
   const given = weeks.filter((week) => isPossible(week, today));
   const losing = model.weeksLosing(trend[0].date, calendar, given, today);
   if (losing < BREAK_DUE) return null;
@@ -148,12 +153,7 @@ export function breakNews(
 }
 
 /** When an accepted week's target is next replaced: early if a break starts or ends. */
-export function nextDue(
-  calendar: Calendar,
-  plan: OwnPlan,
-  { start, goal }: Week,
-  today: Day,
-) {
+function nextDue(calendar: Calendar, plan: OwnPlan, { start, goal }: Week, today: Day) {
   for (let n = 1; n < 7; n++) {
     const day = addDays(start, n);
     if (day > today && planOn(calendar, plan, day).goal !== goal) return day;
@@ -166,6 +166,8 @@ export interface PlannedDay {
   type: string;
   /** null without a target. */
   kcal: number | null;
+  /** The type its calories are for. If they've changed it, that needs a new target. */
+  given_as: string;
 }
 
 /**
@@ -185,10 +187,12 @@ export function thisWeek(
   if (accepted) {
     kcal = over ? model.split(accepted.kcal, start, calendar) : accepted.days;
   }
+  const given = accepted && !over ? (accepted.types ?? []) : null;
   return daysFrom(calendar, start).map(({ date, type }, n) => ({
     date,
     type,
     kcal: kcal?.[n] ?? null,
+    given_as: given ? (given[n] ?? "") : type,
   }));
 }
 
@@ -244,7 +248,6 @@ export function looksSame(model: Model, one: Week, other: Week, unit: Unit): boo
       week.days,
       explain(week, unit),
       macroRows(model, week),
-      kindRows(model, week),
     ]);
   return shown(one) === shown(other);
 }

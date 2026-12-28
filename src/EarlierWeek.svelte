@@ -1,13 +1,13 @@
 <script lang="ts">
 import { tick } from "svelte";
-import { isVaried } from "./basis";
+import { aDay } from "./basis";
 import { hold } from "./busy";
 import { addDays, type Day, FIRST_DAY, isDay, showDay, today } from "./days";
 import { changesFrom, missingFor, weekFor } from "./earlier";
 import Field from "./Field.svelte";
 import MacroList from "./MacroList.svelte";
 import type { Model } from "./model";
-import { showKcal, showList } from "./numbers";
+import { showList } from "./numbers";
 import type { Records, Week } from "./records";
 import { saveWeek } from "./storage";
 import { explain } from "./targets";
@@ -17,6 +17,7 @@ let { settings, days, weeks, calendar, model, onchanged }: Props = $props();
 const id = $props.id();
 const now = today();
 const records = $derived({ settings, days, weeks, calendar });
+const first_weighed = $derived(model.trend(days, settings.guess_kcal)[0]?.date ?? now);
 
 let start = $state("");
 let problem = $state<string>();
@@ -62,7 +63,7 @@ function refuse(day: Day): string {
 
 const workOut = (day: Day, says = "") => {
   const week = weekFor(model, records, day, now);
-  return week && { week, changes: changesFrom(model, records, week, now, show), says };
+  return week && { week, changes: changesFrom(model, records, week, now), says };
 };
 
 async function submit(event: SubmitEvent) {
@@ -102,7 +103,7 @@ async function save({ week, changes }: NonNullable<typeof found>) {
   }
   await onchanged();
   found = null;
-  done = `Accepted: ${showKcal(week.kcal)} a day${isVaried(week) ? " on average" : ""}, from ${show(week.start)}.`;
+  done = `Accepted: ${aDay(week)}, from ${show(week.start)}.`;
 }
 
 let busy = false;
@@ -155,29 +156,20 @@ async function cancel() {
   {const { week, changes, says } = $derived(found)}
   <section
     class="card"
-    aria-labelledby="{id}-week"
+    aria-labelledby="{id}-says {id}-week"
     aria-describedby="{id}-changes"
     tabindex="-1"
     bind:this={question}
   >
     {#if says}
-      <p><strong>{says}</strong></p>
+      <p id="{id}-says"><strong>{says}</strong></p>
     {/if}
     <h2 id="{id}-week">{show(week.start)} to {show(addDays(week.start, 6))}</h2>
-    <p class="figure">
-      {showKcal(week.kcal)}
-      a day{isVaried(week) ? " on average" : ""}
-    </p>
+    <p class="figure">{aDay(week)}</p>
     {#each explain(week, settings.unit, addDays(week.start, 6) < now) as text (text)}
       <p>{text}</p>
     {/each}
-    <MacroList
-      {week}
-      {model}
-      unit={settings.unit}
-      first={week.now?.date ?? week.start}
-      {now}
-    />
+    <MacroList {week} {model} unit={settings.unit} first={first_weighed} {now} />
     <div id="{id}-changes">
       {#if changes.length}
         <p><strong>If you accept this:</strong></p>

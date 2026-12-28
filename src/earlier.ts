@@ -4,7 +4,7 @@
  */
 import { findBasis, macrosFrom } from "./basis";
 import { planOn } from "./calendar";
-import { addDays, type Day } from "./days";
+import { addDays, type Day, showDay } from "./days";
 import type { Model } from "./model";
 import { showCount, showKcal } from "./numbers";
 import { loggedBy } from "./past";
@@ -59,9 +59,9 @@ export function changesFrom(
   records: Records,
   week: Week,
   today: Day,
-  show: (day: Day) => string,
 ): string[] {
   const { weeks, settings } = records;
+  const show = (day: Day) => showDay(day, today);
   const next: Records = {
     ...records,
     weeks: [...weeks.filter((old) => !isReplacedBy(old, week, today)), week].sort(

@@ -83,6 +83,8 @@ function daysAhead({ start, since, days, types }: Week) {
 /** Whether any of those days get more or less than the week's average. */
 export const isVaried = (week: Week) =>
   daysAhead(week).some(({ kcal }) => kcal !== week.kcal);
+export const aDay = (week: Week) =>
+  `${showKcal(week.kcal)} a day${isVaried(week) ? " on average" : ""}`;
 
 /** How many ends of the range for carbs come to nothing, on the days with the least. */
 export function endsWithoutCarbs(model: Model, week: Week): number {
@@ -93,7 +95,7 @@ export function endsWithoutCarbs(model: Model, week: Week): number {
 }
 
 /** What each kind of day gets, from the most calories to the least, if they differ. */
-export function kindRows(model: Model, week: Week): Row[] {
+function kindRows(model: Model, week: Week): Row[] {
   if (!isVaried(week)) return [];
   const { macros } = week;
   const kinds = new Map(daysAhead(week).map(({ kcal, type }) => [type, kcal]));
@@ -108,7 +110,7 @@ export function kindRows(model: Model, week: Week): Row[] {
     });
 }
 
-/** What a week's calories come to in grams, as it's shown. */
+/** What a week's calories come to in grams, and on each kind of day, as it's shown. */
 export function macroRows(model: Model, week: Week): Row[] {
   const { kcal, macros, fibre_g } = week;
   const rows: Row[] = [];
@@ -121,7 +123,7 @@ export function macroRows(model: Model, week: Week): Row[] {
     if (!isVaried(week)) rows.push({ name: "Carbs", value: `${showRange(carbs)} g` });
   }
   if (fibre_g) rows.push(fibreRow(fibre_g));
-  return rows;
+  return [...rows, ...kindRows(model, week)];
 }
 export const fibreRow = (grams: number) => ({
   name: "Fibre",
@@ -140,9 +142,8 @@ export function withNewMacros(
 ): Week | null {
   const { macros: _, fibre_g: __, ...rest } = week;
   const next: Week = { ...rest, now: basis.now, ...macrosFrom(basis, settings) };
-  const rows = macroRows(model, next);
-  const looks = (each: Week) => [macroRows(model, each), kindRows(model, each)];
-  if (!rows.length || isDeepEqual(looks(next), looks(week))) return null;
+  if (!next.macros && !next.fibre_g) return null;
+  if (isDeepEqual(macroRows(model, next), macroRows(model, week))) return null;
   return onlyScaleMoved(week, next) ? null : next;
 }
 
