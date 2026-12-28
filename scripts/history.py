@@ -23,7 +23,7 @@ from tempfile import TemporaryDirectory
 
 from people import START, Person, profile, shown, written
 from trendline.entries import BodyFat, Entry, Food, Measurements, WeighIn
-from trendline.profile import KG_PER
+from trendline.profile import CM_PER, KG_PER
 from trendline.store import Store
 from trendline.week import eats_more_unlogged, this_week
 
@@ -74,19 +74,36 @@ def entries() -> list[Entry]:
     for number in (6, 30):
         day = START + timedelta(days=number)
         found.append(Measurements(date=day, waist_cm=88, left_upper_arm_cm=31.5))
+    # One of everything, with two scales, and lengths that were typed in inches.
+    day = START + timedelta(days=34)
+    found.append(BodyFat(date=day, method="dexa", low=30.25, high=30.25))
+    for device, low in (('Gym, "athlete"', 27.4), ("", 31.9)):
+        found.append(
+            BodyFat(date=day, method="scale", device=device, low=low, high=low)
+        )
+    lengths = [name for name in Measurements.model_fields if name.endswith("_cm")]
+    inches = {name: (12 + n * 1.3) * CM_PER["in"] for n, name in enumerate(lengths)}
+    found.append(Measurements(date=day, **inches))
+    # Food with no calories.
+    found.append(Food(date=START + timedelta(days=35), protein_g=0, fibre_g=0.1 + 0.2))
     return found
 
 
 def kept(found: list[Entry]) -> list[dict[str, object]]:
-    """What the web app keeps of them."""
+    """The same entries, the way the web app saves them."""
     days: dict[str, dict[str, object]] = {}
+    readings: dict[str, list[dict[str, object]]] = {}
     for entry in found:
-        if isinstance(entry, WeighIn | Food):
-            day = days.setdefault(str(entry.date), {"weight_kg": None, "kcal": None})
-            if isinstance(entry, WeighIn):
-                day["weight_kg"] = entry.weight_kg
-            elif entry.kcal is not None:
-                day["kcal"] = entry.kcal
+        date = str(entry.date)
+        day = days.setdefault(date, {"weight_kg": None, "kcal": None})
+        values = entry.model_dump(exclude_none=True, exclude={"date"})
+        if isinstance(entry, BodyFat):
+            readings.setdefault(date, []).append(values)
+        else:
+            day |= values
+    for date, all_day in readings.items():
+        all_day.sort(key=lambda fat: (fat["method"], fat["device"]))
+        days[date]["body_fat"] = all_day
     return [{"date": date, **days[date]} for date in sorted(days)]
 
 

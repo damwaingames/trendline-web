@@ -2,13 +2,22 @@
 import { addDays, type Day, MOST_AHEAD } from "./days";
 import { Problem, quoted } from "./files";
 import { showCount } from "./numbers";
-import type { Unit } from "./records";
-import { type History, readTables, type Table } from "./rows";
+import { type History, isAmountName, nameOf, readTables, type Table } from "./rows";
+import { BUST_NOTE } from "./sources";
 import { leaveOut } from "./unfinished";
 
 type Rows = Table["rows"];
 
 const KCAL = "Energy (kcal)";
+const FOOD_COLUMNS = {
+  Date: "date",
+  [KCAL]: "kcal",
+  "Protein (g)": "protein_g",
+  "Fat (g)": "fat_g",
+  // The total. It has net carbs too.
+  "Carbs (g)": "carbs_g",
+  "Fiber (g)": "fibre_g",
+};
 /** Its other files have a day and one of these. */
 const OTHERS = ["Food Name", "Exercise", "Note"];
 
@@ -59,7 +68,7 @@ function readNutrition(
   // Each meal can have a row too.
   const days = rows.filter(({ cells }) => group < 0 || cells[group] === "Total");
   // Food can be planned, so any day will do.
-  const table = pick(titles, days, { Date: "date", [KCAL]: "kcal" }, null);
+  const table = pick(titles, days, FOOD_COLUMNS, null);
   return leaveOut(readTables([table]), modified, today);
 }
 
@@ -74,45 +83,124 @@ function minutesOf(cell: string): number {
   return hours * 60 + Number(minute);
 }
 
-function readUnit(cell: string, row: number): Unit {
-  if (cell === "kg") return "kg";
-  if (cell === "lb" || cell === "lbs") return "lb";
+const PARTS = new Map([
+  ["hips", "hip"],
+  ["bicep", "upper_arm"],
+  ["biceps", "upper_arm"],
+  ["shoulder", "shoulders"],
+]);
+/** What a chest is depends on whether they fill in a bust too. */
+const CHESTS = new Map([
+  ["bust", "chest"],
+  ["chest", "underbust"],
+]);
+const LENGTH_UNITS = new Map([
+  ["cm", "cm"],
+  ["in", "in"],
+  ["inches", "in"],
+]);
+const isBust = (metric: string) => /^bust\b/i.test(metric);
+
+interface Metric {
+  /** Without its unit, such as "weight", "body_fat" or "waist". */
+  name: string;
+  what: "weight" | "body fat reading" | "size";
+  /** Its thighs, arms, calves and wrists could be either side, so `name` is a guess. */
+  isUnsided: boolean;
+}
+
+/** What one of its metrics is here, or null if the app doesn't keep it. */
+function readMetric(metric: string, hasBust: boolean): Metric | null {
+  const plain = nameOf(metric);
+  if (plain === "weight") return { name: plain, what: "weight", isUnsided: false };
+  if (plain === "body_fat") {
+    return { name: plain, what: "body fat reading", isUnsided: false };
+  }
+  // People can add their own, so these can have a side.
+  const [, side = "", part = ""] =
+    /^(left_|right_)?(.+?)(?:_(?:size|measurement|circumference))?$/.exec(plain) ?? [];
+  const name = side + ((hasBust && CHESTS.get(part)) || (PARTS.get(part) ?? part));
+  if (isAmountName(`${name}_cm`)) return { name, what: "size", isUnsided: false };
+  return isAmountName(`left_${name}_cm`)
+    ? { name: `left_${name}`, what: "size", isUnsided: true }
+    : null;
+}
+
+/** The column it would be in one of trendline's files, or null if its unit won't do. */
+function columnFor({ name, what }: Metric, unit: string, row: number): string | null {
+  if (what === "body fat reading") return unit === "%" ? name : null;
+  if (what === "size") {
+    const found = LENGTH_UNITS.get(unit);
+    return found ? `${name}_${found}` : null;
+  }
+  if (["kg", "lb", "lbs"].includes(unit)) return `${name}_${unit}`;
   throw new Problem(
-    `Row ${row} has a weight in ${quoted(cell)}. Weights have to be in kg or lb.`,
+    `Row ${row} has a weight in ${quoted(unit)}. Weights have to be in kg or lb.`,
   );
 }
 
+const count = (counts: Map<string, number>, what: string) =>
+  counts.set(what, (counts.get(what) ?? 0) + 1);
+
 function readBiometrics(titles: string[], rows: Rows, today: Day): History {
-  const kept = new Map<string, { row: Rows[number]; unit: Unit; minutes: number }>();
-  let others = 0;
-  for (const row of rows) {
-    const cell = (title: string) => row.cells[titles.indexOf(title)] ?? "";
-    if (cell("Metric") !== "Weight" || !cell("Amount")) continue;
-    const unit = readUnit(cell("Unit"), row.number);
-    const minutes = minutesOf(cell("Time"));
-    const day = toDay(cell("Day"));
-    const before = kept.get(day);
-    if (before) others += 1;
-    if (!before || minutes < before.minutes) kept.set(day, { row, unit, minutes });
-  }
-  const tables = (["kg", "lb"] as const).map((unit) => {
-    const weights = [...kept.values()].filter((weight) => weight.unit === unit);
-    return pick(
-      titles,
-      weights.map(({ row }) => row),
-      { Day: "date", Amount: `weight_${unit}` },
-      addDays(today, MOST_AHEAD),
-    );
-  });
-  const history = readTables(tables);
-  if (!others) return history;
-  const are = others === 1 ? "is" : "are";
-  return {
-    ...history,
-    leftOut: [
-      `${showCount(others, "other weight")} ${are} left out, as the app keeps one a day: the earliest, or the first in the file if there are no times.`,
-    ],
+  type Kept = {
+    row: Rows[number];
+    column: string;
+    isUnsided: boolean;
+    minutes: number;
   };
+  const kept = new Map<string, Kept>();
+  const others = new Map<string, number>();
+  const wrongUnits = new Map<string, number>();
+  const cell = ({ cells }: Rows[number], title: string) =>
+    cells[titles.indexOf(title)] ?? "";
+  const filled = rows.filter((row) => cell(row, "Amount"));
+  const hasBust = filled.some((row) => isBust(cell(row, "Metric")));
+  for (const row of filled) {
+    const metric = readMetric(cell(row, "Metric"), hasBust);
+    if (!metric) continue;
+    const column = columnFor(metric, cell(row, "Unit"), row.number);
+    if (!column) {
+      count(wrongUnits, metric.what);
+      continue;
+    }
+    const minutes = minutesOf(cell(row, "Time"));
+    const key = `${toDay(cell(row, "Day"))} ${metric.name}`;
+    const before = kept.get(key);
+    if (before) count(others, metric.what);
+    if (!before || minutes < before.minutes) {
+      kept.set(key, { row, column, isUnsided: metric.isUnsided, minutes });
+    }
+  }
+
+  const read = (isUnsided: boolean) => {
+    const found = [...kept.values()].filter((one) => one.isUnsided === isUnsided);
+    const columns = [...new Set(found.map(({ column }) => column))];
+    return readTables(
+      columns.map((column) =>
+        pick(
+          titles,
+          found.filter((one) => one.column === column).map(({ row }) => row),
+          { Day: "date", Amount: column },
+          addDays(today, MOST_AHEAD),
+        ),
+      ),
+    );
+  };
+  const notes: string[] = [];
+  for (const [what, many] of others) {
+    notes.push(
+      `${showCount(many, `other ${what}`)} ${many === 1 ? "is" : "are"} left out, as the app keeps one a day: the earliest, or the first in the file if there are no times.`,
+    );
+  }
+  for (const [what, many] of wrongUnits) {
+    const needed = what === "size" ? "in cm or in" : "a percentage";
+    notes.push(
+      `${showCount(many, what)} ${many === 1 ? "is left out, as it isn't" : "are left out, as they aren't"} ${needed}.`,
+    );
+  }
+  if (hasBust) notes.push(BUST_NOTE);
+  return { ...read(false), unsided: read(true).days, notes };
 }
 
 /**
@@ -120,10 +208,14 @@ function readBiometrics(titles: string[], rows: Rows, today: Day): History {
  * the file was last changed, if that's known.
  */
 export function readCronometer(
-  [{ cells: titles }, ...rows]: Rows,
+  all: Rows,
   modified: Day | null,
   today: Day,
 ): History | null {
+  const [{ cells: titles }, ...rows] = all.map(({ number, cells }) => ({
+    number,
+    cells: cells.map((cell) => cell.trim()),
+  }));
   const has = (...names: string[]) => names.every((name) => titles.includes(name));
   if (has("Date", "Completed")) return readNutrition(titles, rows, modified, today);
   if (has("Day", "Metric", "Unit", "Amount")) {
@@ -131,7 +223,7 @@ export function readCronometer(
   }
   if (has("Day") && OTHERS.some((name) => has(name))) {
     throw new Problem(
-      'It looks like another of Cronometer\'s files. This app can only read the ones from "Export Daily Nutrition", for calories, and "Export Biometrics", for weights.',
+      'It looks like another of Cronometer\'s files. This app can only read the ones from "Export Daily Nutrition", for food, and "Export Biometrics", for weight, body fat and sizes.',
     );
   }
   return null;

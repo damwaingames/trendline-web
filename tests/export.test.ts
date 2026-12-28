@@ -43,18 +43,18 @@ async function inEmptyApp(browser: Browser, content: string, now: Date) {
   await context.close();
   return days;
 }
-/** Each day's numbers, read without any of the app's code. */
-function numbers(content: string) {
-  const [titles, ...rows] = content
+/** Python writes 82 as 82.0, and 28-32 as 28.0-32.0. */
+const plain = (cell: string) => cell.replace(/\b(\d+)\.0(?=$|-)/g, "$1");
+/** Every row and cell, read without any of the app's code. */
+const table = (content: string) =>
+  content
     .trim()
     .split(/\r?\n/)
-    .map((row) => row.split(","));
-  const number = (cell: string) => (cell ? Number(cell) : null);
-  const [day, kg, kcal] = ["date", "weight_kg", "kcal"].map((is) => titles.indexOf(is));
-  return rows
-    .map((row) => [row[day], number(row[kg]), number(row[kcal])])
-    .filter(([, kg, kcal]) => kg !== null || kcal !== null);
-}
+    .map((row) =>
+      [...row.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map(
+        ([, quoted, bare]) => quoted?.replaceAll('""', '"') ?? plain(bare),
+      ),
+    );
 
 test.beforeEach(({ page }) => page.clock.setFixedTime(on(20)));
 
@@ -64,19 +64,25 @@ test("exports exactly what the terminal app gave it", async ({ page, browser }) 
   const now = new Date(`${JSON.parse(read("history.json")).today}T12:00`);
   await page.clock.setFixedTime(now);
   await begin(page);
-  await bring(page, sample, "Added 34 days.");
+  await bring(page, sample, "Added 36 days.");
   const { name, text } = await exported(page);
   expect(name).toBe("trendline-2026-02-09.csv");
-  expect(numbers(text)).toHaveLength(34);
-  expect(numbers(text)).toEqual(numbers(sample));
+  // 36 days, and four more body fat readings on three of them.
+  expect(table(text)).toHaveLength(1 + 36 + 4);
+  expect(table(text)).toEqual(table(sample));
 
   const { days } = await database(page);
+  expect(days).toEqual(JSON.parse(read("history.json")).days);
   await bring(page, text, NOTHING);
   expect((await database(page)).days).toEqual(days);
   expect(await inEmptyApp(browser, text, now)).toEqual(days);
 });
 
-const TITLES = "date,weight_kg,kcal\r\n";
+const [TITLES] = readFileSync(new URL("history.csv", import.meta.url), "utf8").split(
+  "\n",
+);
+/** A row with only a date, weight and calories. */
+const row = (cells: string) => `${cells}${",".repeat(26)}\r\n`;
 for (const [name, days, rows] of [
   [
     "every decimal, in kg and oldest first",
@@ -113,7 +119,7 @@ for (const [name, days, rows] of [
   test(`exports ${name}`, async ({ page, browser }) => {
     await begin(page, [...days], { unit: "lb" });
     const { text } = await exported(page);
-    expect(text).toBe(TITLES + rows.map((row) => `${row}\r\n`).join(""));
+    expect(text).toBe(`${TITLES}\n${rows.map(row).join("")}`);
     const kept = (await database(page)).days;
     expect(kept).toHaveLength(days.length);
     await bring(page, text, NOTHING);
@@ -143,7 +149,7 @@ test("says what's in it, and that it isn't a backup", async ({ page }) => {
   await setUp(page);
   await openBackup(page);
   for (const says of [
-    "your weights, in kg, and calories only",
+    "everything you've logged, with weights in kg and measurements in cm",
     "terminal app and spreadsheets can open it",
     "It isn't a backup, as it has no settings or targets",
   ]) {
@@ -224,7 +230,7 @@ test("goes to the share sheet on an iPhone", async ({ page }) => {
   expect(await last()).toEqual({
     keys: ["files"],
     name: `trendline-${date(20)}.csv`,
-    text: `${TITLES}2026-01-06,80.4,2018.4\r\n`,
+    text: `${TITLES}\n${row("2026-01-06,80.4,2018.4")}`,
   });
   expect(text).toBe((await last()).text);
   await expect(none).toBeVisible();

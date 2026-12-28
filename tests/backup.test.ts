@@ -24,7 +24,7 @@ import {
  * One in each format. Never change or delete them, as people will still have files like
  * them. If the format changes, add another.
  */
-const samples = [1, 2].map((format) =>
+const samples = [1, 2, 3].map((format) =>
   readFileSync(new URL(`backup-${format}.json`, import.meta.url), "utf8").trim(),
 );
 const MADE = 48;
@@ -174,6 +174,22 @@ test("restores everything the app can save", async ({ page }) => {
         { date: date(20), weight_kg: null, kcal: 0 },
       ],
     },
+    {
+      days: [
+        {
+          date: date(18),
+          weight_kg: null,
+          kcal: null,
+          body_fat: [
+            { method: "dexa", device: "", low: 0.1 + 0.2, high: 99.9 },
+            { method: "scale", device: "", low: 31.4, high: 31.4 },
+            { method: "scale", device: ' "Gym", up ', low: 28, high: 28 },
+          ],
+        },
+        { date: date(19), weight_kg: null, kcal: null, fibre_g: 0, carbs_g: 1e9 },
+        { date: date(20), weight_kg: 80, kcal: null, right_ankle_cm: 9.1 * 2.54 },
+      ],
+    },
     { days: [] },
   ]) {
     const changed = { ...file, ...change };
@@ -296,6 +312,8 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
   const before = await database(page);
   const day = file.days[0];
   const oneDay = (changes: object) => ({ ...file, days: [{ ...day, ...changes }] });
+  const fat = { method: "scale", device: "Bathroom", low: 31, high: 32 };
+  const oneFat = (changes: object) => oneDay({ body_fat: [{ ...fat, ...changes }] });
   const plan = (changes: object) => ({
     ...file,
     settings: { ...settings, plan: { ...own, ...changes } },
@@ -314,7 +332,7 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
     ["a list", "[]", "isn't a trendline backup."],
     ["format 0", { ...file, format: 0 }, "isn't a trendline backup."],
     ["format as text", { ...file, format: "1" }, "isn't a trendline backup."],
-    ["huge", " ".repeat(10_000_001), "over 10 MB"],
+    ["huge", " ".repeat(50_000_001), "over 50 MB"],
     [
       "newer",
       { app: "trendline", format: samples.length + 1, new: 1 },
@@ -351,6 +369,23 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
     ["calories as text", oneDay({ kcal: "2000" }), "isn't a number"],
     ["just below 0", oneDay({ kcal: -0.4 }), "from 0 to 1,000,000 kcal"],
     ["too much", oneDay({ kcal: 1_000_000.4 }), "from 0 to 1,000,000 kcal"],
+    ["protein below 0", oneDay({ protein_g: -1 }), "0 g or more"],
+    ["infinite fat", raw('"kcal":2150', '"kcal":1,"fat_g":1e999'), "0 g or more"],
+    ["protein as text", oneDay({ protein_g: "120" }), "isn't a number"],
+    ["no waist", oneDay({ waist_cm: 0 }), "above 0 and under 500 cm"],
+    ["big waist", oneDay({ waist_cm: 500 }), "above 0 and under 500 cm"],
+    ["body fat as a number", oneDay({ body_fat: 30 }), "body fat can't be read"],
+    ["body fat of 0", oneFat({ low: 0 }), "above 0% and under 100%"],
+    ["body fat of 100", oneFat({ high: 100 }), "above 0% and under 100%"],
+    ["backwards range", oneFat({ low: 33 }), "the lower number first"],
+    ["body fat method", oneFat({ method: "guess" }), "a method this app doesn't know"],
+    ["body fat device", oneFat({ device: 5 }), "a scale's name that can't be read"],
+    ["extra in body fat", oneFat({ note: "" }), '"note"'],
+    [
+      "same source twice",
+      oneDay({ body_fat: [fat, fat] }),
+      "two body fat readings from the same source",
+    ],
     ["unit", { ...file, settings: { ...settings, unit: "st" } }, "a unit this app"],
     ["guess", { ...file, settings: { ...settings, guess_kcal: 0 } }, "from 1 to"],
     [

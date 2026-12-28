@@ -50,7 +50,7 @@ let {
 }: Props = $props();
 const id = $props.id();
 
-type Name = keyof Logged;
+type Name = keyof Typed;
 const NAMES = ["weight_kg", "kcal"] as const;
 let problems = $state<Partial<Record<Name, string>>>({});
 // These are about one day, so they go if another is chosen.

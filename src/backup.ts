@@ -2,31 +2,38 @@
 import { addDays, type Day, FIRST_DAY, isDay } from "./days";
 import { named, Problem, quoted, readFile } from "./files";
 import {
-  isFood,
+  amountLimit,
+  isAmount,
   isKcal,
   isRate,
-  isWeight,
+  isSpan,
   kcalLimit,
   LOWEST_FLOOR,
   RATE_LIMIT,
-  weightLimit,
+  SPAN_LIMIT,
 } from "./numbers";
 import {
   type Aim,
+  AMOUNTS,
+  type Amount,
+  type BodyFat,
   isEmpty,
+  isSameSource,
   type Limit,
   type Logged,
+  METHODS,
   type Records,
   type Settings,
   type Week,
+  withChange,
 } from "./records";
 
 /**
  * The version of the file, not of the app. If it has to change, add 1 and keep reading
- * the older ones, as people will still have them. The only difference in 2 is that a day
- * can have part of a calorie.
+ * the older ones, as people will still have them. In 2, a day can have part of a calorie.
+ * In 3, it can also have macros, fibre, body fat and measurements, if they were logged.
  */
-const FORMAT = 2;
+const FORMAT = 3;
 /** The most trendline-core takes for a target. */
 const MOST_TARGET = 1_000_000_000;
 /**
@@ -60,12 +67,22 @@ type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Checks it has these fields and no others, so nothing is dropped without saying so. */
-function fields(value: unknown, what: string, names: string[]): Fields {
+/**
+ * Checks it has these fields, and no others apart from the optional ones, so nothing is
+ * dropped without saying so.
+ */
+function fields(
+  value: unknown,
+  what: string,
+  names: string[],
+  optional: readonly string[] = [],
+): Fields {
   if (!isObject(value)) throw new Problem(`${what} can't be read.`);
   const missing = names.find((name) => !Object.hasOwn(value, name));
   if (missing) throw new Problem(`${what} has no "${missing}".`);
-  const extra = Object.keys(value).find((name) => !names.includes(name));
+  const extra = Object.keys(value).find(
+    (name) => !names.includes(name) && !optional.includes(name),
+  );
   if (extra !== undefined) {
     throw new Problem(`${what} has something this app doesn't know: ${quoted(extra)}.`);
   }
@@ -148,19 +165,58 @@ function readSettings(value: unknown): Settings {
   return { ...common, plan: { kind: "own", ...aim, floor_kcal } };
 }
 
+function readBodyFat(value: unknown, what: string): BodyFat {
+  const found = fields(value, what, ["method", "device", "low", "high"]);
+  const method = METHODS.find((method) => method === found.method);
+  if (!method) {
+    throw new Problem(`${what} has body fat from a method this app doesn't know.`);
+  }
+  const { device } = found;
+  if (typeof device !== "string") {
+    throw new Problem(`${what} has a scale's name that can't be read.`);
+  }
+  const end = (value: unknown) =>
+    number(value, `${what}: body fat`, (end) => end > 0 && end < 100, SPAN_LIMIT);
+  const fat = { method, device, low: end(found.low), high: end(found.high) };
+  if (!isSpan(fat)) throw new Problem(`${what}: body fat can't be used. ${SPAN_LIMIT}`);
+  return fat;
+}
+
+const ALWAYS = ["weight_kg", "kcal"] as const;
+const SOMETIMES = AMOUNTS.filter((name) => name !== "weight_kg" && name !== "kcal");
+
 function readDay(value: unknown, what: string): [Day, Logged] {
-  const found = fields(value, what, ["date", "weight_kg", "kcal"]);
+  const found = fields(value, what, ["date", ...ALWAYS], [...SOMETIMES, "body_fat"]);
   const day = date(found.date, what);
-  const logged = {
-    weight_kg:
-      found.weight_kg === null
-        ? null
-        : number(found.weight_kg, named(day), isWeight, weightLimit("kg")),
-    kcal:
-      found.kcal === null ? null : number(found.kcal, named(day), isFood, kcalLimit(0)),
-  };
+  const amount = (name: Amount) =>
+    number(
+      found[name],
+      named(day),
+      (value) => isAmount(name, value),
+      amountLimit(name),
+    );
+  const logged: Partial<Logged> = {};
+  for (const name of ALWAYS) logged[name] = found[name] === null ? null : amount(name);
+  for (const name of SOMETIMES) {
+    if (Object.hasOwn(found, name)) logged[name] = amount(name);
+  }
+  if (Object.hasOwn(found, "body_fat")) {
+    const readings = list(found.body_fat, `${named(day)}: body fat`).map((fat) =>
+      readBodyFat(fat, named(day)),
+    );
+    if (
+      readings.some((fat, n) =>
+        readings.slice(0, n).some((other) => isSameSource(fat, other)),
+      )
+    ) {
+      throw new Problem(
+        `${named(day)} has two body fat readings from the same source.`,
+      );
+    }
+    logged.body_fat = readings;
+  }
   if (isEmpty(logged)) throw new Problem(`${named(day)} has nothing logged.`);
-  return [day, logged];
+  return [day, withChange(undefined, logged)];
 }
 
 const LIMITS: readonly unknown[] = [null, "cap", "results", "too fast", "floor"];

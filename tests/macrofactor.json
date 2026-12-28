@@ -5,42 +5,92 @@
     {
       "date": "2026-01-05",
       "weight_kg": null,
-      "kcal": 2315.0
+      "kcal": 2315.0,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-06",
       "weight_kg": 75.64,
-      "kcal": 2017.4
+      "kcal": 2017.4,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-07",
       "weight_kg": 76.49,
-      "kcal": 2259.5
+      "kcal": 2259.5,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1,
+      "waist_cm": 86.36,
+      "hip_cm": 104.14,
+      "neck_cm": 34.925,
+      "shoulders_cm": 106.68,
+      "chest_cm": 96.52,
+      "underbust_cm": 85.09,
+      "left_upper_arm_cm": 30.48,
+      "right_upper_arm_cm": 31.115000000000002,
+      "left_forearm_cm": 24.13,
+      "right_forearm_cm": 24.384,
+      "left_wrist_cm": 15.24,
+      "right_wrist_cm": 15.494,
+      "left_thigh_cm": 58.42,
+      "right_thigh_cm": 59.69,
+      "left_calf_cm": 36.83,
+      "right_calf_cm": 37.465,
+      "left_ankle_cm": 21.59,
+      "right_ankle_cm": 21.843999999999998
     },
     {
       "date": "2026-01-08",
       "weight_kg": null,
-      "kcal": 2250.5
+      "kcal": 2250.5,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-09",
       "weight_kg": null,
-      "kcal": 2034.3
+      "kcal": 2034.3,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-10",
       "weight_kg": 75.27,
-      "kcal": 2290.8
+      "kcal": 2290.8,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-11",
       "weight_kg": 75.6,
-      "kcal": 2409.4
+      "kcal": 2409.4,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-12",
       "weight_kg": 75.6,
-      "kcal": 2481.6
+      "kcal": 2481.6,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-13",
@@ -50,57 +100,124 @@
     {
       "date": "2026-01-14",
       "weight_kg": 75.41,
-      "kcal": 2058.9
+      "kcal": 2058.9,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-15",
       "weight_kg": 75.98,
-      "kcal": 2307.9
+      "kcal": 2307.9,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-16",
       "weight_kg": 75.15,
-      "kcal": 2284.7
+      "kcal": 2284.7,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-17",
       "weight_kg": 75.6,
-      "kcal": 0.0
+      "kcal": 0.0,
+      "protein_g": 0.0,
+      "fat_g": 0.0,
+      "carbs_g": 0.0,
+      "fibre_g": 0.0
     },
     {
       "date": "2026-01-18",
       "weight_kg": 75.55,
-      "kcal": 2063.2
+      "kcal": 2063.2,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-19",
       "weight_kg": 75.9,
-      "kcal": 2152.5
+      "kcal": 2152.5,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
+    },
+    {
+      "date": "2026-01-20",
+      "weight_kg": null,
+      "kcal": null,
+      "waist_cm": 86.36,
+      "hip_cm": 104.14,
+      "neck_cm": 34.925,
+      "shoulders_cm": 106.68,
+      "chest_cm": 96.52,
+      "underbust_cm": 85.09,
+      "left_upper_arm_cm": 30.48,
+      "right_upper_arm_cm": 31.115000000000002,
+      "left_forearm_cm": 24.13,
+      "right_forearm_cm": 24.384,
+      "left_wrist_cm": 15.24,
+      "right_wrist_cm": 15.494,
+      "left_thigh_cm": 58.42,
+      "right_thigh_cm": 59.69,
+      "left_calf_cm": 36.83,
+      "right_calf_cm": 37.465,
+      "left_ankle_cm": 21.59,
+      "right_ankle_cm": 21.843999999999998
     },
     {
       "date": "2026-01-21",
       "weight_kg": 75.35,
-      "kcal": 2378.9
+      "kcal": 2378.9,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-22",
       "weight_kg": 75.37,
-      "kcal": 2117.2
+      "kcal": 2117.2,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-23",
       "weight_kg": 74.88,
-      "kcal": 2297.9
+      "kcal": 2297.9,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-24",
       "weight_kg": 75.56,
-      "kcal": 2169.1
+      "kcal": 2169.1,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-25",
       "weight_kg": 75.18,
-      "kcal": 2197.9
+      "kcal": 2197.9,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-26",
@@ -110,92 +227,351 @@
     {
       "date": "2026-01-27",
       "weight_kg": 75.61,
-      "kcal": 2056.9
+      "kcal": 2056.9,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-28",
       "weight_kg": 74.59,
-      "kcal": 2381.7
+      "kcal": 2381.7,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-29",
       "weight_kg": 74.31,
-      "kcal": 2126.3
+      "kcal": 2126.3,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-30",
       "weight_kg": 73.72,
-      "kcal": 2371.6
+      "kcal": 2371.6,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-01-31",
       "weight_kg": 74.77,
-      "kcal": 2371.2
+      "kcal": 2371.2,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-02-01",
       "weight_kg": 74.45,
-      "kcal": 2161.1
+      "kcal": 2161.1,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-02-02",
       "weight_kg": null,
-      "kcal": 0.0
+      "kcal": 0.0,
+      "protein_g": 0.0,
+      "fat_g": 0.0,
+      "carbs_g": 0.0,
+      "fibre_g": 0.0
     },
     {
       "date": "2026-02-03",
       "weight_kg": 74.46,
-      "kcal": 2202.3
+      "kcal": 2202.3,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-02-04",
       "weight_kg": 74.17,
-      "kcal": 2365.7
+      "kcal": 2365.7,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1,
+      "waist_cm": 86.36,
+      "hip_cm": 104.14,
+      "neck_cm": 34.925,
+      "shoulders_cm": 106.68,
+      "chest_cm": 96.52,
+      "underbust_cm": 85.09,
+      "left_upper_arm_cm": 30.48,
+      "right_upper_arm_cm": 31.115000000000002,
+      "left_forearm_cm": 24.13,
+      "right_forearm_cm": 24.384,
+      "left_wrist_cm": 15.24,
+      "right_wrist_cm": 15.494,
+      "left_thigh_cm": 58.42,
+      "right_thigh_cm": 59.69,
+      "left_calf_cm": 36.83,
+      "right_calf_cm": 37.465,
+      "left_ankle_cm": 21.59,
+      "right_ankle_cm": 21.843999999999998
     },
     {
       "date": "2026-02-05",
       "weight_kg": 74.85,
-      "kcal": 2392.3
+      "kcal": 2392.3,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-02-06",
       "weight_kg": 74.64,
-      "kcal": 2217.2
+      "kcal": 2217.2,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-02-07",
       "weight_kg": 74.13,
-      "kcal": 0.0
+      "kcal": 0.0,
+      "protein_g": 0.0,
+      "fat_g": 0.0,
+      "carbs_g": 0.0,
+      "fibre_g": 0.0
     },
     {
       "date": "2026-02-08",
       "weight_kg": 74.5,
-      "kcal": 2257.2
+      "kcal": 2257.2,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-02-09",
       "weight_kg": 74.23,
-      "kcal": 2502.2
+      "kcal": 2502.2,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-02-10",
       "weight_kg": 74.21,
-      "kcal": 2230.4
+      "kcal": 2230.4,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-02-11",
       "weight_kg": 73.72,
-      "kcal": 2226.3
+      "kcal": 2226.3,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-02-12",
       "weight_kg": 73.85,
-      "kcal": 2494.3
+      "kcal": 2494.3,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
     },
     {
       "date": "2026-02-13",
       "weight_kg": 73.76,
-      "kcal": 640.5
+      "kcal": 640.5,
+      "protein_g": 120.5,
+      "fat_g": 70.2,
+      "carbs_g": 240.0,
+      "fibre_g": 28.1
+    }
+  ],
+  "unsourced": [
+    {
+      "date": "2026-01-07",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-10",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-11",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-12",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-13",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-14",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-17",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-18",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-19",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-21",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-22",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-23",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-24",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-25",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-26",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-27",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-28",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-29",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-01-31",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-02-01",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-02-03",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-02-04",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-02-05",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-02-06",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-02-07",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-02-08",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-02-09",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-02-10",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-02-11",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-02-12",
+      "low": 31.5,
+      "high": 31.5
+    },
+    {
+      "date": "2026-02-13",
+      "low": 31.5,
+      "high": 31.5
+    }
+  ],
+  "estimates": [
+    {
+      "date": "2026-01-20",
+      "low": 32.0,
+      "high": 32.0
+    },
+    {
+      "date": "2026-02-04",
+      "low": 31.5,
+      "high": 31.5
     }
   ]
 }

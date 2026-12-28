@@ -22,6 +22,7 @@ import {
   upload,
   weight,
 } from "./app";
+import { spreadsheet } from "./spreadsheet";
 
 test.beforeEach(({ page }) => page.clock.setFixedTime(on(0)));
 
@@ -253,7 +254,17 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
     weight_kg: day === 90 ? 300 : 698,
     kcal: 21000,
   }));
-  await comeBack(page, days);
+  const full = {
+    ...days[99],
+    ...{ protein_g: 1200.5, fat_g: 700, carbs_g: 2500, fibre_g: 250 },
+    ...{ waist_cm: 188.8, underbust_cm: 177.7, right_upper_arm_cm: 66.6 },
+    body_fat: [
+      { method: "dexa", device: "", low: 45.5, high: 45.5 },
+      { method: "scale", device: "Bathroom scales, athlete", low: 40.5, high: 44.5 },
+      { method: "scale", device: "x".repeat(40), low: 41, high: 41 },
+    ],
+  };
+  await comeBack(page, [...days.slice(0, 99), full]);
   const backup = {
     app: "trendline",
     format: 1,
@@ -298,6 +309,10 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       await page.getByRole("button", { name: "Close" }).click();
       await openDays(page);
       await fits(`days ${where}`);
+      await page.getByRole("button", { name: "3 measurements" }).click();
+      await expect(dialog(page)).toContainText("Right upper arm");
+      await fits(`full day ${where}`);
+      await page.getByRole("button", { name: "Close" }).click();
       await page.goto("/#past");
       await fits(`past ${where}`);
       await page.getByRole("button", { name: "Change" }).first().click();
@@ -343,6 +358,29 @@ test("fits a narrow phone with text at 200%, in light and dark", async ({ page }
       );
       await expect(page.getByRole("button", { name: "Keep mine" })).toBeVisible();
       await fits(`import ${where}`);
+      await importPicker(page).setInputFiles(
+        csv(`date,body_fat\n${date(1)},30\n${date(2)},31`),
+      );
+      await page.getByRole("radio", { name: "A scale" }).check();
+      await page.getByLabel("Up to and including").fill("");
+      await page.getByRole("button", { name: "Next" }).click();
+      await fits(`body fat ${where}`);
+      await importPicker(page).setInputFiles(
+        csv(`Day,Metric,Unit,Amount\n${date(1)},Thigh Size,cm,60`),
+      );
+      await expect(page.getByRole("button", { name: "Right" })).toBeVisible();
+      await fits(`sides ${where}`);
+      await importPicker(page).setInputFiles({
+        ...upload("", "MacroFactor.xlsx"),
+        buffer: spreadsheet({
+          "Body Metrics": [
+            ["Date", "Visual Body Fat Assessment (%)"],
+            [46027, 30],
+          ],
+        }),
+      });
+      await expect(page.getByRole("button", { name: "Add them" })).toBeVisible();
+      await fits(`estimates ${where}`);
       colours.add(
         await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
       );

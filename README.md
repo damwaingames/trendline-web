@@ -6,7 +6,7 @@ What you log is only saved on your device, so save a backup now and then. It nev
 
 It works without a connection after your first visit, and you can install it. On an iPhone, iPad or Mac, the installed app doesn't share entries with Safari, so the app has steps for moving them.
 
-You can import weights and calories from MacroFactor and Cronometer, and move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
+You can import weight, calories, macros, fibre, body fat and measurements from MacroFactor and Cronometer, and move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
 
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
 
@@ -36,7 +36,7 @@ uv run --locked --script scripts/people.py
 
 `tests/past.json` has made-up histories, and what the terminal app's `trendline targets --from` says about each week when it's run in order. `scripts/past.py` writes it, in the same way.
 
-`tests/macrofactor.xlsx` is a made-up file like the ones MacroFactor exports, and `tests/macrofactor.json` has the weights and calories that the terminal app reads from it. `scripts/macrofactor.py` writes both, in the same way.
+`tests/macrofactor.xlsx` is a made-up file like the ones MacroFactor exports, and `tests/macrofactor.json` has what the terminal app reads from it. `scripts/macrofactor.py` writes both, in the same way.
 
 When the checks pass on `main`, GitHub Actions puts that build on <https://trendline.damwaingames.co.uk>.
 
@@ -61,24 +61,30 @@ The import page reads these files:
 - the CSV file that the terminal app's `trendline export history.csv` writes
 - a CSV file made from [the terminal app's template](https://github.com/damwaingames/trendline-tui#csv-template)
 
-It goes by what's in a file, not its name. It only takes weights and calories, and fills in what's missing, and asks before it replaces anything. If someone chooses a backup there, or one of these files under "Restore a backup", the app says which page it's for. It keeps every decimal of a weight or a day's calories, so both trendline apps work from the same numbers. The app only shows whole calories, except in the box for changing them.
+It goes by what's in a file, not its name. It takes weight, calories, protein, fat, carbs, fibre, body fat and 19 measurements. It fills in what's missing, and asks before it replaces anything. Before 0.7.0 it only kept weights and calories, so importing the same file again adds the rest. If someone chooses a backup there, or one of these files under "Restore a backup", the app says which page it's for. It keeps every decimal, so both trendline apps work from the same numbers. The app only shows whole calories, except in the box for changing them.
 
-From MacroFactor, it reads the "Calories & Macros" and "Scale Weight" sheets, and either can be missing. It never reads MacroFactor's trend or expenditure. Weights can be in kg or lb, but calories have to be in kcal. It can't read a Quick Export.
+In a trendline CSV file, it refuses a column it doesn't know. It skips the ones that the terminal app works out from the others, such as `waist_to_hip_ratio`.
 
-From Cronometer, calories come from the daily nutrition file and weights from the biometrics file. People import them one at a time, in any order. In the daily file, it only reads `Date` and `Energy (kcal)`. If there's a row for each meal, it only uses the ones called "Total". It ignores `Completed`, as many people may never use it. In the biometrics file, it only reads "Weight", in kg or lb. If a day has more than one, it keeps the earliest, or the first in the file if there are no times, and says how many it left out. For Cronometer's other files, such as `servings.csv`, it names the two to export instead. All this comes from other projects that read these files. Nobody has tried a real one here yet.
+Body fat has to say where it came from, as readings from a DEXA, a scale and an estimate can be a long way apart. If the file doesn't say, the app asks. It asks about one stretch of dates at a time, in case the scale changed. A day can have one reading from each source.
 
-Some of the calories from MacroFactor and Cronometer are left out, and the page says which before anything is imported:
+From MacroFactor, it reads the "Calories & Macros", "Micronutrients", "Scale Weight", "Measurements" and "Body Metrics" sheets, and any one of them is enough. From "Micronutrients" it only takes fibre and the macros. It never reads MacroFactor's trend or expenditure. Weights can be in kg or lb, and measurements in cm or in, but calories have to be in kcal. It can't read a Quick Export.
 
-- Any from the day of the export onwards, as that day may not have been over and later days are only planned. If the app can't tell which day that was, or it's after today, it leaves out calories from today onwards instead. The page names the first day it leaves out, so people can log that day's calories themselves if it was over.
-- Any of 0, as that could be a day that wasn't logged.
+In "Body Metrics", people can fill in a bust and a chest. Then the bust is saved as `chest_cm` and the chest as `underbust_cm`. If there's never a bust, the chest is saved as `chest_cm`. That sheet's body fat is an estimate made by eye, and the app asks before it adds any. The terminal app does the same.
+
+From Cronometer, food comes from the daily nutrition file, and weight, body fat and sizes from the biometrics file. People import them one at a time, in any order. In the daily file, it only reads `Date`, `Energy (kcal)`, `Protein (g)`, `Fat (g)`, `Carbs (g)` and `Fiber (g)`. If there's a row for each meal, it only uses the ones called "Total". It ignores `Completed`, as many people may never use it. In the biometrics file, it reads "Weight", "Body Fat" and sizes such as "Waist Size", and treats a bust and a chest as it does for MacroFactor. If a day has more than one of something, it keeps the earliest, or the first in the file if there are no times, and says how many it left out. Cronometer doesn't say which side an arm or leg is, so the app asks. For Cronometer's other files, such as `servings.csv`, it names the two to export instead. All this comes from other projects that read these files. Nobody has tried a real one here yet.
+
+Some of the food from MacroFactor and Cronometer is left out, and the page says which before anything is imported:
+
+- Any from the day of the export onwards, as that day may not have been over and later days are only planned. If the app can't tell which day that was, or it's after today, it leaves out food from today onwards instead. The page names the first day it leaves out, so people can log that day's calories themselves if it was over.
+- Any of 0 on a day with no calories, as that could be a day that wasn't logged.
 
 MacroFactor puts the time of the export in the file's name, like `MacroFactor-20261219091755.xlsx`, unless someone changes it. The name doesn't say which time zone it uses. If it isn't local time, the day left out could be one off, so an unfinished day could be imported or a finished one left out. For Cronometer, the app uses the day the file was last changed. Editing the file, or some ways of copying it, can make that later than the export, and then an unfinished day could be imported.
 
-Weights on those days are kept, but a weight more than two days ahead is refused, along with the whole file.
+Everything else on those days is kept, but anything other than food that's more than two days ahead is refused, along with the whole file.
 
-"Export as CSV" on the backup page writes `trendline-<date>.csv` with the columns `date`, `weight_kg` and `kcal`, and one row for each logged day. `trendline import` reads it. Either app can import what the other exports without anything changing.
+"Export as CSV" on the backup page writes `trendline-<date>.csv` with the same columns as the terminal app's `trendline export`, and one row for each logged day. A day with more than one body fat reading has a row for each. `trendline import` reads it. Either app can import what the other exports without anything changing.
 
-`src/history.ts` works out which app a file is from, and picks what reads it. `src/rows.ts` has the rules for rows, and refuses a file if anything in them is wrong. `src/csv.ts` turns the text of any CSV file into numbered rows, and writes the one for the terminal app. `src/cronometer.ts` turns Cronometer's CSV files into tables for them. `src/macrofactor.ts` reads MacroFactor's file with them, using `src/spreadsheet.ts` and `src/zip.ts` to open it. `src/unfinished.ts` leaves out the calories that may not be a whole day's. `src/merge.ts` works out what would change, from days, weights and calories only. `src/Import.svelte` is the import page.
+`src/history.ts` works out which app a file is from, and picks what reads it. `src/rows.ts` has the rules for rows, and refuses a file if anything in them is wrong. `src/csv.ts` turns the text of any CSV file into numbered rows, and writes the one for the terminal app. `src/cronometer.ts` turns Cronometer's CSV files into tables for them. `src/macrofactor.ts` reads MacroFactor's file with them, using `src/spreadsheet.ts` and `src/zip.ts` to open it. `src/unfinished.ts` leaves out the food that may not be a whole day's. `src/sources.ts` adds what people answer about the body fat and sizes in a file. `src/merge.ts` works out what would change. `src/Import.svelte` is the import page.
 
 ## What trendline would have said
 
@@ -95,9 +101,9 @@ The numbers match `trendline targets --from` in the terminal app, run in order, 
 
 ## Backup files
 
-A backup is a JSON file with the settings, every logged day and every accepted weekly target. Weights are in kg, and they and each day's calories have every decimal. It isn't encrypted.
+A backup is a JSON file with the settings, every logged day and every accepted weekly target. Weights are in kg, measurements in cm and food in g, all with every decimal. It isn't encrypted.
 
-`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` and `tests/backup-2.json` are files in each format so far, and every later version has to be able to restore them. The only difference is that a day in format 2 can have part of a calorie.
+`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json`, `tests/backup-2.json` and `tests/backup-3.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements.
 
 ## Updates and offline use
 

@@ -12,7 +12,8 @@ import {
   picker,
 } from "./app";
 
-const question = (page: Page) => page.getByRole("region", { name: /^Import this/ });
+const question = (page: Page) =>
+  page.getByRole("region", { name: /^(Import this|Where did|Which side)/ });
 const press = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).click();
 const lines = (...rows: string[]) => rows.join("\r\n");
@@ -26,33 +27,40 @@ function saveFile(info: TestInfo, name: string, content: string, made: Date): st
 
 test.beforeEach(({ page }) => page.clock.setFixedTime(on(20)));
 
-test("imports calories from Cronometer's daily nutrition, once", async ({ page }) => {
+test("imports food from Cronometer's daily nutrition, once", async ({ page }) => {
   await begin(page);
   const before = await database(page);
   await openImport(page);
   const file = csv(
     lines(
-      'Date,Energy (kcal),"Water (g)",Protein (g),Completed',
-      `${date(0)},2018.44,1200,80.5,true`,
-      `"${date(1)}",1950,900,,false`,
-      `${date(2)},,,,false`,
+      'Date,Energy (kcal),"Water (g)",Net Carbs (g),Carbs (g),Fiber (g),Soluble Fiber (g),Fat (g),Saturated (g),Protein (g),Completed',
+      `${date(0)},2018.44,1200,190,215.5,25.5,9,70,21,80.5,true`,
+      `"${date(1)}",1950,900,,,,,,,,false`,
+      `${date(2)},0,,0,0,0,0,0,0,0,false`,
+      `${date(3)},,,,,,,,,,false`,
     ),
   );
   await importPicker(page).setInputFiles(file);
-  await expect(question(page)).toContainText("It has weights or calories for 2 days");
+  await expect(question(page)).toContainText(
+    "It has calories, macros and fibre for 2 days",
+  );
+  await expect(question(page)).toContainText("Food of 0 is left out for 1 day");
   await press(page, "Import");
   await expect(page.getByText("Added 2 days.")).toBeVisible();
   const after = await database(page);
   expect(after).toEqual({
     ...before,
     days: [
-      { date: date(0), weight_kg: null, kcal: 2018.44 },
+      {
+        ...{ date: date(0), weight_kg: null, kcal: 2018.44 },
+        ...{ protein_g: 80.5, fat_g: 70, carbs_g: 215.5, fibre_g: 25.5 },
+      },
       { date: date(1), weight_kg: null, kcal: 1950 },
     ],
   });
   await importPicker(page).setInputFiles(file);
   await expect(
-    page.getByText("Everything in this file is already here."),
+    page.getByText("Everything else in this file is already here."),
   ).toBeVisible();
   expect(await database(page)).toEqual(after);
 });
@@ -93,10 +101,10 @@ test("leaves out calories from the day the file was made", async ({ page }, info
   const choose = (name: string, made: Date) =>
     importPicker(page).setInputFiles(saveFile(info, name, content, made));
   await choose("later.csv", on(30));
-  await expect(question(page)).toContainText("Calories from Sun 25 January 2026 on");
+  await expect(question(page)).toContainText("Food from Sun 25 January 2026 on");
   await choose("lunchtime.csv", on(5));
-  await expect(question(page)).toContainText("Calories from Sat 10 January 2026 on");
-  await expect(question(page)).toContainText("The 0 calories for 1 day are left out");
+  await expect(question(page)).toContainText("Food from Sat 10 January 2026 on");
+  await expect(question(page)).toContainText("Food of 0 is left out for 1 day");
   await press(page, "Import");
   await expect(page.getByText("Added 1 day.")).toBeVisible();
   expect((await database(page)).days).toEqual([
@@ -117,7 +125,7 @@ test("leaves out calories from today if a file's date isn't known", async ({
   // Some phones give 0 for a date they don't know.
   const path = saveFile(info, "dailysummary.csv", content, new Date(0));
   await importPicker(page).setInputFiles(path);
-  await expect(question(page)).toContainText("Calories from Sun 25 January 2026 on");
+  await expect(question(page)).toContainText("Food from Sun 25 January 2026 on");
   await press(page, "Import");
   await expect(page.getByText("Added 1 day.")).toBeVisible();
   expect((await database(page)).days).toEqual([
@@ -133,14 +141,13 @@ test("imports weights in kg and lb from Cronometer's biometrics", async ({ page 
       lines(
         "Day,Metric,Unit,Amount",
         "2026-1-5,Weight,kg,80.4",
-        `${date(0)},Body Fat,%,31`,
         `${date(1)},Weight,kg,`,
         `"${date(1)}","Weight","lbs","177.2"`,
         `${date(2)},Heart Rate,bpm,61`,
       ),
     ),
   );
-  await expect(question(page)).toContainText("It has weights or calories for 2 days");
+  await expect(question(page)).toContainText("It has weights for 2 days");
   await press(page, "Import");
   await expect(page.getByText("Added 1 day and filled in 1 day.")).toBeVisible();
   expect((await database(page)).days).toEqual([
@@ -160,7 +167,6 @@ test("keeps a day's earliest weight, or its first if there are no times", async 
         "Day,Time,Group,Metric,Unit,Amount",
         `${date(0)},9:15 PM,,Weight,kg,81`,
         `${date(0)},8:05 AM,,Weight,lbs,177.2`,
-        `${date(0)},7:00 AM,,Body Fat,%,31`,
         `${date(1)},9:40 AM,,Weight,kg,80.6`,
         `${date(1)},12:20 AM,,Weight,kg,80.1`,
         `${date(1)},12:10 PM,,Weight,kg,80.9`,
@@ -200,7 +206,7 @@ test("refuses what it can't be sure of, and says why", async ({ page }) => {
       `Day,Metric,Unit,Amount\n${date(23)},Weight,kg,80`,
       "Row 2 has the date Wed 28 January 2026. Dates have to be from 1950 up to today.",
     ],
-    [`Day,Metric,Unit,Amount\n${date(0)},Body Fat,%,31`, "no weights or calories"],
+    [`Day,Metric,Unit,Amount\n${date(0)},Heart Rate,bpm,61`, "nothing in it to import"],
     [
       `Date,Energy (kJ),Protein (g),Completed\n${date(0)},8400,80,true`,
       'It has no "Energy (kcal)" column',
@@ -269,4 +275,67 @@ test("says what to do with one of Cronometer's that's too big", async ({ page })
   await expect(page.getByRole("alert")).toContainText("over 10 MB");
   await expect(page.getByRole("alert")).toContainText("Export Daily Nutrition");
   await expect(page.getByRole("alert")).toContainText("Export Biometrics");
+});
+
+const nothing = { weight_kg: null, kcal: null };
+const readings = (low: number) => [
+  { method: "scale", device: "Bathroom", low, high: low },
+];
+
+test("imports body fat and sizes, and asks what Cronometer doesn't say", async ({
+  page,
+}) => {
+  await begin(page);
+  await openImport(page);
+  const file = csv(
+    lines(
+      "Day,Time,Group,Metric,Unit,Amount",
+      `${date(0)},,,Weight,kg,80.4`,
+      `${date(0)},8:00 PM,,Body Fat,%,33`,
+      `${date(0)},7:00 AM,,Body Fat,%,31.5`,
+      `${date(0)},,,Waist Size,in,35`,
+      `${date(0)},,,Hip Size,cm,104`,
+      `${date(0)},,,Thigh Size,cm,60.5`,
+      `${date(1)},,,Bicep Size,cm,31`,
+      `${date(1)},,,Neck Size,mm,350`,
+      `${date(1)},,,Height,cm,168`,
+      `${date(1)},,,Fat-free Mass,kg,54`,
+      `${date(2)},,,Bust Size,cm,101`,
+      `${date(2)},,,Chest Size,cm,88`,
+    ),
+  );
+  await importPicker(page).setInputFiles(file);
+  await expect(question(page)).toContainText(
+    "It has 2 sizes, from Mon 5 January 2026 to Tue 6 January 2026, for upper arm and thigh",
+  );
+  await press(page, "Right");
+  await expect(question(page)).toBeFocused();
+  await page.getByRole("radio", { name: "A scale" }).check();
+  await page.getByLabel("Which scale, and which mode?").fill("Bathroom");
+  await press(page, "Next");
+  for (const says of [
+    "It has weights, body fat and measurements for 3 days",
+    "1 other body fat reading is left out, as the app keeps one a day",
+    "1 size is left out, as it isn't in cm or in.",
+    "Its Bust is saved as chest, and its Chest as underbust.",
+  ]) {
+    await expect(question(page)).toContainText(says);
+  }
+  await press(page, "Import");
+  await expect(page.getByText("Added 3 days.")).toBeVisible();
+  const after = await database(page);
+  expect(after.days).toEqual([
+    {
+      ...{ date: date(0), weight_kg: 80.4, kcal: null },
+      ...{ waist_cm: 35 * 2.54, hip_cm: 104, right_thigh_cm: 60.5 },
+      body_fat: readings(31.5),
+    },
+    { date: date(1), ...nothing, right_upper_arm_cm: 31 },
+    { date: date(2), ...nothing, chest_cm: 101, underbust_cm: 88 },
+  ]);
+  await importPicker(page).setInputFiles(file);
+  await expect(
+    page.getByText("Everything else in this file is already here."),
+  ).toBeVisible();
+  expect(await database(page)).toEqual(after);
 });

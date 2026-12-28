@@ -108,7 +108,7 @@ async function cancel() {
     </p>
     <p>
       <strong>It isn't encrypted.</strong> Anyone who can open the file can see your
-      weights and what you've eaten.
+      weights, body fat and measurements, and what you've eaten.
     </p>
     {#if isPhoneOrPad}
       <p>When the share sheet opens, choose <strong>Save to Files</strong>.</p>

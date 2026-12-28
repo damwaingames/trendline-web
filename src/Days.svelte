@@ -2,6 +2,7 @@
 import { tick } from "svelte";
 import DayDialog from "./DayDialog.svelte";
 import { type Day, showDay, today } from "./days";
+import { summaryOf } from "./describe";
 import type { Model } from "./model";
 import { showKcal, showWeight } from "./numbers";
 import type { Days, Settings } from "./records";
@@ -23,6 +24,11 @@ let another: HTMLButtonElement;
 let list = $state<HTMLElement>();
 
 const logged = $derived([...days].sort(([a], [b]) => (a < b ? 1 : -1)));
+const rows = $derived(
+  logged
+    .slice(0, shown)
+    .map(([day, entry]) => ({ day, ...entry, more: summaryOf(entry) })),
+);
 
 function edit(day: Day | null) {
   status = "";
@@ -50,7 +56,7 @@ async function closed(done: string) {
   {#if logged.length}
     <a class="alone" href="#past">What trendline would have said</a>
     <ul class="days" bind:this={list}>
-      {#each logged.slice(0, shown) as [day, { weight_kg, kcal }] (day)}
+      {#each rows as { day, weight_kg, kcal, more } (day)}
         <li>
           <button type="button" onclick={() => edit(day)}>
             <span class="day">{showDay(day, now)}</span>
@@ -58,6 +64,13 @@ async function closed(done: string) {
               >{weight_kg === null ? "" : showWeight(weight_kg, settings.unit, 1)}</span
             >
             <span>{kcal === null ? "" : showKcal(kcal)}</span>
+            {#if more.length}
+              <span class="more">
+                {#each more as part (part)}
+                  <span class="part">{part}</span>
+                {/each}
+              </span>
+            {/if}
           </button>
         </li>
       {/each}

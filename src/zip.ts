@@ -40,8 +40,8 @@ async function unpack(
   zip: DataView<ArrayBuffer>,
   { method, crc, length, size, at }: Packed,
 ) {
-  if (size > MOST_MB * 1_000_000) {
-    throw new Problem(`It has over ${MOST_MB} MB in it, which is too big.`);
+  if (size > MOST_MB.import * 1_000_000) {
+    throw new Problem(`It has over ${MOST_MB.import} MB in it, which is too big.`);
   }
   if (method !== 8) throw new Error("It can't be unpacked");
   const start = at + 30 + zip.getUint16(at + 26, true) + zip.getUint16(at + 28, true);
