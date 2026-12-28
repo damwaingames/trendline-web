@@ -223,10 +223,12 @@ test("keeps everything from 0.9.0, whatever's planned afterwards", async ({ page
   await page.getByLabel("Last day").fill(date(40));
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/^Saved your break/)).toBeVisible();
-  const { settings, ...rest } = await database(page);
-  expect(rest).toEqual({ version: 6, days: before.days, weeks: before.weeks });
-  expect(settings).toEqual(expect.arrayContaining(before.settings));
-  expect(settings).toHaveLength(before.settings.length + 1);
+  const { calendar, ...rest } = await database(page);
+  expect(rest).toEqual({ ...before, version: 6, calendar: undefined });
+  expect(calendar).toMatchObject({
+    day_types: [{ name: "Gym", extra_kcal: 400 }],
+    breaks: [{ first: date(10), last: date(40) }],
+  });
 });
 
 test("waits for an old tab that's using the database, which then can't write to it", async ({

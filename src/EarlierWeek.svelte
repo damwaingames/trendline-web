@@ -127,6 +127,10 @@ async function cancel() {
   accept it, it's saved with your other weekly targets.
 </p>
 <p>
+  It only uses what you'd logged by then, but your goal, rate and floor are the ones in
+  settings now. It also uses the breaks and day types you've set.
+</p>
+<p>
   To look at every week next to what you ate, with nothing saved, use
   <a href="#past">What trendline would have said</a>
   instead.
@@ -145,10 +149,6 @@ async function cancel() {
     />
     <button type="submit" class={{ quiet: found }}>Work it out</button>
   </form>
-  <p class="hint">
-    It only uses what you'd logged by then, but your goal, rate and floor are the ones
-    in settings now. It also uses the breaks and day types you've set.
-  </p>
 </section>
 
 {#if found}

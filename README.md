@@ -8,6 +8,8 @@ It works without a connection after your first visit, and you can install it. On
 
 With each weekly target, it can show protein, fat and carbs. You can set a goal weight, BMI or body fat.
 
+You can have more calories on some days, such as training days, and plan breaks from losing weight.
+
 You can log weight, calories, macros, fibre, body fat and measurements, or import them from MacroFactor and Cronometer. You can also move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
 
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
@@ -39,6 +41,8 @@ uv run --locked --script scripts/people.py
 `tests/macros.json` has the macros and goals that the terminal app shows made-up people, as they log more and change their settings. `scripts/macros.py` writes it, in the same way.
 
 `tests/past.json` has made-up histories, and what the terminal app's `trendline targets --from` says about each week when it's run in order. `scripts/past.py` writes it, in the same way.
+
+`tests/plan.json` has made-up people who use day types, breaks and past weeks, and what the terminal app shows them after each change. `scripts/plan.py` writes it, in the same way.
 
 `tests/macrofactor.xlsx` is a made-up file like the ones MacroFactor exports, and `tests/macrofactor.json` has what the terminal app reads from it. `scripts/macrofactor.py` writes both, in the same way.
 
@@ -91,6 +95,33 @@ The numbers match the terminal app's, with these differences:
 
 `src/basis.ts` works out what macros and goals are based on. `src/extras.ts` reads the boxes in settings, and `src/ExtraFields.svelte` shows them. `src/MacroList.svelte` and `src/Goals.svelte` are on the main screen.
 
+## Day types and breaks
+
+This page is linked from settings, and from the main screen once someone has a day type or a break. People with neither see nothing about them on the main screen, apart from a suggested break when one is due.
+
+A day type is a name and some extra calories, such as 300 more on training days. People choose which weekdays it's usually on, and can change any single date. The week still averages the same, so the other days get less. No day goes below the calorie floor, so when plain days reach it, the days with extra get less than was asked for. Protein and fat are the same every day, and only carbs change with the calories.
+
+A break is time at someone's TDEE, at the calories that should keep their weight about the same. It can be planned, or added after it's happened. If one starts or ends partway through a week, the main screen has a new target to accept that day. After 12 weeks of losing weight without a break, the main screen suggests one. "Not now" hides that until they've had a break and are due another.
+
+An accepted week keeps its calories and types for each day, whatever is changed afterwards. If a change would make the rest of this week different, the main screen shows a new target, and nothing changes until they accept it. The days before that keep what they had.
+
+People on a medically supervised diet can't open this page or see any breaks. Anything they had set is kept, and comes back if they untick the box.
+
+The numbers match the terminal app's, with these differences:
+
+- The terminal app keeps suggesting a break until there is one. This one stops when someone presses "Not now".
+- As above, accepted weeks keep their macros here.
+
+`src/calendar.ts` works out what kind of day each one is. `src/Plan.svelte` is the page, and `src/CalendarDialog.svelte` is what its three dialogs share.
+
+## Working out a past week
+
+This page is linked from "Logged days". It works out the target for one week from a past date, as if someone had asked that day, and saves it if they accept. It uses only what was logged by then, with the goal, rate and floor in settings now. Like the terminal app's `trendline targets --from`, it needs food on each of the 28 days before and a weigh-in that day or the day before. It also needs three weeks of weight and food if there's no first guess at TDEE, which the terminal app doesn't ask for.
+
+A saved past week can change other things, as it does in the terminal app. It can end the week before it early, replace one that starts in the same seven days, or become this week's target. The next target can also change, because it can only move by 150 kcal a week. The page lists everything that would change before they accept.
+
+`src/earlier.ts` does this, and `src/EarlierWeek.svelte` is the page.
+
 ## Importing and exporting
 
 The import page reads these files:
@@ -127,7 +158,7 @@ Everything else on those days is kept, but anything other than food that's more 
 
 ## What trendline would have said
 
-This page is linked from "Logged days" and from the message after an import. It works out the target for each finished week from only what was logged by that morning, and puts it next to what they ate. Before it shows any, people say what goal, rate and floor they had and when those changed. Nothing on it is saved, and it doesn't change real targets.
+This page is linked from "Logged days" and from the message after an import. It works out the target for each finished week from only what was logged by that morning, and puts it next to what they ate. Before it shows any, people say what goal, rate and floor they had and when those changed. Nothing on it is saved, and it doesn't change real targets. It leaves out day types and the breaks people have planned. To save a week, use "Work out a past week" instead.
 
 The numbers match `trendline targets --from` in the terminal app, run in order, with these differences:
 
@@ -140,9 +171,9 @@ The numbers match `trendline targets --from` in the terminal app, run in order, 
 
 ## Backup files
 
-A backup is a JSON file with the settings, every logged day and every accepted weekly target. Weights are in kg, measurements in cm and food in g, all with every decimal. It isn't encrypted.
+A backup is a JSON file with the settings, every logged day, every accepted weekly target, and the day types and breaks. Weights are in kg, measurements in cm and food in g, all with every decimal. It isn't encrypted.
 
-`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` to `tests/backup-5.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements. In format 4, the settings have a unit for measurements. In format 5, they also have goals and what macros are worked out with, and an accepted week can have its macros.
+`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` to `tests/backup-6.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements. In format 4, the settings have a unit for measurements. In format 5, they also have goals and what macros are worked out with, and an accepted week can have its macros. In format 6, there are also day types, changed dates and breaks, and an accepted week can have the type of each day.
 
 ## Updates and offline use
 

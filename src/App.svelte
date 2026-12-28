@@ -221,6 +221,9 @@ start();
     <Setup settings={saved.settings} {latest_kg} onsaved={settingsSaved} />
     {#if page === "settings"}
       <p class="buttons">
+        {#if saved.settings?.plan.kind === "own"}
+          <a class="button quiet" href="#plan">Day types and breaks</a>
+        {/if}
         <a class="button quiet" href="#backup">Back up or restore</a>
         <a class="button quiet" href="#import">Import entries</a>
       </p>

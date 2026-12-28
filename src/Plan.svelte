@@ -65,8 +65,12 @@ async function closed(done: string) {
 
 {#snippet row(date: Day, type: string, kcal: number | null)}
   <span class="day">{showDay(date, now)}</span>
-  <span>{type}</span>
-  <span>{kcal === null ? "" : showKcal(kcal)}</span>
+  {#if kcal !== null}
+    <span>{showKcal(kcal)}</span>
+  {/if}
+  {#if type}
+    <span class="more">{type}</span>
+  {/if}
 {/snippet}
 
 <section class="card" aria-labelledby="{id}-week">
@@ -165,10 +169,11 @@ async function closed(done: string) {
               {showDay(rest.first, now)}
               to {showDay(rest.last, now)}
             </span>
-            <span>{showCount(daysBetween(rest.first, rest.last) + 1, "day")}</span>
-            {#if rest === next}
-              <span class="more">{rest.first <= now ? "On now" : "Next"}</span>
-            {/if}
+            <span class="more">
+              {showCount(daysBetween(rest.first, rest.last) + 1, "day")}{rest === next
+                ? `, ${rest.first <= now ? "on now" : "next"}`
+                : ""}
+            </span>
           </button>
         </li>
       {/each}

@@ -245,7 +245,12 @@ const kept = ({ macros: _, varies: __, types, ...week }: Week) => ({
 });
 
 /** Checks that Home and Plan have what the terminal app shows. */
-async function check(page: Page, seen: Seen, macros: Map<string, Week["macros"]>) {
+async function check(
+  page: Page,
+  seen: Seen,
+  now: string,
+  macros: Map<string, Week["macros"]>,
+) {
   await page.goto("/#home");
   const target = card(page, "This week's target");
   if (seen.accepted) {
@@ -255,6 +260,11 @@ async function check(page: Page, seen: Seen, macros: Map<string, Week["macros"]>
       ...seen.accepted,
       macros: macros.get(seen.accepted.start) ?? null,
     });
+    const today = seen.week.find(({ date }) => date === now)?.kcal ?? 0;
+    const isOwn = seen.accepted.varies || today !== seen.accepted.kcal;
+    await expect(target.getByText(/^Today: /)).toHaveText(
+      isOwn ? [`Today: ${kcal(today)}`] : [],
+    );
     expect((await database(page)).weeks).toContainEqual(
       expect.objectContaining(kept(seen.accepted)),
     );
@@ -285,7 +295,7 @@ async function check(page: Page, seen: Seen, macros: Map<string, Week["macros"]>
   const week = card(page, "Each day this week").getByRole("listitem");
   await expect(week).toContainText(
     seen.week.map(({ date, type, kcal: each }) =>
-      [day(date), type, each && kcal(each)].filter(Boolean).join(" "),
+      [day(date), each && kcal(each), type].filter(Boolean).join(" "),
     ),
   );
 }
@@ -306,7 +316,7 @@ for (const person of people) {
     for (const visit of person.visits) {
       await page.clock.setFixedTime(on(visit.day));
       await comeBack(page, visit.days, settings);
-      await check(page, visit.seen, macros);
+      await check(page, visit.seen, date(visit.day), macros);
       let before = visit.seen;
       for (const action of visit.actions) {
         await test.step(`${date(visit.day)}: ${action.do}`, async () => {
@@ -321,7 +331,7 @@ for (const person of people) {
             given = action.says.week;
           }
           if (given) macros.set(given.start, given.macros);
-          await check(page, action.seen, macros);
+          await check(page, action.seen, date(visit.day), macros);
           before = action.seen;
         });
       }

@@ -139,6 +139,8 @@ export const database = (page: Page) =>
         days: unknown[];
         settings: unknown[];
         weeks: unknown[];
+        /** Only there once it's been changed, or something's been restored. */
+        calendar?: unknown;
       }>((resolve, reject) => {
         const request = indexedDB.open("trendline");
         request.onerror = () => reject(request.error);
@@ -147,14 +149,18 @@ export const database = (page: Page) =>
           const transaction = result.transaction(["days", "settings", "weeks"]);
           const days = transaction.objectStore("days").getAll();
           const settings = transaction.objectStore("settings").getAll();
+          const names = transaction.objectStore("settings").getAllKeys();
           const weeks = transaction.objectStore("weeks").getAll();
           transaction.oncomplete = () => {
             result.close();
             resolve({
               version: result.version,
               days: days.result,
-              settings: settings.result,
+              settings: settings.result.filter(
+                (_, n) => names.result[n] !== "calendar",
+              ),
               weeks: weeks.result,
+              calendar: settings.result[names.result.indexOf("calendar")],
             });
           };
         };

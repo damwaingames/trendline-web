@@ -78,16 +78,10 @@ async function everything(page: Page) {
   return text;
 }
 const records = async (page: Page) => {
-  const { settings, days, weeks } = await database(page);
+  const { settings, days, weeks, calendar = noCalendar } = await database(page);
   // The rest of what's in settings is about this browser.
-  const all = settings.filter((one) => typeof one === "object" && one !== null);
-  const isCalendar = (one: object) => "breaks" in one;
-  return {
-    settings: all.filter((one) => !isCalendar(one)),
-    days,
-    weeks,
-    calendar: all.find(isCalendar) ?? noCalendar,
-  };
+  const own = settings.filter((one) => typeof one === "object");
+  return { settings: own, days, weeks, calendar };
 };
 const question = (page: Page) =>
   page.getByRole("region", { name: /^Restore the backup/ });

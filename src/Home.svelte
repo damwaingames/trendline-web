@@ -295,11 +295,10 @@ async function pressAccept(seen: Week, what: Offered) {
       <p>This needs at least one weigh-in.</p>
     {:else if accepted}
       <p class="figure">{aDay(accepted)}</p>
-      {#if isVaried(accepted) && current?.kcal}
+      {#if current?.kcal && (isVaried(accepted) || current.kcal !== accepted.kcal)}
         <p>
           <strong>Today: {showKcal(current.kcal)}</strong>{current.type &&
             `, ${current.type}`}.
-          <a href="#plan">Each day this week</a>
         </p>
       {/if}
       {#if offer}
@@ -330,6 +329,9 @@ async function pressAccept(seen: Week, what: Offered) {
       {/if}
       {@render says("update")}
       {@render breaks()}
+      {#if calendar.day_types.length || calendar.breaks.length}
+        <p class="links"><a href="#plan">Day types and breaks</a></p>
+      {/if}
     {/if}
   </section>
 {/if}
