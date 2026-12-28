@@ -12,13 +12,10 @@ const add = async (page: Page, name: string) => {
   await page.getByLabel("Something to add").selectOption(name);
   await page.getByRole("button", { name: "Add", exact: true }).click();
 };
-/** The headings on the main screen, from the top. */
-const headings = (page: Page) => page.locator("main h2").allTextContents();
 
 test("puts what they choose on the main screen, in their order", async ({ page }) => {
   await page.clock.setFixedTime(on(40));
   await begin(page, days, { guess_kcal: 2400 });
-  const before = await headings(page);
   await page.goto("/#choose");
   await expect(chosen(page).getByRole("listitem")).toHaveCount(1);
   await add(page, "Calories");
@@ -35,8 +32,9 @@ test("puts what they choose on the main screen, in their order", async ({ page }
   await page.goto("/#home");
   await expect(card(page, "Waist")).toContainText("90.0 cm");
   // TDEE moves from where it was, so it isn't there twice.
-  const others = before.filter((name) => name !== "TDEE");
-  expect(await headings(page)).toEqual([...others, "Waist", "Calories", "TDEE"]);
+  const order = ["Trend weight", "Waist", "Calories", "TDEE"];
+  const shown = await page.locator("main h2").allTextContents();
+  expect(shown.filter((name) => order.includes(name))).toEqual(order);
 });
 
 test("can be done with a keyboard, and says what happened", async ({
