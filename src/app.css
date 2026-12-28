@@ -4,4 +4,7 @@
 @import "./styles/pages.css";
 @import "./styles/graph.css";
 @import "./styles/dialogs.css";
-@import "./styles/desktop.css";
+/* src/wide.ts has the same width. */
+@import "./styles/desktop.css" (min-width: 75em);
+@import "./styles/desktop-home.css" (min-width: 75em);
+@import "./styles/desktop-pages.css" (min-width: 75em);

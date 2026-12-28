@@ -217,8 +217,9 @@ test("reaches everything by keyboard, in order", async ({ page, browserName }) =
     await page.keyboard.press("Tab");
     reached.push(
       await page.evaluate(() => {
-        const one = document.activeElement;
-        return one?.ariaLabel ?? one?.textContent?.trim();
+        const one = document.activeElement as HTMLElement | null;
+        // biome-ignore lint/performance/useDomNodeTextContent: Some is only for wide screens.
+        return one?.ariaLabel ?? one?.innerText.trim();
       }),
     );
   };

@@ -75,8 +75,10 @@ const scales = $derived(scalesIn(days, renamed_scales));
     {/if}
   {:else}
     <p>
-      Nothing's measured yet. To add something, use More on the
-      <a href="#home">main screen</a>.
+      Nothing's measured yet. To add something, use
+      <span class="narrow">More</span>
+      <span class="only-wide">Macros, body fat and measurements</span>
+      on the <a href="#home">main screen</a>.
     </p>
   {/if}
 </section>

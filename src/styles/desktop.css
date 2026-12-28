@@ -1,923 +1,275 @@
-/* Only in the desktop layout. */
-nav,
-.only-wide {
+/* The menu, and what every page has. src/app.css only uses this on a wide screen. */
+.narrow {
   display: none;
 }
 
-/* src/wide.ts has the same width. Everything from here on is for the desktop layout. */
-@media (min-width: 75em) {
-  .narrow {
-    display: none;
-  }
-
-  .only-wide {
-    display: revert;
-  }
-
-  body {
-    max-width: none;
-    padding: 0;
-    font-size: 1rem;
-  }
-
-  #app:has(> nav) {
-    display: grid;
-    grid-template-columns: 13.5rem minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr auto;
-    min-height: 100dvh;
-  }
-
-  #app > * {
-    grid-column: 2;
-    width: calc(100% - 3rem);
-    max-width: 107rem;
-    margin-inline: 1.5rem;
-  }
-
-  /* The menu. */
-  #app > nav {
-    position: sticky;
-    top: 0;
-    display: flex;
-    flex-direction: column;
-    grid-row: 1 / 5;
-    grid-column: 1;
-    gap: 0.25rem;
-    width: auto;
-    height: 100dvh;
-    margin: 0;
-    padding: 1.25rem 0.75rem;
-    overflow-y: auto;
-    border-right: 1px solid var(--line);
-    background: var(--card);
-  }
-
-  .brand {
-    margin: 0;
-    padding: 0 0.75rem 0.875rem;
-    font-size: 1.5rem;
-    font-weight: 600;
-    line-height: 1.25;
-  }
-
-  nav a {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.625rem 0.75rem;
-    border-radius: 0.625rem;
-    color: inherit;
-    text-decoration: none;
-  }
-
-  nav a:hover {
-    background: var(--page);
-  }
-
-  nav [aria-current] {
-    background: var(--tint);
-    color: var(--plum);
-    font-weight: 600;
-  }
-
-  kbd {
-    padding: 0 0.375rem;
-    border: 1px solid var(--line);
-    border-radius: 0.3125rem;
-    color: var(--muted);
-    font:
-      0.8125rem / 1.45 system-ui,
-      sans-serif;
-  }
-
-  .keys {
-    margin: auto 0.75rem 0;
-    padding-top: 1rem;
-    color: var(--muted);
-    font-size: 0.8125rem;
-  }
-
-  /* Only shows when the keyboard gets to it. */
-  .skip {
-    position: fixed;
-    top: 0.5rem;
-    left: 0.5rem;
-    z-index: 2;
-    width: auto;
-    margin: 0;
-  }
-
-  .skip:not(:focus) {
-    clip-path: inset(50%);
-  }
-
-  /* The notice, then the page's heading, then the page. */
-  .notice {
-    grid-row: 1;
-    margin-block: 1.25rem 1rem;
-    padding: 0.375rem 1rem;
-    border-radius: 0.875rem;
-    font-size: 0.9375rem;
-  }
-
-  .notice p {
-    margin: 0;
-  }
-
-  nav ~ header {
-    grid-row: 2;
-    min-height: 3rem;
-    margin-bottom: 0.5rem;
-  }
-
-  nav ~ header h1 {
-    padding: 0;
-    font-size: 1.625rem;
-  }
-
-  /* The menu goes everywhere that these do. */
-  nav ~ header .button {
-    display: none;
-  }
-
-  /* The menu says which page it is. This is still there for a screen reader. */
-  nav ~ .hushed {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    min-height: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  main {
-    grid-row: 3;
-  }
-
-  footer {
-    grid-row: 4;
-  }
-
-  /* Everything is a little closer together, as in a program with a mouse. */
-  h2 {
-    margin-bottom: 0.25rem;
-    font-size: 1.0625rem;
-  }
-
-  p {
-    margin: 0.375rem 0;
-  }
-
-  .card {
-    margin: 0 0 1rem;
-    padding: 1rem 1.125rem;
-    border-radius: 0.875rem;
-  }
-
-  button,
-  .button,
-  .box input,
-  .box select {
-    min-height: 2.75rem;
-    border-radius: 0.625rem;
-  }
-
-  .box input,
-  .box select {
-    font-size: 1.0625rem;
-  }
-
-  button:hover:not(:disabled),
-  .button:hover {
-    border-color: var(--text);
-  }
-
-  .figure {
-    font-size: 2rem;
-    font-weight: 400;
-    line-height: 1.1;
-  }
-
-  .figure.large {
-    font-size: 3.5rem;
-    line-height: 1;
-  }
-
-  .figure span,
-  .figure .unit {
-    color: var(--muted);
-    font-size: 0.42em;
-  }
-
-  /* Everything about a graph. */
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    justify-content: space-between;
-    gap: 0.5rem 1.5rem;
-  }
-
-  .large .spans {
-    gap: 0;
-    border: 1px solid var(--edge);
-    border-radius: 0.625rem;
-  }
-
-  .large .spans button {
-    min-height: 2.5rem;
-    padding: 0.375rem 0.875rem;
-    border: 0;
-    border-radius: 0.5625rem;
-    color: inherit;
-    font-weight: 400;
-  }
-
-  .large .spans [aria-pressed="true"] {
-    color: var(--plum);
-    font-weight: 600;
-    text-decoration: none;
-  }
-
-  .large .readout {
-    min-height: 1.5em;
-    margin: 0.5rem 0 0.25rem;
-  }
-
-  .ends {
-    position: relative;
-  }
-
-  .ends .between {
-    position: absolute;
-    transform: translateX(-50%);
-  }
-
-  .key {
-    margin: 0.25rem 0;
-  }
-
-  summary {
-    padding: 0.25rem 0;
-  }
-
-  .facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 2.5rem;
-    margin: 0.75rem 0;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--line);
-  }
-
-  .facts dt {
-    color: var(--muted);
-    font-size: 0.875rem;
-  }
-
-  .facts dd {
-    margin: 0;
-    font-size: 1.25rem;
-    line-height: 1.3;
-  }
-
-  /* The page for charts, with a list of them beside the one they chose. */
-  .charting {
-    display: grid;
-    grid-template-columns: 16rem minmax(0, 1fr);
-    grid-template-rows: auto minmax(calc(100dvh - 14rem), auto);
-    gap: 0 1rem;
-  }
-
-  .charting .tools {
-    grid-column: 1 / -1;
-  }
-
-  .charting > .chart {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .charting > .buttons {
-    grid-column: 2;
-    align-items: start;
-  }
-
-  .charting .graph {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-  }
-
-  .charting .plot {
-    flex: 1;
-    min-height: 15rem;
-    max-height: 47rem;
-  }
-
-  .picks {
-    grid-row: 2 / 4;
-    align-self: start;
-    max-height: calc(100dvh - 9.75rem);
-    padding: 0.625rem;
-    overflow-y: auto;
-  }
-
-  .picks h2 {
-    margin: 0;
-    padding: 0.625rem 0.625rem 0.25rem;
-    color: var(--muted);
-    font-size: 0.875rem;
-    font-weight: 400;
-  }
-
-  .picks button {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.5rem;
-    width: 100%;
-    min-height: 2.375rem;
-    padding: 0.4375rem 0.625rem;
-    border: 0;
-    background: none;
-    color: inherit;
-    font-weight: 400;
-    text-align: left;
-  }
-
-  .picks button:hover {
-    background: var(--page);
-  }
-
-  .picks span {
-    flex: none;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .picks [aria-pressed="true"] {
-    background: var(--tint);
-    color: var(--plum);
-    font-weight: 600;
-  }
-
-  .picks :focus-visible {
-    outline-offset: -3px;
-  }
-
-  /* The main screen. Its first part fills the window, and its graph gives way first. */
-  .front {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    min-height: min(calc(100dvh - 5.75rem), 50rem);
-    margin-bottom: 1rem;
-  }
-
-  .front.peeks {
-    min-height: min(calc(100dvh - 14rem), 50rem);
-  }
-
-  .front .card,
-  .front > .question,
-  .front > .said {
-    margin: 0;
-  }
-
-  /* What it asks goes across the top: what it is, why, then what to press. */
-  .offer,
-  .front > .question {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25rem 2rem;
-    padding-block: 0.75rem;
-  }
-
-  .offer .why,
-  .front > .question > p {
-    flex: 1 1 20rem;
-    margin: 0;
-  }
-
-  .front > .question .buttons {
-    margin: 0;
-  }
-
-  .offer p {
-    margin-block: 0.125rem;
-  }
-
-  .offer .figures,
-  .front > .question .figures {
-    display: grid;
-    grid-template-columns: repeat(2, auto);
-    gap: 0 1.5rem;
-    margin: 0;
-  }
-
-  .log {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 0.5rem 1.25rem;
-    padding-block: 0.75rem;
-  }
-
-  .log .entry {
-    flex: 1 1 30rem;
-  }
-
-  .log form,
-  .log .brief {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    justify-content: start;
-    gap: 0.75rem 1.25rem;
-  }
-
-  .log .brief {
-    align-items: center;
-  }
-
-  .log .brief p {
-    flex: none;
-    gap: 0 1.5rem;
-  }
-
-  .log form > .field {
-    flex: 0 1 15rem;
-    margin: 0;
-  }
-
-  .log .field > label {
-    margin-bottom: 0.1875rem;
-    color: var(--muted);
-    font-size: 0.875rem;
-    font-weight: 400;
-  }
-
-  .log .groups,
-  .log form > .question {
-    flex: 1 0 100%;
-  }
-
-  /* Macros beside body fat, then any measurements under both. */
-  .log .groups {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: 0 2rem;
-  }
-
-  .log .groups > :nth-child(3) {
-    grid-column: 1 / -1;
-    justify-self: start;
-  }
-
-  .log fieldset:nth-child(3) {
-    width: 100%;
-  }
-
-  .backup {
-    gap: 0.75rem;
-    min-height: 2.75rem;
-    margin: 0 0 0 auto;
-    padding: 0;
-    border: 0;
-    color: var(--muted);
-  }
-
-  .backup a {
-    padding: 0;
-  }
-
-  .middle {
-    display: grid;
-    flex: 1;
-    grid-template-columns: minmax(0, 1fr) clamp(19rem, 26vw, 23rem);
-    gap: 1rem;
-  }
-
-  .first,
-  .first > .card,
-  .first .graph {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .first > .card,
-  .first .graph,
-  .first .plot {
-    flex: 1;
-  }
-
-  .first .plot {
-    min-height: 8rem;
-  }
-
-  .beside {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  /* The target comes first there. Nothing in the goals can have the focus. */
-  .beside .goals {
-    order: 1;
-  }
-
-  .beside .figures div {
-    flex-wrap: nowrap;
-    justify-content: space-between;
-  }
-
-  .beside .figures dt {
-    min-width: 0;
-  }
-
-  .beside .figures dd {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .rest {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
-    gap: 1rem;
-  }
-
-  .rest .card {
-    display: flex;
-    flex-direction: column;
-    margin: 0;
-  }
-
-  /* These are small, so the rest is on the page for charts. */
-  .rest .plot {
-    height: 6rem;
-  }
-
-  .rest :is(.spans, .key, details) {
-    display: none;
-  }
-
-  .rest .chart > button {
-    margin-top: auto;
-  }
-
-  /* Tables, which scroll in their card with their headings still there. */
-  .scroll {
-    max-height: calc(100dvh - 9.75rem);
-    overflow: auto;
-    border: 1px solid var(--line);
-    border-radius: 0.875rem;
-    background: var(--card);
-  }
-
-  .scroll table {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .scroll th,
-  .scroll td {
-    padding: 0.5rem clamp(0.375rem, 0.7vw, 1rem);
-    border: 0;
-    border-bottom: 1px solid var(--line);
-    line-height: 1.625rem;
-    text-align: right;
-    vertical-align: middle;
-    white-space: nowrap;
-  }
-
-  .scroll th:first-child {
-    text-align: left;
-  }
-
-  .scroll .note {
-    margin: 0;
-  }
-
-  .scroll thead th {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--card);
-    color: var(--muted);
-    font-size: 0.875rem;
-    font-weight: 600;
-    line-height: 1.25;
-  }
-
-  .scroll thead span {
-    display: block;
-    font-weight: 400;
-    line-height: 1;
-  }
-
-  .scroll .week > * {
-    background: var(--page);
-    color: var(--muted);
-    font-size: 0.875rem;
-  }
-
-  .scroll [data-day] {
-    cursor: pointer;
-  }
-
-  .scroll [data-day]:hover {
-    background: var(--page);
-  }
-
-  .scroll .open,
-  .scroll .open:hover {
-    background: var(--tint);
-  }
-
-  .scroll th button {
-    min-height: 1.625rem;
-    padding: 0;
-    border: 0;
-    border-radius: 0.25rem;
-    background: none;
-    color: inherit;
-    font-weight: 400;
-  }
-
-  .scroll .open th button {
-    font-weight: 600;
-  }
-
-  /* Things for a whole page go beside its heading, if there's room. */
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: end;
-    gap: 0.5rem 1.25rem;
-    width: fit-content;
-    max-width: calc(100% - 12rem);
-    margin: -3.5rem 0 0.75rem auto;
-  }
-
-  .tools .status:not(:empty) {
-    order: -1;
-    flex-basis: 100%;
-    margin: 0;
-    text-align: right;
-  }
-
-  .tools .links,
-  .tools .find {
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 1.25rem;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  .tools .find {
-    gap: 0.5rem;
-  }
-
-  .tools .find .field {
-    display: flex;
-    flex: none;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .tools .find label {
-    margin: 0;
-    font-weight: 400;
-  }
-
-  .tools .problem:not(:empty) {
-    flex-basis: 100%;
-    margin: 0;
-  }
-
-  /* Logged days, with one of them open beside the table. */
-  .logged {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(18rem, 24vw, 23rem);
-    align-items: start;
-    gap: 0 1rem;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-  }
-
-  .logged .tools {
-    grid-column: 1 / -1;
-  }
-
-  .listed > button {
-    margin-bottom: 0.75rem;
-  }
-
-  .listed > .scroll + button {
-    margin-top: 0.75rem;
-  }
-
-  dialog.card {
-    position: sticky;
-    top: 1.25rem;
-    width: auto;
-    max-height: calc(100dvh - 2.5rem);
-    margin: 0;
-    overflow-y: auto;
-  }
-
-  dialog.card h2 {
-    margin-bottom: 0.5rem;
-  }
-
-  dialog.card form {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 0.75rem;
-  }
-
-  dialog.card form > :not(.field) {
-    grid-column: 1 / -1;
-  }
-
-  dialog.card .field {
-    margin-bottom: 0.75rem;
-  }
-
-  dialog.card .field > label {
-    margin-bottom: 0.1875rem;
-    color: var(--muted);
-    font-size: 0.875rem;
-    font-weight: 400;
-  }
-
-  dialog.card .group {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 0.75rem;
-    margin-bottom: 0.5rem;
-  }
-
-  dialog.card .pair {
-    grid-column: span 2;
-  }
-
-  dialog.card legend {
-    margin-bottom: 0.25rem;
-    font-size: 0.9375rem;
-  }
-
-  .scroll .needs {
-    color: var(--muted);
-    text-align: left;
-  }
-
-  .scroll th button:hover {
-    text-decoration: underline;
-  }
-
-  /* Pages with more than one card, side by side. */
-  main:is(
-    [data-page="body"],
-    [data-page="plan"],
-    [data-page="backup"],
-    [data-page="week"],
-    [data-page="past"]
-  ) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    place-content: start stretch;
-    align-items: start;
-    gap: 1rem;
-  }
-
-  main:is([data-page="week"], [data-page="past"]) > p {
-    grid-column: 1 / -1;
-    max-width: 60rem;
-    margin: 0;
-  }
-
-  main[data-page] > .card {
-    margin: 0;
-  }
-
-  main > .card:has(> .scroll),
-  main[data-page="plan"] > .card:first-child {
-    grid-column: 1 / -1;
-  }
-
-  /* This week, as a column for each day. */
-  .seven {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 0.5rem;
-  }
-
-  .seven li {
-    margin: 0;
-  }
-
-  .seven :is(button, .row) {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: start;
-    justify-content: start;
-    height: 100%;
-    padding: 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 0.75rem;
-  }
-
-  .seven button:hover {
-    border-color: var(--plum);
-  }
-
-  .seven span {
-    flex: none;
-    text-align: left;
-  }
-
-  /* Settings and setup, with a column for each part. */
-  main:is([data-page="settings"], [data-page="setup"]) > form {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
-    align-items: start;
-    gap: 0 2.5rem;
-  }
-
-  form > .part {
-    display: block;
-  }
-
-  .parts > details {
-    margin: 0 0 1rem;
-  }
-
-  form.card > :is(.finish, .status) {
-    grid-column: 1 / -1;
-    justify-content: start;
-  }
-
-  /* It's a long form, so this stays in reach. */
-  [data-page="settings"] .finish {
-    position: sticky;
-    bottom: 0;
-    padding-block: 0.75rem;
-    border-top: 1px solid var(--line);
-    background: var(--card);
-  }
-
-  main[data-page="settings"] > .card + .card {
-    margin-top: 1rem;
-  }
-
-  /* There's no menu before they've set up. */
-  #app:not(:has(> nav)) > * {
-    max-width: 52rem;
-    margin-inline: auto;
-  }
-
-  #app:not(:has(> nav)) {
-    padding-top: 1.25rem;
-  }
-
-  #app:not(:has(> nav)) main {
-    display: block;
-  }
-
-  /* Instructions beside what they're for. */
-  [data-page="import"] > .card {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 2.5rem;
-  }
-
-  [data-page="choose"] > .card {
-    max-width: 60rem;
-  }
-
-  .chosen {
-    counter-reset: place;
-  }
-
-  .chosen li {
-    display: flex;
-    align-items: center;
-    counter-increment: place;
-  }
-
-  .chosen li::before {
-    content: counter(place) ".";
-    width: 2rem;
-  }
-
-  .chosen .buttons {
-    margin: 0 0 0 auto;
-  }
+.only-wide {
+  display: revert;
+}
+
+body {
+  max-width: none;
+  padding: 0;
+  font-size: 1rem;
+}
+
+#app:has(> nav) {
+  display: grid;
+  grid-template-columns: 13.5rem minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr auto;
+  min-height: 100dvh;
+}
+
+#app > * {
+  grid-column: 2;
+  width: calc(100% - 3rem);
+  max-width: 107rem;
+  margin-inline: 1.5rem;
+}
+
+/* The menu. */
+#app > nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  grid-row: 1 / 5;
+  grid-column: 1;
+  gap: 0.25rem;
+  width: auto;
+  height: 100dvh;
+  margin: 0;
+  padding: 1.25rem 0.75rem;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--card);
+}
+
+.brand {
+  margin: 0;
+  padding: 0 0.75rem 0.875rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+nav a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.625rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+nav a:hover {
+  background: var(--page);
+}
+
+nav [aria-current] {
+  background: var(--tint);
+  color: var(--plum);
+  font-weight: 600;
+}
+
+kbd {
+  padding: 0 0.375rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3125rem;
+  color: var(--muted);
+  font:
+    0.8125rem / 1.45 system-ui,
+    sans-serif;
+}
+
+.keys {
+  margin: auto 0.75rem 0;
+  padding-top: 1rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+/* Only shows when the keyboard gets to it. */
+.skip {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 2;
+  width: auto;
+  margin: 0;
+}
+
+.skip:not(:focus) {
+  clip-path: inset(50%);
+}
+
+/* The notice, then the page's heading, then the page. */
+.notice {
+  grid-row: 1;
+  margin-block: 1.25rem 1rem;
+  padding: 0.375rem 1rem;
+  border-radius: 0.875rem;
+  font-size: 0.9375rem;
+}
+
+.notice p {
+  margin: 0;
+}
+
+nav ~ header {
+  grid-row: 2;
+  min-height: 3rem;
+  margin-bottom: 0.5rem;
+}
+
+nav ~ header h1 {
+  padding: 0;
+  font-size: 1.625rem;
+}
+
+/* The menu goes everywhere that these do. */
+nav ~ header .button {
+  display: none;
+}
+
+/* The menu says which page it is. This is still there for a screen reader. */
+nav ~ .hushed {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+main {
+  grid-row: 3;
+}
+
+footer {
+  grid-row: 4;
+}
+
+/* Everything is a little closer together, as in a program with a mouse. */
+h2 {
+  margin-bottom: 0.25rem;
+  font-size: 1.0625rem;
+}
+
+p {
+  margin: 0.375rem 0;
+}
+
+.card {
+  margin: 0 0 1rem;
+  padding: 1rem 1.125rem;
+  border-radius: 0.875rem;
+}
+
+button,
+.button,
+.box input,
+.box select {
+  min-height: 2.75rem;
+  border-radius: 0.625rem;
+}
+
+.box input,
+.box select {
+  font-size: 1.0625rem;
+}
+
+button:hover:not(:disabled),
+.button:hover {
+  border-color: var(--text);
+}
+
+.figure {
+  font-size: 2rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.figure.large {
+  font-size: 3.5rem;
+  line-height: 1;
+}
+
+.figure span,
+.figure .unit {
+  color: var(--muted);
+  font-size: 0.42em;
+}
+
+/* Everything about a graph. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+
+.large .spans {
+  gap: 0;
+  border: 1px solid var(--edge);
+  border-radius: 0.625rem;
+}
+
+.large .spans button {
+  min-height: 2.5rem;
+  padding: 0.375rem 0.875rem;
+  border: 0;
+  border-radius: 0.5625rem;
+  color: inherit;
+  font-weight: 400;
+}
+
+.large .spans [aria-pressed="true"] {
+  color: var(--plum);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.large .readout {
+  min-height: 1.5em;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.ends {
+  position: relative;
+}
+
+.ends .between {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.key {
+  margin: 0.25rem 0;
+}
+
+summary {
+  padding: 0.25rem 0;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2.5rem;
+  margin: 0.75rem 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.facts dd {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.3;
 }

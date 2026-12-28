@@ -86,7 +86,7 @@ Settings has the unit for measurements. Everything is saved in kg and cm, and bo
 
 From 75em wide, which is 1,200 px with the usual text size, the app has a menu on the left. The width is in em so that someone who's made their text very large gets the phone layout, with its single column.
 
-Both layouts have the same pages and components. `src/styles/desktop.css` has nearly all of the difference, and `src/wide.ts` has the same width for the few things that CSS can't do. For example, "Logged days" is a list on a phone and a table on a wide screen. The other files in `src/styles` are for both, and `src/app.css` puts them in order. Nothing that's been typed is lost when the window changes size.
+Both layouts have the same pages and components. The three `desktop` files in `src/styles` have nearly all of the difference. `src/app.css` only uses them from that width, and `src/wide.ts` has the same width for the few things that CSS can't do. For example, "Logged days" is a list on a phone and a table on a wide screen. The other files in `src/styles` are for both. Nothing that's been typed is lost when the window changes size.
 
 On a wide screen, "Logged days" has one day open beside the table, in the same form that opens over the page on a phone. If something there isn't saved, it asks before it opens another day. It's still there after a look at another page, until the app is closed.
 

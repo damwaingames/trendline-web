@@ -54,38 +54,51 @@ const week = (start: string) => ({
   ...{ days: Array(7).fill(2000), limit: null, without_kcal: 2000, change_kg: -0.4 },
 });
 const goals = { weight_kg: 70, bmi: null, body_fat: null };
+const based = { kg: 70, protein: { low: 1.8, high: 2.4 }, fat_floor: 0.6, lean: null };
 const macros = { ...untouched.macros, fibre_g: 30 };
 
-test("fits the main things on one screen, with a target to accept and a break due", async ({
-  page,
-}) => {
-  await restore(page, {
-    ...{ app: "trendline", format: 9, made: date(0), days: losing },
-    settings: {
-      ...{ unit: "kg", length_unit: "cm", guess_kcal: null, plan: own },
-      ...{ ...untouched, goals, macros },
-    },
-    weeks: [week(date(-7))],
-    ...{ calendar: noCalendar, renamed_scales: [], home: ["weight"] },
+const MAIN = ["Log", "Trend weight", "This week's target", "TDEE"];
+const dayTypes = {
+  day_types: [
+    { name: "Training", extra_kcal: 300 },
+    { name: "Long run", extra_kcal: 500 },
+  ],
+  usual_week: ["Training", "", "Training", "", "", "Long run", ""],
+};
+// As much as there can be at once. Each kind of day has its own calories and carbs.
+for (const [what, start, protein, shown] of [
+  ["a target to accept", date(-7), 1.8, "New weekly target"],
+  ["newer macros", date(0), 1.6, "Use these this week"],
+] as const) {
+  test(`fits the main things on one screen, with ${what} and a break due`, async ({
+    page,
+  }) => {
+    const accepted = {
+      ...{ ...week(start), fibre_g: 30, types: dayTypes.usual_week },
+      days: [2143, 1843, 2143, 1843, 1843, 2343, 1843],
+      macros: { ...based, protein: { low: protein, high: 2.4 } },
+    };
+    await restore(page, {
+      ...{ app: "trendline", format: 9, made: date(0), days: losing },
+      settings: {
+        ...{ unit: "kg", length_unit: "cm", guess_kcal: null, plan: own },
+        ...{ ...untouched, goals, macros },
+      },
+      ...{ weeks: [accepted], calendar: { ...noCalendar, ...dayTypes } },
+      ...{ renamed_scales: [], home: ["weight"] },
+    });
+    for (const each of [
+      page.getByText("This app isn't finished yet."),
+      page.getByText(shown),
+      page.getByRole("button", { name: "No break for now" }),
+      ...MAIN.map((name) => card(page, name)),
+    ]) {
+      await expect(each).toBeInViewport({ ratio: 1 });
+    }
+    const { height = 0 } = (await page.locator(".plot").boundingBox()) ?? {};
+    expect(height).toBeGreaterThan(120);
   });
-  await expect(page.getByText("This app isn't finished yet.")).toBeInViewport({
-    ratio: 1,
-  });
-  await expect(page.getByRole("button", { name: "No break for now" })).toBeInViewport({
-    ratio: 1,
-  });
-  for (const name of [
-    "Log",
-    "New weekly target",
-    "Trend weight",
-    "This week's target",
-    "TDEE",
-  ]) {
-    await expect(card(page, name)).toBeInViewport({ ratio: 1 });
-  }
-  const { height = 0 } = (await page.locator(".plot").boundingBox()) ?? {};
-  expect(height).toBeGreaterThan(120);
-});
+}
 
 test("goes to a page or to today's weight with one key, unless they're typing", async ({
   page,

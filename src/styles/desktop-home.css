@@ -1,0 +1,235 @@
+/* The main screen. Its first part fills the window, and its graph gives way first. */
+.front {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: min(calc(100dvh - 5.75rem), 50rem);
+  margin-bottom: 1rem;
+}
+
+.front.peeks {
+  min-height: min(calc(100dvh - 14rem), 50rem);
+}
+
+.front .card,
+.front > .question,
+.front > .said {
+  margin: 0;
+}
+
+/* What it asks goes across the top: what it is, why, then what to press. */
+.offer,
+.front > .question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 2rem;
+  padding-block: 0.75rem;
+}
+
+.offer .why,
+.front > .question > p {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+
+.front > .question .buttons {
+  margin: 0;
+}
+
+.offer p {
+  margin-block: 0.125rem;
+}
+
+.offer .figures,
+.front > .question .figures {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 0 1.5rem;
+  margin: 0;
+}
+
+/* With this many, they take less height as one list beside why. */
+.offer .figures:has(:nth-child(5)) {
+  grid-template-columns: auto;
+}
+
+.front > .question > p:first-child {
+  flex-grow: 3;
+}
+
+.log {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 1.25rem;
+  padding-block: 0.75rem;
+}
+
+.log .entry {
+  flex: 1 1 30rem;
+}
+
+.log form,
+.log .brief {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: start;
+  gap: 0.75rem 1.25rem;
+}
+
+.log .brief {
+  align-items: center;
+}
+
+.log .brief p {
+  flex: none;
+  gap: 0 1.5rem;
+}
+
+.log form > .field {
+  flex: 0 1 15rem;
+  margin: 0;
+}
+
+.log .field > label {
+  margin-bottom: 0.1875rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.log .groups,
+.log form > .question {
+  flex: 1 0 100%;
+}
+
+/* Macros beside body fat, then any measurements under both. */
+.log .groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0 2rem;
+}
+
+.log .groups > :nth-child(3) {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.log fieldset:nth-child(3) {
+  width: 100%;
+}
+
+.backup {
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+}
+
+.backup a {
+  padding: 0;
+}
+
+.middle {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) clamp(19rem, 26vw, 23rem);
+  gap: 1rem;
+}
+
+.first,
+.first > .card,
+.first .graph {
+  display: flex;
+  flex-direction: column;
+}
+
+.first > .card,
+.first .graph,
+.first .plot {
+  flex: 1;
+}
+
+.first .plot {
+  min-height: 8rem;
+}
+
+.beside {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* The target comes first there. Nothing in the goals can have the focus. */
+.beside .goals {
+  order: 1;
+}
+
+.beside .figures div {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+}
+
+/* Its words stay whole, and the number wraps instead. */
+.beside .figures dt {
+  min-width: auto;
+  max-width: 60%;
+  overflow-wrap: break-word;
+}
+
+.beside .figures dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* With a list for each kind of day in both, TDEE only fits next to the target. */
+@media (min-width: 88em) {
+  .front:has(> :is(.offer, .question) .figures :nth-child(5)) {
+    .middle {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .beside {
+      flex-direction: row;
+      align-items: start;
+    }
+
+    .beside > * {
+      width: 23rem;
+    }
+
+    .beside > :last-child {
+      width: 14rem;
+    }
+  }
+}
+
+.rest {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 1rem;
+}
+
+.rest .card {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+/* These are small, so the rest is on the page for charts. */
+.rest .plot {
+  height: 6rem;
+}
+
+.rest :is(.spans, .key, details) {
+  display: none;
+}
+
+.rest .chart > button {
+  margin-top: auto;
+}

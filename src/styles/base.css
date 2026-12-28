@@ -110,3 +110,9 @@ dialog {
   padding-block: 0.5rem;
   background: var(--tint);
 }
+
+/* Only in the desktop layout. */
+nav,
+.only-wide {
+  display: none;
+}

@@ -93,9 +93,11 @@ const cards = (page: Page) =>
       [...document.querySelectorAll("main section:has(h2):not(:has(ol))")].map(
         (section) => [
           section.querySelector("h2")?.textContent,
-          [...section.querySelectorAll(":scope > p, :scope > button")].map((line) =>
-            line.textContent?.replace(/\s+/g, " ").trim(),
-          ),
+          [
+            ...section.querySelectorAll(
+              ":scope > :is(p, button), :scope > div:not(.graph) p",
+            ),
+          ].map((line) => line.textContent?.replace(/\s+/g, " ").trim()),
         ],
       ),
     ),
