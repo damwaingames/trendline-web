@@ -2,10 +2,12 @@
 import { hold } from "./busy";
 import { addDays, type Day } from "./days";
 import {
+  type Calendar,
   type Changes,
   isEmpty,
   isPossible,
   type Logged,
+  NO_CALENDAR,
   type Records,
   type Settings,
   UNTOUCHED,
@@ -14,10 +16,11 @@ import {
 } from "./records";
 
 const NAME = "trendline";
-const VERSION = 5;
+const VERSION = 6;
 // These are all kept in the settings store. The last two are about this browser, so they
 // aren't in backups.
 const SETTINGS = "settings";
+const CALENDAR = "calendar";
 const LAST_BACKUP = "last backup";
 const NO_INSTALL = "don't suggest installing";
 
@@ -36,6 +39,7 @@ function upgrade(database: IDBDatabase, saved: IDBTransaction, from: number) {
   if (from < 2) database.createObjectStore("weeks", { keyPath: "start" });
   // Days can have more in them from 3 on. What was saved before is right as it is, but an
   // older version would lose the rest, so this keeps those out.
+  // Before 6, there were no day types, so there's nothing to add for those.
   // Before 4, measurements were only shown in cm. Before 5, there were no macros or goals.
   if (from < 5) {
     const store = saved.objectStore("settings");
@@ -112,20 +116,22 @@ export const readAll = (): Promise<Saved> =>
     const settings: IDBRequest<Settings | undefined> = stores.settings.get(SETTINGS);
     const days: IDBRequest<SavedDay[]> = stores.days.getAll();
     const weeks: IDBRequest<Week[]> = stores.weeks.getAll();
+    const calendar: IDBRequest<Calendar | undefined> = stores.settings.get(CALENDAR);
     const last: IDBRequest<Day | undefined> = stores.settings.get(LAST_BACKUP);
     const hidden: IDBRequest<true | undefined> = stores.settings.get(NO_INSTALL);
     return () => ({
       settings: settings.result ?? null,
       days: new Map(days.result.map(({ date, ...logged }) => [date, logged])),
       weeks: weeks.result,
+      calendar: calendar.result ?? NO_CALENDAR,
       last_backup: last.result ?? null,
       suggest_install: !hidden.result,
     });
   });
 
 /** Everything they'd want kept, to notice if another tab changes it. */
-export const asText = ({ settings, days, weeks }: Saved) =>
-  JSON.stringify([settings, [...days], weeks]);
+export const asText = ({ settings, days, weeks, calendar }: Saved) =>
+  JSON.stringify([settings, [...days], weeks, calendar]);
 
 /** Changes only what's given, and removes any day that has nothing left. */
 function change(days: IDBObjectStore, changes: Changes) {
@@ -155,6 +161,23 @@ export const saveSettings = (settings: Settings, changes?: Changes): Promise<voi
   transact("readwrite", (stores) => {
     stores.settings.put(settings, SETTINGS);
     if (changes) change(stores.days, changes);
+    return () => undefined;
+  });
+
+/**
+ * `change` is given what's saved now, so two tabs can't undo what the other did. If it
+ * throws, nothing's saved.
+ */
+export const saveCalendar = (change: (calendar: Calendar) => Calendar): Promise<void> =>
+  transact("readwrite", (stores) => {
+    const old: IDBRequest<Calendar | undefined> = stores.settings.get(CALENDAR);
+    old.onsuccess = () => {
+      try {
+        stores.settings.put(change(old.result ?? NO_CALENDAR), CALENDAR);
+      } catch {
+        stores.settings.transaction.abort();
+      }
+    };
     return () => undefined;
   });
 

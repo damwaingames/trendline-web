@@ -14,9 +14,9 @@ type Props = {
 let { label, quiet, onchanged }: Props = $props();
 
 async function make(made: Day) {
-  const { settings, days, weeks } = await readAll();
+  const { settings, ...records } = await readAll();
   if (!settings) return "There's nothing to back up yet.";
-  return makeBackup({ settings, days, weeks }, made);
+  return makeBackup({ settings, ...records }, made);
 }
 
 async function remember(made: Day) {

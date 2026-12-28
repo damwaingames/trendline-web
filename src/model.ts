@@ -21,15 +21,18 @@ import {
   TL_PHASE_MAINTENANCE,
 } from "trendline-core";
 import url from "trendline-core/trendline_core.wasm?url";
+import { daysFrom } from "./calendar";
 import { addDays, type Day, daysBetween } from "./days";
 import {
   aimOf,
+  type Calendar,
   type Days,
   type Goals,
   type Lean,
   type Limit,
   type MacroSettings,
   type Macros,
+  NO_CALENDAR,
   type Now,
   type OwnPlan,
   type Week,
@@ -55,8 +58,6 @@ const METHODS = {
 export const KCAL_PER_KG = 7700;
 /** TDEE is still mostly a guess if it's less certain than this, in kcal. */
 const MOSTLY_GUESS_SD = 250;
-// There are no day types yet, so no day gets more than another.
-const EXTRA = [0, 0, 0, 0, 0, 0, 0];
 
 const toNumber = (day: Day) => daysBetween("1970-01-01", day);
 const toDay = (number: number) => addDays("1970-01-01", number);
@@ -116,6 +117,17 @@ export interface Grams {
   carbs: number[];
 }
 
+const extrasFrom = (calendar: Calendar, start: Day) =>
+  daysFrom(calendar, start).map(({ extra_kcal }) => extra_kcal);
+
+/** Days before a week was given keep the types they had, as they do their calories. */
+function typesFor(calendar: Calendar, start: Day, today: Day, old?: Week) {
+  const types = daysFrom(calendar, start).map(({ date, type }, n) =>
+    date < today ? (old?.types?.[n] ?? "") : type,
+  );
+  return types.some(Boolean) ? { types } : {};
+}
+
 const hasTdee = (days: Days, guess: number | null) =>
   guess !== null || [...days.values()].some(({ kcal }) => kcal !== null);
 
@@ -161,13 +173,15 @@ export async function loadModel() {
     weeks: readonly Week[],
     start: Day,
     today = start,
+    calendar = NO_CALENDAR,
   ): Week {
     const now = trend[trend.length - 1];
+    const old = weeks.find((week) => week.start === start);
     const planned = core.tl_plan_week({
       today: toNumber(today),
       ...settingsOf(plan),
       calorie_floor: plan.floor_kcal,
-      extra: EXTRA,
+      extra: extrasFrom(calendar, start),
       start: toNumber(start),
       first_day: toNumber(trend[0].date),
       trend_kg: trend.map(({ trend_kg }) => trend_kg),
@@ -177,7 +191,7 @@ export async function loadModel() {
       given_start: weeks.map((week) => toNumber(week.start)),
       given_kcal: weeks.map(({ kcal }) => kcal),
       given_phase: weeks.map((week) => PHASES[week.goal]),
-      replaces: weeks.find((week) => week.start === start)?.days ?? [],
+      replaces: old?.days ?? [],
     });
     return {
       ...aimOf(plan),
@@ -185,6 +199,7 @@ export async function loadModel() {
       since: today,
       kcal: planned.target,
       days: planned.days,
+      ...typesFor(calendar, start, today, old),
       floor_kcal: plan.floor_kcal,
       limit: LIMITS[planned.limit],
       without_kcal: planned.without,
@@ -257,16 +272,19 @@ export async function loadModel() {
       plan: OwnPlan,
       weeks: readonly Week[],
       today: Day,
+      calendar: Calendar,
     ): Week | null {
       if (!trend.length) return null;
       const saved =
         weeks.findLast(({ start }) => start <= today && today < addDays(start, 7)) ??
         weeks.at(-1);
+      // For a week that's over, it's due whatever its days were.
+      const isOver = !saved || addDays(saved.start, 7) <= today;
       const due = core.tl_week_due({
         today: toNumber(today),
         ...settingsOf(plan),
         calorie_floor: plan.floor_kcal,
-        extra: EXTRA,
+        extra: extrasFrom(calendar, isOver ? today : saved.start),
         has_tdee: hasTdee(days, guess),
         saved: saved
           ? {
@@ -281,8 +299,12 @@ export async function loadModel() {
       });
       return due === null
         ? null
-        : weekFrom(trend, days, plan, weeks, toDay(due), today);
+        : weekFrom(trend, days, plan, weeks, toDay(due), today, calendar);
     },
+
+    /** Each day's calories in a week that averages this. */
+    split: (kcal: number, start: Day, calendar: Calendar): number[] =>
+      core.tl_split({ kcal, extra: extrasFrom(calendar, start) }),
 
     /** Whether to mention, with a week's target, that they seem to eat more then. */
     eatsMoreUnlogged(

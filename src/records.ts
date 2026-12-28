@@ -170,6 +170,8 @@ export type Week = Aim & {
   kcal: number;
   /** Each day's calories. Any from before it was given are what they were then. */
   days: number[];
+  /** What kind of day each was. Only there if any had a type. */
+  types?: string[];
   floor_kcal: number;
   limit: Limit | null;
   /** What it would have been without that limit, but with the others. */
@@ -182,6 +184,27 @@ export type Week = Aim & {
   macros?: Macros;
   /** Only there if they had a target for it. */
   fibre_g?: number;
+};
+
+/** A kind of day that gets more calories than a plain one, such as a training day. */
+export interface DayType {
+  name: string;
+  extra_kcal: number;
+}
+
+/** Everything about which days are different. Types are by name, or "" for a plain day. */
+export interface Calendar {
+  day_types: readonly DayType[];
+  /** Each weekday's type, from Monday. */
+  usual_week: readonly string[];
+  /** Dates that aren't what they usually would be, in order. */
+  changed: readonly { date: Day; type: string }[];
+}
+
+export const NO_CALENDAR: Calendar = {
+  day_types: [],
+  usual_week: ["", "", "", "", "", "", ""],
+  changed: [],
 };
 
 /**
@@ -198,6 +221,7 @@ export interface Records {
   days: Days;
   /** Each week they've accepted a target for, oldest first. */
   weeks: readonly Week[];
+  calendar: Calendar;
 }
 
 export type Days = ReadonlyMap<Day, Logged>;

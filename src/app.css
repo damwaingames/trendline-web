@@ -338,7 +338,8 @@ button,
   list-style: none;
 }
 
-.days button {
+.days button,
+.days .row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

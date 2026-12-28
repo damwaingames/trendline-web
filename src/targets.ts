@@ -1,9 +1,19 @@
 /** Whether there can be weekly targets yet, what they are, and how to explain one. */
-import { type Basis, findBasis, macroRows, macrosFrom, withNewMacros } from "./basis";
-import { addDays, type Day } from "./days";
+import {
+  type Basis,
+  findBasis,
+  isVaried,
+  kindRows,
+  macroRows,
+  macrosFrom,
+  withNewMacros,
+} from "./basis";
+import { daysFrom } from "./calendar";
+import { addDays, type Day, daysBetween } from "./days";
 import type { Model, TrendDay } from "./model";
 import { LOWEST_FLOOR, showKcal, showWeight } from "./numbers";
 import {
+  type Calendar,
   type Days,
   isPossible,
   type Limit,
@@ -63,9 +73,7 @@ export function waitEnds(days: Days, today: Day): Day | null {
 
 export function findTargets(
   model: Model,
-  settings: Settings,
-  days: Days,
-  saved: readonly Week[],
+  { settings, days, weeks: saved, calendar }: Records,
   trend: readonly TrendDay[],
   today: Day,
 ): Targets {
@@ -81,7 +89,7 @@ export function findTargets(
   }
   if (!trend.length) return { kind: "no weight" };
   const own = { ...plan, floor_kcal: safeFloor(plan) };
-  const due = model.week(trend, days, guess_kcal, own, weeks, today);
+  const due = model.week(trend, days, guess_kcal, own, weeks, today, calendar);
   const accepted = weeks.findLast(({ start }) => start <= today) ?? null;
   const week = due ?? accepted;
   const basis = findBasis(model, settings, days, trend, week, today);
@@ -100,16 +108,47 @@ export function findTargets(
 /** The trend, or null if the calculations can't use all of these for the main screen. */
 export function tryTrend(
   model: Model,
-  { settings, days, weeks }: Records,
+  records: Records,
   today: Day,
 ): TrendDay[] | null {
   try {
-    const trend = model.trend(days, settings.guess_kcal);
-    findTargets(model, settings, days, weeks, trend, today);
+    const trend = model.trend(records.days, records.settings.guess_kcal);
+    findTargets(model, records, trend, today);
     return trend;
   } catch {
     return null;
   }
+}
+
+export interface PlannedDay {
+  date: Day;
+  type: string;
+  /** null without a target. */
+  kcal: number | null;
+}
+
+/**
+ * The seven days of the week they're on. Once an accepted week is over it carries on, but
+ * with whatever types its days have now.
+ */
+export function thisWeek(
+  model: Model,
+  calendar: Calendar,
+  accepted: Week | null,
+  today: Day,
+): PlannedDay[] {
+  const { start: first = today } = accepted ?? {};
+  const over = Math.floor(daysBetween(first, today) / 7);
+  const start = addDays(first, over * 7);
+  let kcal: number[] | undefined;
+  if (accepted) {
+    kcal = over ? model.split(accepted.kcal, start, calendar) : accepted.days;
+  }
+  return daysFrom(calendar, start).map(({ date, type }, n) => ({
+    date,
+    type,
+    kcal: kcal?.[n] ?? null,
+  }));
 }
 
 /**
@@ -132,12 +171,13 @@ function daysLogging(days: Days, today: Day): { count: number; day: Day } {
   return { count, day };
 }
 
-type Reason = Limit | "stay" | "pace";
+type Reason = Limit | "floor on some days" | "stay" | "pace";
 
 const NOW = (without: string): Record<Reason, string> => ({
   results: `Over the last 4 weeks you lost weight close to the rate you chose, or faster, on this much, so it stays. Without that, this would be ${without}.`,
   "too fast": `Over the last 4 weeks you lost weight much faster than the rate you chose, so this is higher. Without that, this would be ${without}. It goes up by at most 150 kcal a week.`,
   floor: `This is your calorie floor. Without it, this would be ${without}.`,
+  "floor on some days": `This is the least that keeps every day at your calorie floor or above. Without that, this would be ${without}.`,
   cap: `Targets change by at most 150 kcal a week. Without that, this would be ${without}.`,
   stay: "This is your TDEE, to stay about the same.",
   pace: "This comes from your TDEE and the rate you chose.",
@@ -147,6 +187,7 @@ const THEN = (without: string): Record<Reason, string> => ({
   results: `Over the 4 weeks before, you lost weight close to the rate you chose, or faster, on this much, so it stayed. Without that, it would have been ${without}.`,
   "too fast": `Over the 4 weeks before, you lost weight much faster than the rate you chose, so this was higher. Without that, it would have been ${without}. It went up by at most 150 kcal a week.`,
   floor: `This was your calorie floor. Without it, it would have been ${without}.`,
+  "floor on some days": `This was the least that kept every day at your calorie floor or above. Without that, it would have been ${without}.`,
   cap: `Targets changed by at most 150 kcal a week. Without that, it would have been ${without}.`,
   stay: "This was your TDEE, to stay about the same.",
   pace: "This came from your TDEE and the rate you chose.",
@@ -159,15 +200,18 @@ export function looksSame(model: Model, one: Week, other: Week, unit: Unit): boo
       week.start,
       week.since,
       week.kcal,
+      week.days,
       explain(week, unit),
       macroRows(model, week),
+      kindRows(model, week),
     ]);
   return shown(one) === shown(other);
 }
 
 /** Which rule set a week's target, and what to expect from it. */
 export function explain(week: Week, unit: Unit, isOver = false): string[] {
-  const reason = week.limit ?? (week.goal === "stay" ? "stay" : "pace");
+  let reason: Reason = week.limit ?? (week.goal === "stay" ? "stay" : "pace");
+  if (reason === "floor" && isVaried(week)) reason = "floor on some days";
   const why = (isOver ? THEN : NOW)(showKcal(week.without_kcal))[reason];
   // Their own results set these two, and TDEE hasn't caught up with those yet.
   if (week.limit === "results" || week.limit === "too fast") return [why];

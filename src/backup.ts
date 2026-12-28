@@ -1,5 +1,5 @@
 /** Backup files: making them, and checking everything in one before it's restored. */
-import { addDays, type Day, FIRST_DAY, isDay } from "./days";
+import { addDays, type Day, FIRST_DAY, isDay, LAST_DAY } from "./days";
 import { named, Problem, quoted, readFile } from "./files";
 import {
   amountLimit,
@@ -26,6 +26,7 @@ import {
   type Logged,
   type Macros,
   METHODS,
+  NO_CALENDAR,
   type Now,
   type Records,
   type Settings,
@@ -47,11 +48,6 @@ import {
 const FORMAT = 5;
 /** The most trendline-core takes for a target. */
 const MOST_TARGET = 1_000_000_000;
-/**
- * They can be after today, as what's logged while a device has the wrong date is saved
- * with it. This only stops a file from asking for millions of days.
- */
-const LAST_DAY: Day = "2099-12-31";
 
 export interface Backup {
   made: Day;
@@ -452,7 +448,10 @@ function check(text: string): Backup {
     }),
     (day) => `The week from ${named(day)} is there twice.`,
   );
-  return { made, records: { settings, days, weeks: [...weeks.values()] } };
+  return {
+    made,
+    records: { settings, days, weeks: [...weeks.values()], calendar: NO_CALENDAR },
+  };
 }
 
 /** Everything in a file, or what's wrong with it. */

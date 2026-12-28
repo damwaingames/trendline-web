@@ -1,5 +1,5 @@
 <script lang="ts">
-import { macroRows } from "./basis";
+import { endsWithoutCarbs, isVaried, kindRows, macroRows } from "./basis";
 import { type Day, showDay } from "./days";
 import Figures from "./Figures.svelte";
 import type { Model } from "./model";
@@ -18,12 +18,9 @@ let { week, model, unit, first, now }: Props = $props();
 
 const NAMES = { dexa: "DEXA", eye: "estimate", scale: "scale" };
 const rows = $derived(macroRows(model, week));
-/** How many ends of the range for carbs come to nothing. */
-const without = $derived(
-  week.macros
-    ? model.grams(week.kcal, week.macros).carbs.filter((grams) => grams === 0).length
-    : 0,
-);
+const kinds = $derived(kindRows(model, week));
+const without = $derived(endsWithoutCarbs(model, week));
+const who = $derived(isVaried(week) ? "On some days, protein" : "Protein");
 
 function about(kg: number, { low_kg, high_kg }: Lean): string {
   const [middle, ends] = [
@@ -41,13 +38,14 @@ function reading({ method, device, day }: Lean): string {
 }
 </script>
 
-{#if rows.length}
+{#if rows.length || kinds.length}
   <div>
     <Figures {rows} />
+    <Figures rows={kinds} />
     {#if without}
       <p>
-        {without === 1 ? "At the top of your protein range, " : ""}
-        {without === 1 ? "protein" : "Protein"} and fat alone use up these calories.
+        {without === 1 ? "At the top of your protein range, protein" : who}
+        and fat alone use up these calories.
       </p>
     {/if}
     {#if week.macros}

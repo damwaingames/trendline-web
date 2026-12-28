@@ -10,6 +10,7 @@ import Import from "./Import.svelte";
 import { wayToInstall } from "./install.svelte";
 import { loadModel, type Model } from "./model";
 import Past from "./Past.svelte";
+import Plan from "./Plan.svelte";
 import type { Confirming } from "./past";
 import Setup from "./Setup.svelte";
 import { askToKeep, deletePlaceholder, readAll, type Saved } from "./storage";
@@ -37,6 +38,7 @@ const TITLES = {
   backup: "Backup",
   import: "Import",
   past: "What trendline would have said",
+  plan: "Day types and breaks",
 };
 const way = $derived(wayToInstall());
 const isTyping = $derived(Object.keys(typed).length > 0);
@@ -48,6 +50,7 @@ const page = $derived.by(() => {
   if (hash === "#settings") return "settings";
   if (hash === "#days") return "days";
   if (hash === "#past") return "past";
+  if (hash === "#plan") return "plan";
   return hash === "#import" ? "import" : "home";
 });
 const latest_kg = $derived(
@@ -121,7 +124,10 @@ start();
   </h1>
   {#if page === "home"}
     <a class="button quiet" href="#settings">Settings</a>
-  {:else if page === "days" || page === "backup" || page === "import"}
+  {:else if page === "days" ||
+    page === "backup" ||
+    page === "import" ||
+    page === "plan"}
     <a class="button quiet" href="#home">Back</a>
   {:else if page === "past"}
     <a class="button quiet" href="#days">Back</a>
@@ -170,6 +176,8 @@ start();
       {model}
       bind:confirming
     />
+  {:else if page === "plan" && saved.settings}
+    <Plan {...saved} settings={saved.settings} {model} onchanged={refresh} />
   {:else if page === "backup"}
     <Backup
       {saved}

@@ -172,6 +172,8 @@ export function readAbove(text: string, canBeZero = false): Read {
 }
 /** A day's burn, or a care team's target. */
 export const readDaily = (text: string) => readWhole(text, 1);
+/** What a day type adds. */
+export const readExtra = (text: string) => readWhole(text, 0);
 export const readFloor = (text: string) => readWhole(text, LOWEST_FLOOR);
 
 export function readRate(text: string): Read {

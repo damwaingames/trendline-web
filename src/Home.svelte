@@ -1,6 +1,6 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
-import { fibreRow } from "./basis";
+import { fibreRow, isVaried } from "./basis";
 import type { Typed } from "./boxes";
 import DayDialog from "./DayDialog.svelte";
 import { addDays, type Day, showDay, today } from "./days";
@@ -13,14 +13,15 @@ import { wayToInstall } from "./install.svelte";
 import MacroList from "./MacroList.svelte";
 import type { Model } from "./model";
 import { KG_PER, showKcal, showNumber } from "./numbers";
-import type { Days, Settings, Week } from "./records";
+import type { Calendar, Days, Settings, Week } from "./records";
 import { saveWeek, stopSuggestingInstall } from "./storage";
-import { explain, findTargets, findWait, looksSame } from "./targets";
+import { explain, findTargets, findWait, looksSame, thisWeek } from "./targets";
 
 type Props = {
   days: Days;
   settings: Settings;
   weeks: readonly Week[];
+  calendar: Calendar;
   last_backup: Day | null;
   suggest_install: boolean;
   model: Model;
@@ -33,6 +34,7 @@ let {
   days,
   settings,
   weeks,
+  calendar,
   last_backup,
   suggest_install,
   model,
@@ -66,7 +68,9 @@ const trend = $derived(model.trend(days, settings.guess_kcal));
 const latest = $derived(trend.at(-1));
 const tdee = $derived(model.tdee(trend, days, settings.guess_kcal));
 const wait = $derived(findWait(settings, days, now));
-const targets = $derived(findTargets(model, settings, days, weeks, trend, now));
+const targets = $derived(
+  findTargets(model, { settings, days, weeks, calendar }, trend, now),
+);
 const offer = $derived(targets.kind === "ready" ? targets.offer : null);
 const accepted = $derived(targets.kind === "ready" ? targets.accepted : null);
 const update = $derived(targets.kind === "ready" ? targets.update : null);
@@ -103,9 +107,15 @@ async function accept(seen: Week, what: Offered): Promise<string> {
   }
   await onchanged();
   return what === "offer"
-    ? `Accepted: ${showKcal(seen.kcal)} a day.`
+    ? `Accepted: ${aDay(seen)}.`
     : "Updated: your calories for this week are the same.";
 }
+
+const aDay = (week: Week) =>
+  `${showKcal(week.kcal)} a day${isVaried(week) ? " on average" : ""}`;
+const current = $derived(
+  accepted && thisWeek(model, calendar, accepted, now).find(({ date }) => date === now),
+);
 
 let busy = false;
 async function pressAccept(seen: Week, what: Offered) {
@@ -169,7 +179,7 @@ async function pressAccept(seen: Week, what: Offered) {
     <h2 id="{id}-offer">
       {accepted ? "New weekly target" : "Your first weekly target"}
     </h2>
-    <p class="figure">{showKcal(offer.kcal)} a day</p>
+    <p class="figure">{aDay(offer)}</p>
     {#if accepted}
       <p>
         {accepted.kcal === offer.kcal
@@ -236,7 +246,14 @@ async function pressAccept(seen: Week, what: Offered) {
     {:else if targets.kind === "no weight"}
       <p>This needs at least one weigh-in.</p>
     {:else if accepted}
-      <p class="figure">{showKcal(accepted.kcal)} a day</p>
+      <p class="figure">{aDay(accepted)}</p>
+      {#if isVaried(accepted) && current?.kcal}
+        <p>
+          <strong>Today: {showKcal(current.kcal)}</strong>{current.type &&
+            `, ${current.type}`}.
+          <a href="#plan">Each day this week</a>
+        </p>
+      {/if}
       {#if offer}
         <p>There's a new one to accept above.</p>
       {:else}
