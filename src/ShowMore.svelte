@@ -9,7 +9,7 @@ import { tick } from "svelte";
 type Props = {
   shown: number;
   total: number;
-  /** Has a child for each one shown. */
+  /** Has one of `focus` for each one shown. */
   list: HTMLElement | undefined;
   /** What to focus in the first one it adds. */
   focus: "button" | "h3";
@@ -21,7 +21,7 @@ async function press() {
   shown += MORE;
   await tick();
   // This may have gone, and what it added is before it.
-  list?.children[next]?.querySelector<HTMLElement>(focus)?.focus();
+  list?.querySelectorAll<HTMLElement>(focus)[next]?.focus();
 }
 </script>
 

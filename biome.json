@@ -26,6 +26,10 @@
   "html": { "experimentalFullSupportEnabled": true, "formatter": { "enabled": true } },
   "overrides": [
     {
+      "includes": ["src/styles/desktop*.css"],
+      "linter": { "rules": { "style": { "noDescendingSpecificity": "off" } } }
+    },
+    {
       "includes": ["src/**", "!src/model.ts"],
       "linter": {
         "rules": {

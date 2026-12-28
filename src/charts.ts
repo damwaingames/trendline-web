@@ -2,9 +2,15 @@
 import { isVaried } from "./basis";
 import { addDays, type Day, daysBetween, monthsBefore, showDay } from "./days";
 import { inTitle, labelOf } from "./describe";
-import { type Measured, measuredLengths, measuredRatios, rowFor } from "./measured";
+import {
+  changesIn,
+  type Measured,
+  measuredLengths,
+  measuredRatios,
+  rowFor,
+} from "./measured";
 import { type LeanNow, type Model, type TrendDay, tdeeOn } from "./model";
-import { KG_PER, mean, round, showNumber, showRange } from "./numbers";
+import { KG_PER, mean, round, showCount, showNumber, showRange } from "./numbers";
 import {
   type Amount,
   CHARTS,
@@ -64,6 +70,8 @@ interface Drawn {
 }
 export interface Lines extends Drawn {
   is: "line";
+  /** A number on it, with its unit. */
+  show: (value: number) => string;
   points: Values;
   /** What the line is called, and what each mark is. */
   line: string;
@@ -81,10 +89,22 @@ export interface Bars extends Drawn {
   targets: Ends[];
 }
 
+/** Something about the whole of a chart. A large one has these under its graph. */
+interface Fact {
+  name: string;
+  value: string;
+}
+interface Note {
+  says: string;
+  /** Whether the facts say it too. */
+  isFact?: boolean;
+}
+
 export interface Chart {
   /** The latest, or the average for food. */
   figure: string;
-  notes: string[];
+  notes: Note[];
+  facts?: Fact[];
   /** How far it moved over this time. The main screen leaves it out, to stay short. */
   change?: string;
   /** Why there's no graph, if there isn't. */
@@ -155,9 +175,9 @@ function weight({ records, trend, now }: About, { count, days }: Span): Chart {
       graph: null,
     };
   }
-  const notes: string[] = [];
+  const notes: Note[] = [];
   if (latest.date !== now) {
-    notes.push(lastWeighed(trend, now));
+    notes.push({ says: lastWeighed(trend, now) });
   }
   const per = KG_PER[unit];
   const all = onEach(trend, days);
@@ -181,15 +201,18 @@ function weight({ records, trend, now }: About, { count, days }: Span): Chart {
   const moved = round(latest.trend_kg / per - before.trend_kg / per, 2);
   const weighIn = (n: number) => dots[n] ?? aside[n];
   const isAside = aside.some((kg) => kg !== null);
+  const change = showChange(moved, 2, unit);
   return {
     figure,
     notes,
     ...(before !== latest && {
-      change: `${showChange(moved, 2, unit)} since ${showDay(before.date, now)}.`,
+      change: `${change} since ${showDay(before.date, now)}.`,
+      facts: [{ name: CHANGE, value: change }],
     }),
     needs: "",
     graph: {
       is: "line",
+      show: (value) => `${show(value, 1)} ${unit}`,
       days,
       stops,
       caption: `Trend and weigh-ins in ${unit}`,
@@ -228,6 +251,8 @@ function weight({ records, trend, now }: About, { count, days }: Span): Chart {
   };
 }
 
+const CHANGE = "Change over this time";
+
 const lastWeighed = (trend: readonly TrendDay[], now: Day) =>
   `Your last weigh-in was on ${showDay(trend[trend.length - 1].date, now)}.`;
 
@@ -259,6 +284,7 @@ function tdee({ records, trend, model, now }: About, { days }: Span): Chart {
   };
   const graph: Lines = {
     is: "line",
+    show: (value) => `${show(value)} kcal`,
     days,
     stops,
     caption: "TDEE in kcal",
@@ -330,7 +356,11 @@ const apart = (value: number, target: Ends) =>
   Math.max(0, value - target[target.length - 1]) - Math.max(0, target[0] - value);
 
 /** How many days were above and below, and by how much on average. */
-function summaryOf(values: Values, targets: Ends[], unit: string): string[] {
+function summaryOf(
+  values: Values,
+  targets: Ends[],
+  unit: string,
+): (Fact & { says: string })[] {
   const all = values.flatMap((value, n) =>
     value === null || !targets[n].length ? [] : [round(apart(value, targets[n]), 0)],
   );
@@ -341,9 +371,14 @@ function summaryOf(values: Values, targets: Ends[], unit: string): string[] {
     .filter(({ far }) => far.length)
     .map(({ where, far }) => {
       const by = `${show(mean(far))} ${unit}`;
-      return far.length === 1
-        ? `1 day was ${where} the target, by ${by}.`
-        : `${show(far.length)} days were ${where} the target, by ${by} on average.`;
+      return {
+        name: `${inTitle(where)} the target`,
+        value: `${showCount(far.length, "day")}, by ${by}`,
+        says:
+          far.length === 1
+            ? `1 day was ${where} the target, by ${by}.`
+            : `${show(far.length)} days were ${where} the target, by ${by} on average.`,
+      };
     });
 }
 
@@ -365,17 +400,17 @@ function food(about: About, { days }: Span, name: Food): Chart {
   const target = week
     ? targetsFor(model, week, week.kcal)[name]
     : targetsOn(about, [now])[0][name];
-  const notes: string[] = [];
+  const notes: Note[] = [];
   if (settings.plan.kind === "own") {
     if (target) {
       const average = week && isVaried(week) && name !== "fibre_g" ? " on average" : "";
-      notes.push(`Your target now is ${inWords(target)} a day${average}.`);
+      notes.push({ says: `Your target now is ${inWords(target)} a day${average}.` });
     } else if (name !== "fibre_g") {
-      notes.push(
-        week
+      notes.push({
+        says: week
           ? "There's no target for this, as this week's was set without a goal weight or your body fat."
           : "You don't have a target yet.",
-      );
+      });
     }
   }
   if (!logged.length) {
@@ -385,14 +420,23 @@ function food(about: About, { days }: Span, name: Food): Chart {
   }
   const hasTarget = targets.some((ends) => ends.length);
   const places = name === "kcal" ? 0 : 1;
+  const figure = `${show(mean(logged))} ${unit}`;
+  const summary = summaryOf(values, targets, unit);
+  const says =
+    logged.length === 1
+      ? "You logged 1 day."
+      : `That's the average of the ${show(logged.length)} days you logged.`;
   return {
-    figure: `${show(mean(logged))} ${unit}`,
+    figure,
     notes: [
-      logged.length === 1
-        ? "You logged 1 day."
-        : `That's the average of the ${show(logged.length)} days you logged.`,
+      { says, isFact: true },
       ...notes,
-      ...summaryOf(values, targets, unit),
+      ...summary.map(({ says }) => ({ says, isFact: true })),
+    ],
+    facts: [
+      { name: "Average", value: figure },
+      { name: "Days logged", value: show(logged.length) },
+      ...summary,
     ],
     needs: "",
     graph: {
@@ -459,11 +503,11 @@ function bodyFat({ records, trend, model, now }: About, { days }: Span): Chart {
   const ends = [share(lean.high_kg, latest), share(lean.low_kg, latest)].map((end) =>
     show(end),
   );
-  const notes = [
+  const says =
     lean.method === "scale"
       ? "That's the average from your scale over 7 days."
-      : `It's likely ${ends[0] === ends[1] ? `about ${ends[0]}` : `between ${ends.join("% and ")}`}%, from ${FROM[lean.method]}.`,
-  ];
+      : `It's likely ${ends[0] === ends[1] ? `about ${ends[0]}` : `between ${ends.join("% and ")}`}%, from ${FROM[lean.method]}.`;
+  const notes = [{ says }];
 
   const leanOn =
     lean.method === "scale"
@@ -498,6 +542,7 @@ function bodyFat({ records, trend, model, now }: About, { days }: Span): Chart {
     needs: "",
     graph: {
       is: "line",
+      show: (value) => `${show(value, 1)}%`,
       days,
       stops,
       caption: "Body fat as a % of your weight",
@@ -560,8 +605,8 @@ function measured(
   const stops = stopsIn(days, (n) => points[n] !== null);
   const notes = [
     `${name === "bmi" ? "Your last weigh-in was" : "Measured"} on ${row.day}.`,
-    ...row.changes.map((change) => `${change}.`),
-  ];
+    ...changesIn(row).map((change) => `${change}.`),
+  ].map((says) => ({ says }));
   if (!stops.length) {
     return {
       figure: row.latest,
@@ -577,6 +622,7 @@ function measured(
     needs: "",
     graph: {
       is: "line",
+      show: (value) => show(value, places) + unit,
       days,
       stops,
       caption: `${found.name}${unit && ` in ${unit === " in" ? "inches" : "cm"}`}`,
@@ -609,6 +655,27 @@ function withBreaks({ records }: About, chart: Chart): Chart {
   return { ...chart, graph: { ...graph, breaks, columns } };
 }
 
+/** How far a line moved, and its ends. */
+function withFacts(chart: Chart): Chart {
+  const { graph, facts = [] } = chart;
+  if (graph?.is !== "line") return chart;
+  const values = graph.points.filter((value) => value !== null);
+  if (values.length < 2) return chart;
+  const { show } = graph;
+  // The same as the difference between what it shows for each.
+  const moved = values[values.length - 1] - values[0];
+  const by = show(Math.abs(moved));
+  const change = /[1-9]/.test(by) ? `${moved > 0 ? "Up" : "Down"} ${by}` : "No change";
+  return {
+    ...chart,
+    facts: [
+      ...(facts.length ? facts : [{ name: CHANGE, value: change }]),
+      { name: "Highest", value: show(Math.max(...values)) },
+      { name: "Lowest", value: show(Math.min(...values)) },
+    ],
+  };
+}
+
 const isFood = (name: ChartName): name is Food =>
   (FOOD as readonly string[]).includes(name);
 
@@ -624,4 +691,27 @@ function find(about: About, name: ChartName, time: Time): Chart {
 }
 
 export const chartOf = (about: About, name: ChartName, time: Time): Chart =>
-  withBreaks(about, find(about, name, time));
+  withBreaks(about, withFacts(find(about, name, time)));
+
+/** The latest of each one there is, or the average of the last 4 weeks for food. */
+export function latestOf(about: About): Map<ChartName, string> {
+  const { records, trend, model, now } = about;
+  const { settings, days } = records;
+  const found = new Map<ChartName, string>();
+  // Going through every day once for these is much quicker than once for each chart.
+  for (const each of [
+    ...measuredLengths(days, settings),
+    ...measuredRatios(days, trend, settings),
+  ]) {
+    const row = rowFor(each, now);
+    if ("latest" in row) found.set(each.key, row.latest);
+  }
+  const burn =
+    !findWait(settings, days, now) && model.tdee(trend, days, settings.guess_kcal);
+  if (burn) found.set("tdee", `${show(burn.kcal)} kcal`);
+  for (const name of ["weight", ...FOOD, "body_fat"] as const) {
+    const { figure } = find(about, name, "4 weeks");
+    if (figure) found.set(name, figure);
+  }
+  return found;
+}

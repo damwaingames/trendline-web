@@ -2,6 +2,7 @@
 import type { Bars, Lines } from "./charts";
 import { type Day, showDay } from "./days";
 import { mean, showNumber } from "./numbers";
+import { wide } from "./wide";
 
 type Props = {
   title: string;
@@ -61,6 +62,8 @@ function daysPerBar(room: number) {
   return Math.max(1, Math.ceil((days.length * LEAST_WIDE) / Math.max(1, room)));
 }
 
+/** About how many gaps there are between the lines across it. */
+const gaps = $derived(wide.current ? Math.max(2, Math.floor(height / 70)) : 4);
 const ticks = $derived.by(() => {
   let [low, high] = [0, 0];
   let spare = 0;
@@ -79,7 +82,7 @@ const ticks = $derived.by(() => {
     }
     spare = Math.max(0, least - (high - low)) / 2;
   }
-  const most = (high - low + 2 * spare) / 4;
+  const most = (high - low + 2 * spare) / gaps;
   const size = 10 ** Math.floor(Math.log10(most));
   const step = size * ([1, 2, 5].find((times) => size * times >= most) ?? 10);
   const first = Math.max(Math.floor((low - spare) / step), low < 0 ? -Infinity : 0);
@@ -187,6 +190,22 @@ const breaks = $derived.by(() => {
     else found.push({ from: Math.max(left, x(n) - half), to });
   }
   return found;
+});
+
+/** Dates to put between the first and the last. A phone only has room for those. */
+const between = $derived.by(() => {
+  if (!wide.current) return [];
+  // A date from another year has the year too. The first starts at the edge, and the rest
+  // are around their day, so each needs one and a half times its width.
+  const widest = days[0].slice(0, 4) === now.slice(0, 4) ? 8 : 10.5;
+  const { fontSize } = getComputedStyle(document.documentElement);
+  const parts = Math.floor(
+    room / ((widest * 1.5 + 0.75) * Number.parseFloat(fontSize)),
+  );
+  if (parts < 3 || days.length <= parts * 2) return [];
+  return Array.from({ length: parts - 1 }, (_, n) =>
+    Math.round(((n + 1) / parts) * (days.length - 1)),
+  );
 });
 
 /** What the readout is about, if it's a number that's on the graph. */
@@ -378,6 +397,9 @@ function key(event: KeyboardEvent) {
   </div>
   <p class="ends">
     <span>{showDay(days[0], now)}</span>
+    {#each between as n (n)}
+      <span class="between" style:left="{x(n)}px">{showDay(days[n], now)}</span>
+    {/each}
     {#if days.length > 1}
       <span>{showDay(days[days.length - 1], now)}</span>
     {/if}

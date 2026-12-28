@@ -260,116 +260,121 @@ async function cancel() {
 </script>
 
 <section class="card" aria-labelledby="{id}-import">
-  <h2 id="{id}-import">Import a file</h2>
-  <p>
-    <strong>From MacroFactor:</strong> go to More, Data Management, Data Export, then
-    Granular Export, and choose the file it makes. It takes your weight, calories,
-    macros, fibre, body fat and measurements, but not MacroFactor's trend or
-    expenditure.
-  </p>
-  <p>
-    <strong>From Cronometer:</strong> on its website, go to Settings, Account, Account
-    Data, then Export Data. Use Export Daily Nutrition for your calories, macros and
-    fibre, and Export Biometrics for your weight, body fat and sizes. Import both files,
-    one at a time and in any order.
-  </p>
-  <p>
-    <strong>From trendline's terminal app:</strong> run
-    <code>trendline export history.csv</code>, then choose that file. One made from
-    <a href="https://github.com/damwaingames/trendline-tui#csv-template"
-      >its CSV template</a
-    >
-    works too.
-  </p>
-  <p>
-    This never deletes anything, and doesn't change your settings or the targets you've
-    accepted. If you imported a file before version 0.7.0, only its weights and calories
-    were kept. Import it again to add the rest.
-  </p>
-  <FilePicker
-    bind:this={picker}
-    label="File to import"
-    problem={step.is === "wrong"
-      ? `This file can't be imported, so nothing has changed. ${step.says}`
-      : ""}
-    onchoose={choose}
-  >
-    {#snippet elsewhere()}
-      {#if step.is === "wrong" && step.isBackup}
-        <a href="#backup">Choose it on the backup page instead</a>.
-      {/if}
-    {/snippet}
-  </FilePicker>
-  {#if choice || sourcing || asking}
-    {#key step}
-      <section
-        class="question"
-        aria-labelledby="{id}-question"
-        tabindex="-1"
-        bind:this={question}
-      >
-        {#if choice}
-          <div id="{id}-question">
-            <p><strong>{choice.title}</strong></p>
-            <p>{choice.text}</p>
-          </div>
-          <div class="buttons">
-            {#each choice.answers as { label, history }, n (label)}
-              <button
-                type="button"
-                class={{ quiet: n === choice.answers.length - 1 }}
-                onclick={() => go(next(history))}
-              >
-                {label}
-              </button>
-            {/each}
-            <button type="button" class="quiet" onclick={cancel}>Cancel</button>
-          </div>
-        {:else if sourcing}
-          <div id="{id}-question">
-            <p>
-              <strong>{sourcing.says || "Where did this body fat come from?"}</strong>
-            </p>
-            <p>
-              The file has {showReadings(sourcing.history.unsourced)}, and doesn't say
-              where they came from. It matters, as a DEXA, a scale and an estimate can
-              be a long way apart.
-            </p>
-          </div>
-          <SourceForm
-            readings={sourcing.history.unsourced}
-            device={lastScale}
-            onanswer={(source, until) => answerSource(sourcing.history, source, until)}
-            oncancel={cancel}
-          />
-        {:else if asking}
-          <div id="{id}-question">
-            <p><strong>{asking.says || "Import this file?"}</strong></p>
-            {#each asking.facts as fact (fact)}
-              <p>{fact}</p>
-            {/each}
-          </div>
-          <div class="buttons">
-            <button type="button" onclick={() => answer(false)}>
-              {asking.changes.different.size ? "Keep mine" : "Import"}
-            </button>
-            {#if asking.changes.different.size}
-              <button type="button" class="quiet" onclick={() => answer(true)}>
-                Use the file's
-              </button>
-            {/if}
-            <button type="button" class="quiet" onclick={cancel}>Cancel</button>
-          </div>
-          <BackupButton label="Back up what's here now" quiet {onchanged} />
-        {/if}
-      </section>
-    {/key}
-  {:else if step.is === "done"}
-    <p tabindex="-1" class="done" bind:this={done}>
-      {step.says}
-      <a href="#home">See your entries</a>
-      or <a href="#past">what trendline would have said</a>.
+  <div>
+    <h2 id="{id}-import">Import a file</h2>
+    <p>
+      <strong>From MacroFactor:</strong> go to More, Data Management, Data Export, then
+      Granular Export, and choose the file it makes. It takes your weight, calories,
+      macros, fibre, body fat and measurements, but not MacroFactor's trend or
+      expenditure.
     </p>
-    <LikelyBreaks records={{ ...saved, settings }} {model} on_import {onchanged} />
-  {/if}
+    <p>
+      <strong>From Cronometer:</strong> on its website, go to Settings, Account, Account
+      Data, then Export Data. Use Export Daily Nutrition for your calories, macros and
+      fibre, and Export Biometrics for your weight, body fat and sizes. Import both
+      files, one at a time and in any order.
+    </p>
+    <p>
+      <strong>From trendline's terminal app:</strong> run
+      <code>trendline export history.csv</code>, then choose that file. One made from
+      <a href="https://github.com/damwaingames/trendline-tui#csv-template"
+        >its CSV template</a
+      >
+      works too.
+    </p>
+    <p>
+      This never deletes anything, and doesn't change your settings or the targets
+      you've accepted. If you imported a file before version 0.7.0, only its weights and
+      calories were kept. Import it again to add the rest.
+    </p>
+  </div>
+  <div>
+    <FilePicker
+      bind:this={picker}
+      label="File to import"
+      problem={step.is === "wrong"
+        ? `This file can't be imported, so nothing has changed. ${step.says}`
+        : ""}
+      onchoose={choose}
+    >
+      {#snippet elsewhere()}
+        {#if step.is === "wrong" && step.isBackup}
+          <a href="#backup">Choose it on the backup page instead</a>.
+        {/if}
+      {/snippet}
+    </FilePicker>
+    {#if choice || sourcing || asking}
+      {#key step}
+        <section
+          class="question"
+          aria-labelledby="{id}-question"
+          tabindex="-1"
+          bind:this={question}
+        >
+          {#if choice}
+            <div id="{id}-question">
+              <p><strong>{choice.title}</strong></p>
+              <p>{choice.text}</p>
+            </div>
+            <div class="buttons">
+              {#each choice.answers as { label, history }, n (label)}
+                <button
+                  type="button"
+                  class={{ quiet: n === choice.answers.length - 1 }}
+                  onclick={() => go(next(history))}
+                >
+                  {label}
+                </button>
+              {/each}
+              <button type="button" class="quiet" onclick={cancel}>Cancel</button>
+            </div>
+          {:else if sourcing}
+            <div id="{id}-question">
+              <p>
+                <strong>{sourcing.says || "Where did this body fat come from?"}</strong>
+              </p>
+              <p>
+                The file has {showReadings(sourcing.history.unsourced)}, and doesn't say
+                where they came from. It matters, as a DEXA, a scale and an estimate can
+                be a long way apart.
+              </p>
+            </div>
+            <SourceForm
+              readings={sourcing.history.unsourced}
+              device={lastScale}
+              onanswer={(source, until) =>
+                answerSource(sourcing.history, source, until)}
+              oncancel={cancel}
+            />
+          {:else if asking}
+            <div id="{id}-question">
+              <p><strong>{asking.says || "Import this file?"}</strong></p>
+              {#each asking.facts as fact (fact)}
+                <p>{fact}</p>
+              {/each}
+            </div>
+            <div class="buttons">
+              <button type="button" onclick={() => answer(false)}>
+                {asking.changes.different.size ? "Keep mine" : "Import"}
+              </button>
+              {#if asking.changes.different.size}
+                <button type="button" class="quiet" onclick={() => answer(true)}>
+                  Use the file's
+                </button>
+              {/if}
+              <button type="button" class="quiet" onclick={cancel}>Cancel</button>
+            </div>
+            <BackupButton label="Back up what's here now" quiet {onchanged} />
+          {/if}
+        </section>
+      {/key}
+    {:else if step.is === "done"}
+      <p tabindex="-1" class="done" bind:this={done}>
+        {step.says}
+        <a href="#home">See your entries</a>
+        or <a href="#past">what trendline would have said</a>.
+      </p>
+      <LikelyBreaks records={{ ...saved, settings }} {model} on_import {onchanged} />
+    {/if}
+  </div>
 </section>

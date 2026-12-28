@@ -5,6 +5,7 @@ import Field from "./Field.svelte";
 import { GARMENT_NAMES, lengthsFor, systemName } from "./measured";
 import { GARMENTS, type Garment, SYSTEMS, type Units } from "./records";
 import Select from "./Select.svelte";
+import { wide } from "./wide";
 
 type Props = { typed: TypedExtras; problems: ExtraProblems; units: Units };
 let { typed = $bindable(), problems = $bindable(), units }: Props = $props();
@@ -12,9 +13,11 @@ let { typed = $bindable(), problems = $bindable(), units }: Props = $props();
 const COLLARS = { in: "Collar in inches", cm: "Collar in cm" };
 const label = (garment: Garment, system: string) =>
   garment === "shirt" ? COLLARS[system as "in" | "cm"] : inTitle(systemName(system));
+/** With room for it, there's no need to open it first. */
+const isOpen = wide.current;
 </script>
 
-<details class="groups">
+<details class="groups" open={isOpen}>
   <summary>Height and clothing sizes</summary>
   <p>These are for the Body page, next to your measurements.</p>
   <Field

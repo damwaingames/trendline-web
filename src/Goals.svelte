@@ -38,7 +38,7 @@ const rows = $derived.by(() => {
 </script>
 
 {#if rows.length}
-  <section class="card" aria-labelledby="{id}-goals">
+  <section class="card goals" aria-labelledby="{id}-goals">
     <h2 id="{id}-goals">Goals</h2>
     <Figures {rows} />
   </section>

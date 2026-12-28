@@ -14,6 +14,8 @@ It has a chart for everything you can log and everything it works out, and you c
 
 It shows how your measurements have changed, and how your scale's body fat compares with the app's own estimate. If you choose a size system for a garment, it works out your size from your measurements.
 
+On a wide screen, there's a menu down the side and everything uses the full width.
+
 You can log weight, calories, macros, fibre, body fat and measurements, or import them from MacroFactor and Cronometer. You can also move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
 
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
@@ -79,6 +81,18 @@ Settings has the unit for measurements. Everything is saved in kg and cm, and bo
 "Logged days" also shows days with nothing logged, back to the first entry, except in gaps of over a year. "Go to a date" works for any day from 1950 on.
 
 `src/boxes.ts` has what each box shows and reads what's typed in them. `src/EntryForm.svelte` is the form, and `src/MoreFields.svelte` has the boxes that "More" adds.
+
+## The desktop layout
+
+From 75em wide, which is 1,200 px with the usual text size, the app has a menu on the left. The width is in em so that someone who's made their text very large gets the phone layout, with its single column.
+
+Both layouts have the same pages and components. The three `desktop` files in `src/styles` have nearly all of the difference. `src/app.css` only uses them from that width, and `src/wide.ts` has the same width for the few things that CSS can't do. For example, "Logged days" is a list on a phone and a table on a wide screen. The other files in `src/styles` are for both. Nothing that's been typed is lost when the window changes size.
+
+On a wide screen, "Logged days" has one day open beside the table, in the same form that opens over the page on a phone. If something there isn't saved, it asks before it opens another day. It's still there after a look at another page, until the app is closed.
+
+L goes to today's weight, and 1 to 6 open the pages in the menu. They do nothing while someone's typing, in a dialog, or with Ctrl, Alt or Meta. Settings can turn them off. That's only saved in this browser, so it isn't in backups. In a table or the list of charts, Tab goes to one row, and the arrow keys, Home and End go to the others. "Skip the menu" shows when the keyboard gets to it.
+
+`src/pages.ts` has every page's name and what's in the menu, and `src/Menu.svelte` is the menu. `tests/desktop.test.ts` has the tests for the desktop layout. The other tests use the phone layout.
 
 ## Macros and goals
 
@@ -188,7 +202,7 @@ The terminal app doesn't do any of this.
 
 ## Charts and the main screen
 
-The Charts page has weight, TDEE, calories, each macro, fibre, body fat, every measurement, waist to hip, waist to height and BMI. Each can show 1, 2 or 4 weeks, 1, 3 or 6 months, 1 year or everything. It's linked from the main screen and from settings.
+The Charts page has weight, TDEE, calories, each macro, fibre, body fat, every measurement, waist to hip, waist to height and BMI. Each can show 1, 2 or 4 weeks, 1, 3 or 6 months, 1 year or everything. It's linked from the main screen and from settings. On a wide screen, it lists every chart with its latest number, or the average of the last 4 weeks for food.
 
 "Show as a table" under each graph has the same numbers. The arrow keys move from one day with something on it to the next, and a screen reader says what's there. Breaks are hatched, a likely range has dotted edges, targets are a stepped line and weigh-ins left out of the trend are crosses, so nothing depends on colour. When there are too many days for a bar each, a bar is the average of a few days. The table still has each day.
 

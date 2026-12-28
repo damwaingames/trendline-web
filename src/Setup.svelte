@@ -1,5 +1,19 @@
+<script module lang="ts">
+/** What's typed in the form, for when they come back to it. */
+export interface TypedSettings {
+  unit: Unit;
+  length_unit: LengthUnit;
+  weight: string;
+  typed: TypedPlan;
+  guess: string;
+  supervised: boolean;
+  extras: TypedExtras;
+  target: string;
+}
+</script>
+
 <script lang="ts">
-import { tick } from "svelte";
+import { onDestroy, tick } from "svelte";
 import AimFields from "./AimFields.svelte";
 import BodyFields from "./BodyFields.svelte";
 import { hold } from "./busy";
@@ -11,6 +25,7 @@ import {
   type ExtraProblems,
   readAims,
   readBody,
+  type TypedExtras,
   typedExtras,
 } from "./extras";
 import Field from "./Field.svelte";
@@ -22,7 +37,7 @@ import {
   showKcal,
   typedNumber,
 } from "./numbers";
-import { type PlanProblems, readPlan, typedPlan } from "./plan";
+import { type PlanProblems, readPlan, type TypedPlan, typedPlan } from "./plan";
 import { type LengthUnit, type Settings, UNTOUCHED, type Unit } from "./records";
 import { saveSettings } from "./storage";
 
@@ -31,32 +46,45 @@ type Props = {
   settings: Settings | null;
   /** Their latest weight, to show each rate in kg or lb. */
   latest_kg: number | null;
+  /** What was typed and not saved, if they've left this page and come back. */
+  kept?: TypedSettings;
   onsaved: () => void;
 };
-let { settings, latest_kg, onsaved }: Props = $props();
+let { settings, latest_kg, kept = $bindable(), onsaved }: Props = $props();
 
 // It's only made once each time the page is opened, so it keeps what's typed.
 // svelte-ignore state_referenced_locally
 const old = settings;
 const own = old?.plan.kind === "own" ? old.plan : null;
 
-let unit = $state<Unit>(old?.unit ?? "kg");
-let length_unit = $state<LengthUnit>(old?.length_unit ?? "cm");
-let weight = $state("");
-let typed = $state(typedPlan(own));
-let guess = $state(typedNumber(old?.guess_kcal ?? null));
-let supervised = $state(old?.plan.kind === "supervised");
 // svelte-ignore state_referenced_locally
-let extras = $state(typedExtras(old ?? UNTOUCHED, { unit, length_unit }));
+const back = kept;
+
+let unit = $state<Unit>(back?.unit ?? old?.unit ?? "kg");
+let length_unit = $state<LengthUnit>(back?.length_unit ?? old?.length_unit ?? "cm");
+let weight = $state(back?.weight ?? "");
+let typed = $state(back?.typed ?? typedPlan(own));
+let guess = $state(back?.guess ?? typedNumber(old?.guess_kcal ?? null));
+let supervised = $state(back?.supervised ?? old?.plan.kind === "supervised");
+// svelte-ignore state_referenced_locally
+let extras = $state(
+  back?.extras ?? typedExtras(old ?? UNTOUCHED, { unit, length_unit }),
+);
 let extraProblems = $state<ExtraProblems>({});
-let target = $state(old?.plan.kind === "supervised" ? typedNumber(old.plan.kcal) : "");
+let target = $state(
+  back?.target ?? (old?.plan.kind === "supervised" ? typedNumber(old.plan.kcal) : ""),
+);
 
 type Name = "weight" | "guess" | "target";
 let problems = $state<PlanProblems & Partial<Record<Name, string>>>({});
 let failed = $state("");
 let form: HTMLFormElement;
-let isTyping = $state(false);
+let isTyping = $state(back !== undefined);
 $effect(() => (isTyping ? hold() : undefined));
+onDestroy(() => {
+  const now = { unit, length_unit, weight, typed, guess, supervised, extras, target };
+  kept = isTyping ? $state.snapshot(now) : undefined;
+});
 
 const kg = $derived.by(() => {
   if (old) return latest_kg;
@@ -129,6 +157,7 @@ async function submit(event: SubmitEvent) {
     failed = "This couldn't be saved. What you typed is still here.";
     return;
   }
+  isTyping = false;
   onsaved();
 }
 </script>
@@ -142,95 +171,108 @@ async function submit(event: SubmitEvent) {
   }}
   novalidate
 >
-  <Choices
-    label="Unit for weight"
-    inline
-    options={[
-      { value: "kg", label: "kg" },
-      { value: "lb", label: "lb" },
-    ]}
-    bind:value={() => unit, (unit) => changeUnits({ unit })}
-  />
-  {#if old}
+  <div class="part">
     <Choices
-      label="Unit for measurements"
+      label="Unit for weight"
       inline
       options={[
-        { value: "cm", label: "cm" },
-        { value: "in", label: "in" },
+        { value: "kg", label: "kg" },
+        { value: "lb", label: "lb" },
       ]}
-      bind:value={() => length_unit, (length_unit) => changeUnits({ length_unit })}
+      bind:value={() => unit, (unit) => changeUnits({ unit })}
     />
-  {:else}
+    {#if old}
+      <Choices
+        label="Unit for measurements"
+        inline
+        options={[
+          { value: "cm", label: "cm" },
+          { value: "in", label: "in" },
+        ]}
+        bind:value={() => length_unit, (length_unit) => changeUnits({ length_unit })}
+      />
+    {:else}
+      <Field
+        label="Weight today"
+        suffix={unit}
+        bind:problem={problems.weight}
+        bind:value={weight}
+      />
+    {/if}
+
+    {#if !supervised}
+      <AimFields bind:typed bind:problems {kg} {unit} />
+    {/if}
+  </div>
+
+  <div class="part">
     <Field
-      label="Weight today"
-      suffix={unit}
-      bind:problem={problems.weight}
-      bind:value={weight}
-    />
-  {/if}
-
-  {#if !supervised}
-    <AimFields bind:typed bind:problems {kg} {unit} />
-  {/if}
-
-  <Field
-    label="Roughly what you burn a day (optional)"
-    suffix="kcal"
-    whole
-    hint={supervised
-      ? "Only a first guess, which what you log replaces."
-      : "Only a first guess, which what you log replaces. If you leave it blank, targets start after three weeks of logging weight and food."}
-    bind:problem={problems.guess}
-    bind:value={guess}
-  />
-
-  {#if supervised}
-    <Field
-      label="Daily target from your care team"
+      label="Roughly what you burn a day (optional)"
       suffix="kcal"
       whole
-      hint="The app won't set any targets of its own."
-      bind:problem={problems.target}
-      bind:value={target}
+      hint={supervised
+        ? "Only a first guess, which what you log replaces."
+        : "Only a first guess, which what you log replaces. If you leave it blank, targets start after three weeks of logging weight and food."}
+      bind:problem={problems.guess}
+      bind:value={guess}
     />
-  {:else}
-    <Field
-      label="Calorie floor"
-      suffix="kcal"
-      whole
-      hint="Targets never go below this. It can't be under {showKcal(
-        LOWEST_FLOOR,
-      )}, because diets lower than that need specialist support."
-      bind:problem={problems.floor}
-      bind:value={typed.floor}
-    />
-  {/if}
-  <label class="tick">
-    <input type="checkbox" bind:checked={supervised}>
-    <span>I'm on a diet this low with medical supervision.</span>
-  </label>
 
-  {#if old && !supervised}
-    <ExtraFields
-      bind:typed={extras}
-      bind:problems={extraProblems}
-      units={{ unit, length_unit }}
-    />
-  {/if}
+    {#if supervised}
+      <Field
+        label="Daily target from your care team"
+        suffix="kcal"
+        whole
+        hint="The app won't set any targets of its own."
+        bind:problem={problems.target}
+        bind:value={target}
+      />
+    {:else}
+      <Field
+        label="Calorie floor"
+        suffix="kcal"
+        whole
+        hint="Targets never go below this. It can't be under {showKcal(
+          LOWEST_FLOOR,
+        )}, because diets lower than that need specialist support."
+        bind:problem={problems.floor}
+        bind:value={typed.floor}
+      />
+    {/if}
+    <label class="tick">
+      <input type="checkbox" bind:checked={supervised}>
+      <span>I'm on a diet this low with medical supervision.</span>
+    </label>
+  </div>
 
   {#if old}
-    <BodyFields
-      bind:typed={extras}
-      bind:problems={extraProblems}
-      units={{ unit, length_unit }}
-    />
+    <div class="parts">
+      {#if !supervised}
+        <ExtraFields
+          bind:typed={extras}
+          bind:problems={extraProblems}
+          units={{ unit, length_unit }}
+        />
+      {/if}
+      <BodyFields
+        bind:typed={extras}
+        bind:problems={extraProblems}
+        units={{ unit, length_unit }}
+      />
+    </div>
   {/if}
 
-  <div class="buttons">
+  <div class="buttons finish">
     <button type="submit">{old ? "Save" : "Start"}</button>
     {#if old}
-      <a class="button quiet" href="#home">Cancel</a>
+      <a
+        class="button quiet"
+        href="#home"
+        onclick={() => {
+          isTyping = false;
+        }}
+      >
+        Cancel
+      </a>
     {/if}
   </div>
   <p class="status" role="status">{failed}</p>

@@ -15,7 +15,11 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: devices["Pixel 7"] },
-    { name: "firefox", use: devices["Desktop Firefox"] },
+    // As narrow as the other two. tests/desktop.test.ts makes all three wide.
+    {
+      name: "firefox",
+      use: { ...devices["Desktop Firefox"], viewport: { width: 412, height: 839 } },
+    },
     { name: "webkit", use: devices["iPhone 15"] },
   ],
   webServer: { command: "pnpm vite preview --port 4173 --strictPort", url: site },
