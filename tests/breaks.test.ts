@@ -98,7 +98,8 @@ test("asks about a break after an import, and only saves it after a yes", async 
   page,
 }) => {
   await open(page, 120);
-  await bringIn(page, eating(120, rest(56, 69)));
+  // One big day just before it doesn't hide it.
+  await bringIn(page, eating(120, { 52: 4500, ...rest(56, 69) }));
   await expect(question(page)).toHaveAccessibleName(
     "It looks like you ate more from Mon 2 March to Sun 15 March. Was that a break?",
   );
@@ -226,7 +227,9 @@ const nobody: Record<string, Case> = {
   },
   "who had a target to stay the same then": { weeks: [week(56, 2500, "stay")] },
   "about more than a year ago": { day: 440 },
-  "after a few big days": { more: rest(56, 58, 4500) },
+  "after a few big days": {
+    more: { 56: 4500, 57: 4500, 59: 4500, 61: 4500 },
+  },
   "who slowly ate more": {
     more: Object.fromEntries(
       Array.from({ length: 60 }, (_, n) => [60 + n, TDEE - 600 + n * 10]),
