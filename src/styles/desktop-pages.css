@@ -84,6 +84,8 @@
 
 /* Tables, which scroll in their card with their headings still there. */
 .scroll {
+  /* So that the headings don't cover what the arrow keys go to. */
+  scroll-padding-top: 3.25rem;
   max-height: calc(100dvh - 9.75rem);
   overflow: auto;
   border: 1px solid var(--line);
@@ -379,7 +381,11 @@ form.card > :is(.finish, .status) {
   justify-content: start;
 }
 
-/* It's a long form, so this stays in reach. */
+/* It's a long form, so this stays in reach, and doesn't cover what has the focus. */
+html:has([data-page="settings"]) {
+  scroll-padding-bottom: 5.5rem;
+}
+
 [data-page="settings"] .finish {
   position: sticky;
   bottom: 0;
