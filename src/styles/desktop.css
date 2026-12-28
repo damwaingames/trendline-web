@@ -1,4 +1,4 @@
-/* The menu, and what every page has. src/app.css only uses this on a wide screen. */
+/* The menu, and what every page has. src/app.css only uses this from 56em wide. */
 .narrow {
   display: none;
 }

@@ -15,11 +15,13 @@ type Props = {
   trend: readonly TrendDay[];
   units: Units;
   now: Day;
-  /** The day that's open beside it. */
+  /** The day that's open, or that they were last on. */
   on: Day;
-  /** Opens a day. It's false if there's something to answer first. */
-  onpick: (day: Day) => Promise<boolean> | undefined;
-  /** Moves focus to the boxes for the day that's open. */
+  /** Whether it opens beside the table, instead of over it. */
+  beside: boolean;
+  /** Chooses a day. It's false if there's something to answer first. */
+  onpick: (day: Day) => Promise<boolean>;
+  /** Goes to the boxes for that day. */
   onopen: () => void;
 };
 let {
@@ -30,6 +32,7 @@ let {
   units,
   now,
   on,
+  beside,
   onpick,
   onopen,
 }: Props = $props();
@@ -75,9 +78,9 @@ const dayAt = (target: EventTarget | null) =>
 async function click(event: MouseEvent) {
   const day = dayAt(event.target);
   if (!day || !(await onpick(day))) return;
-  // It's 0 for a key or a screen reader, which can't see what opened.
-  if (event.detail === 0) onopen();
-  else focus(day);
+  focus(day);
+  // It's 0 for a key or a screen reader, which can't see what opened beside it.
+  if (!beside || event.detail === 0) onopen();
 }
 
 const focus = (day: Day) =>
@@ -139,12 +142,12 @@ async function key(event: KeyboardEvent) {
         {#each shown as day (day)}
           {const logged = $derived(days.get(day))}
           {const trend = $derived(trends.get(day))}
-          <tr data-day={day} class={{ open: day === on }}>
+          <tr data-day={day} class={{ open: beside && day === on }}>
             <th scope="row">
               <button
                 type="button"
                 tabindex={day === stop ? 0 : -1}
-                aria-current={day === on ? "true" : undefined}
+                aria-current={beside && day === on ? "true" : undefined}
               >
                 {showDay(day, now)}
               </button>

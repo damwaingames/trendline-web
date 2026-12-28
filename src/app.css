@@ -5,6 +5,6 @@
 @import "./styles/graph.css";
 @import "./styles/dialogs.css";
 /* src/wide.ts has the same width. */
-@import "./styles/desktop.css" (min-width: 75em);
-@import "./styles/desktop-home.css" (min-width: 75em);
-@import "./styles/desktop-pages.css" (min-width: 75em);
+@import "./styles/desktop.css" (min-width: 56em);
+@import "./styles/desktop-home.css" (min-width: 56em);
+@import "./styles/desktop-pages.css" (min-width: 56em);

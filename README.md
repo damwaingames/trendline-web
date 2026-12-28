@@ -14,7 +14,7 @@ It has a chart for everything you can log and everything it works out, and you c
 
 It shows how your measurements have changed, and how your scale's body fat compares with the app's own estimate. If you choose a size system for a garment, it works out your size from your measurements.
 
-On a wide screen, there's a menu down the side and everything uses the full width.
+On a wide screen, or in a window that fills half of one, there's a menu down the side and everything uses the full width.
 
 You can log weight, calories, macros, fibre, body fat and measurements, or import them from MacroFactor and Cronometer. You can also move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
 
@@ -84,11 +84,20 @@ Settings has the unit for measurements. Everything is saved in kg and cm, and bo
 
 ## The desktop layout
 
-From 75em wide, which is 1,200 px with the usual text size, the app has a menu on the left. The width is in em so that someone who's made their text very large gets the phone layout, with its single column.
+From 56em wide, which is 896 px with the usual text size, the app has a menu on the left, tables and keyboard shortcuts. That's narrow enough for a window that fills half of a 1920 px screen. From 75em, which is 1,200 px, there's also room for something beside the main thing on a page:
 
-Both layouts have the same pages and components. The three `desktop` files in `src/styles` have nearly all of the difference. `src/app.css` only uses them from that width, and `src/wide.ts` has the same width for the few things that CSS can't do. For example, "Logged days" is a list on a phone and a table on a wide screen. The other files in `src/styles` are for both. Nothing that's been typed is lost when the window changes size.
+| | From 56em | From 75em |
+|---|---|---|
+| Main screen | The target, TDEE and goals are in a row under the graph | They're beside the graph |
+| Logged days | A day opens over the table | A day is open beside the table |
+| Charts | Menus above the graph choose the chart and time | A list of every chart is beside the graph |
+| Day types and breaks | The week has four days in a row | It has all seven |
 
-On a wide screen, "Logged days" has one day open beside the table, in the same form that opens over the page on a phone. If something there isn't saved, it asks before it opens another day. It's still there after a look at another page, until the app is closed.
+The widths are in em so that someone who's made their text very large gets the phone layout, with its single column.
+
+All of these have the same pages and components. The three `desktop` files in `src/styles` have nearly all of the difference. `src/app.css` only uses them from 56em, and what's different below 75em is in `@media (width < 75em)` in them. `src/wide.ts` has the same two widths, as `wide` and `roomBeside`, for the few things that CSS can't do. For example, "Logged days" is a list on a phone and a table from 56em. The other files in `src/styles` are for every width. Nothing that's been typed is lost when the window changes size.
+
+With room beside the table, "Logged days" always has one day open there, in the same form that opens over the page on a phone. If something there isn't saved, it asks before it opens another day. It's still there after a look at another page, until the app is closed. Without that room, clicking a day or pressing Enter opens it over the table, and so does "Go to a date". Closing it goes back to its row.
 
 L goes to today's weight, and 1 to 6 open the pages in the menu. They do nothing while someone's typing, in a dialog, or with Ctrl, Alt or Meta. Settings can turn them off. That's only saved in this browser, so it isn't in backups. In a table or the list of charts, Tab goes to one row, and the arrow keys, Home and End go to the others. "Skip the menu" shows when the keyboard gets to it.
 
@@ -202,7 +211,7 @@ The terminal app doesn't do any of this.
 
 ## Charts and the main screen
 
-The Charts page has weight, TDEE, calories, each macro, fibre, body fat, every measurement, waist to hip, waist to height and BMI. Each can show 1, 2 or 4 weeks, 1, 3 or 6 months, 1 year or everything. It's linked from the main screen and from settings. On a wide screen, it lists every chart with its latest number, or the average of the last 4 weeks for food.
+The Charts page has weight, TDEE, calories, each macro, fibre, body fat, every measurement, waist to hip, waist to height and BMI. Each can show 1, 2 or 4 weeks, 1, 3 or 6 months, 1 year or everything. It's linked from the main screen and from settings. From 75em wide, it lists every chart with its latest number, or the average of the last 4 weeks for food.
 
 "Show as a table" under each graph has the same numbers. The arrow keys move from one day with something on it to the next, and a screen reader says what's there. Breaks are hatched, a likely range has dotted edges, targets are a stepped line and weigh-ins left out of the trend are crosses, so nothing depends on colour. When there are too many days for a bar each, a bar is the average of a few days. The table still has each day.
 

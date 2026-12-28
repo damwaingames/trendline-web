@@ -10,10 +10,10 @@ import type { Model } from "./model";
 import { showKcal, showWeight } from "./numbers";
 import { type Days, NOTHING, type Rename, type Settings } from "./records";
 import ShowMore, { MORE } from "./ShowMore.svelte";
-import { wide } from "./wide";
+import { roomBeside, wide } from "./wide";
 
 type Props = {
-  /** The day beside the table, or in the dialog on a phone. */
+  /** The day beside the table, or in the dialog. */
   editing: Editing;
   days: Days;
   renamed_scales: readonly Rename[];
@@ -30,6 +30,8 @@ let {
   onchanged,
 }: Props = $props();
 const now = today();
+/** Whether a day opens over the table, as there's no room beside it. */
+const opensOver = $derived(wide.current && !roomBeside.current);
 const isTyping = $derived(Object.keys(editing.typed).length > 0);
 // svelte-ignore state_referenced_locally
 if (!isTyping) editing.on = now;
@@ -87,16 +89,23 @@ async function reveal(day: Day) {
 
 // If the window gets too small for the panel, what's typed there carries on in the dialog.
 $effect(() => {
-  if (wide.current) open = null;
+  if (roomBeside.current) open = null;
   else if (isTyping) open ??= "day";
 });
 
 // It can also have moved on to the next day by itself.
 $effect(() => {
-  if (!wide.current) return;
+  if (!roomBeside.current) return;
   const { on } = editing;
   if (all.length && rowOf(on) === -1) reveal(on);
 });
+
+/** It's false if the day beside the table has something to answer first. */
+async function pick(day: Day): Promise<boolean> {
+  if (roomBeside.current) return (await dialog?.go(day)) ?? false;
+  editing.on = day;
+  return true;
+}
 
 async function goTo(event: SubmitEvent) {
   event.preventDefault();
@@ -108,7 +117,8 @@ async function goTo(event: SubmitEvent) {
   }
   status = "";
   await reveal(wanted);
-  if (!wide.current || (await dialog?.go(wanted))) focusRow(rowOf(wanted));
+  if (await pick(wanted)) focusRow(rowOf(wanted));
+  if (opensOver) edit(wanted);
 }
 
 async function showNewer() {
@@ -131,8 +141,15 @@ async function closed(done: string) {
   editing.typed = {};
   status = done;
   await tick();
-  // Its button has gone, so there's nothing for the browser to go back to.
-  if (wasDay && !all.includes(editing.on)) another.focus();
+  if (!wasDay) return;
+  // The table has a row for any day, and they can have moved on to the next one.
+  if (wide.current) {
+    await reveal(editing.on);
+    focusRow(rowOf(editing.on));
+  } else if (!all.includes(editing.on)) {
+    // Its button has gone, so there's nothing for the browser to go back to.
+    another.focus();
+  }
 }
 </script>
 
@@ -184,8 +201,9 @@ async function closed(done: string) {
           units={settings}
           {now}
           on={editing.on}
-          onpick={(day) => dialog?.go(day)}
-          onopen={() => dialog?.focus()}
+          beside={roomBeside.current}
+          onpick={pick}
+          onopen={() => (opensOver ? edit(editing.on) : dialog?.focus())}
         />
       {:else}
         <ul class="days" bind:this={list}>
@@ -219,12 +237,12 @@ async function closed(done: string) {
       <p>Nothing yet.</p>
     {/if}
   </div>
-  {#if wide.current || open || isTyping}
+  {#if roomBeside.current || open || isTyping}
     <DayDialog
       bind:this={dialog}
       bind:editing
       choose={open === "another day"}
-      beside={wide.current}
+      beside={roomBeside.current}
       {days}
       {renamed_scales}
       {settings}

@@ -14,6 +14,7 @@ import type { Model } from "./model";
 import { type Days, NOTHING, type Rename, type Settings } from "./records";
 import { areRenamed } from "./scales";
 import { removeDay, saveDays } from "./storage";
+import { wide } from "./wide";
 
 type Props = {
   editing: Editing;
@@ -86,9 +87,9 @@ $effect.pre(() => {
   renamed = names;
 });
 
-// There's room for everything there.
+// The desktop layout has room for everything, and its table shows it.
 $effect.pre(() => {
-  if (beside && !more) more = true;
+  if (wide.current && !more) more = true;
 });
 
 // It's the same form either way, so changing the window's size doesn't lose anything.
