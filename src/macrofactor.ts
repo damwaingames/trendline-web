@@ -2,7 +2,6 @@
 import { addDays, type Day, isDay, MOST_AHEAD } from "./days";
 import { Problem } from "./files";
 import { type History, readTables, type Table } from "./rows";
-import { BUST_NOTE } from "./sources";
 import { readSheets } from "./spreadsheet";
 import { leaveOut } from "./unfinished";
 
@@ -36,8 +35,9 @@ const NAMES: [RegExp, string][] = [
 ];
 
 /**
- * The body sheet with the names used here. Its bust is a chest and its chest an underbust,
- * unless they've never filled in a bust. Then its chest is the only one they have.
+ * The body sheet with the names used here. trendline's chest is the fullest part, so that's
+ * their bust, and their chest is an underbust. If they've never filled in a bust, their
+ * chest is the only one they have, so it stays as it is.
  */
 function renameBody(rows: Table["rows"]): { rows: Table["rows"]; hasBust: boolean } {
   const [titles, ...rest] = rows;
@@ -69,7 +69,7 @@ export async function readMacroFactor(
       `It has none of the sheets this app reads: ${names.join(", ")}. In MacroFactor, choose More, Data Management, Data Export, then Granular Export. This app can't read a Quick Export.`,
     );
   }
-  const notes: string[] = [];
+  let hasBust = false;
   const tables = sheets.map((sheet) => {
     const { isFood, ...how } = SHEETS[sheet.sheet ?? ""];
     // Food can be planned.
@@ -79,12 +79,10 @@ export async function readMacroFactor(
       last: isFood ? null : addDays(today, MOST_AHEAD),
     };
     if (sheet.sheet !== BODY) return table;
-    const { rows, hasBust } = renameBody(sheet.rows);
-    if (hasBust) {
-      notes.push(BUST_NOTE);
-    }
-    return { ...table, rows };
+    const body = renameBody(sheet.rows);
+    hasBust = body.hasBust;
+    return { ...table, rows: body.rows };
   });
   const history = readTables(tables);
-  return leaveOut({ ...history, notes }, exportedOn(name), today);
+  return leaveOut({ ...history, hasBust }, exportedOn(name), today);
 }

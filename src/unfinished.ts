@@ -32,16 +32,20 @@ export function leaveOut(history: History, exported: Day | null, today: Day): Hi
     if (isEmpty(rest)) days.delete(day);
     else days.set(day, rest);
   }
-  const notes = [...history.notes];
+  const leftOut = [...history.leftOut];
   if (unfinished) {
-    notes.push(
-      `Food from ${named(from)} on is left out, as that day may not have been over when you exported the file. If it was, you can log its calories yourself.`,
-    );
+    leftOut.push({
+      what: `Food from ${named(from)} on`,
+      many: null,
+      why: "that day may not have been over when you exported the file. If it was, you can log its calories yourself",
+    });
   }
   if (zeros) {
-    notes.push(
-      `Food of 0 is left out for ${showCount(zeros, "day")}, as ${zeros === 1 ? "that day" : "those days"} may not have been logged.`,
-    );
+    leftOut.push({
+      what: `Food of 0 on ${showCount(zeros, "day")}`,
+      many: null,
+      why: `${zeros === 1 ? "that day" : "those days"} may not have been logged`,
+    });
   }
-  return { ...history, days, notes };
+  return { ...history, days, leftOut };
 }

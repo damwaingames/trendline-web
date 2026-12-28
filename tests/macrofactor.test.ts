@@ -58,7 +58,7 @@ test("imports what the terminal app reads from the same file", async ({ page }) 
   );
   for (const says of [
     "Food from Fri 13 February 2026 on is left out, as that day may not have been over when you exported the file.",
-    "Food of 0 is left out for 3 days, as those days may not have been logged.",
+    "Food of 0 on 3 days is left out, as those days may not have been logged.",
     "Its Bust is saved as chest, and its Chest as underbust.",
     "39 days are new.",
   ]) {
@@ -92,7 +92,7 @@ test("imports what the terminal app reads from the same file", async ({ page }) 
   await choose(page, sample);
   await expect(
     page.getByText("Everything else in this file is already here. Nothing changed."),
-  ).toContainText("Food of 0 is left out for 3 days");
+  ).toContainText("Food of 0 on 3 days is left out");
   expect(await database(page)).toEqual(after);
 });
 
@@ -366,7 +366,7 @@ test("reads a file with only body metrics, and asks before adding estimates", as
   for (const says of [
     "It has measurements for 2 days",
     "Its Bust is saved as chest, and its Chest as underbust.",
-    "2 estimates by eye are left out, as you chose.",
+    "2 body fat estimates are left out, as you chose.",
   ]) {
     await expect(question(page)).toContainText(says);
   }

@@ -1,27 +1,19 @@
 /** What's in a file that they have to say something about before it can be added. */
 import type { Day } from "./days";
-import { labelOf } from "./describe";
 import { named } from "./files";
 import { showCount, showList } from "./numbers";
 import {
-  type Amount,
   type BodyFat,
   type Days,
-  isEmpty,
   isSameSource,
   isSameSpan,
-  LENGTHS,
+  PARTS,
+  type Side,
   type Source,
   type Span,
   withChange,
 } from "./records";
-import type { History } from "./rows";
-
-/**
- * For apps that have both. Trendline's chest is the fullest part, so that's their bust. If
- * they never fill in a bust, their chest is the only one they have, so it stays as it is.
- */
-export const BUST_NOTE = "Its Bust is saved as chest, and its Chest as underbust.";
+import type { History, LeftOut, Unsided } from "./rows";
 
 /** What the terminal app saves for one of their own estimates. */
 const EYE: Source = { method: "eye", device: "" };
@@ -46,18 +38,10 @@ export function leaveKnown(history: History, here: Days): History {
         (reading) => !isHere(reading, (fat) => isSameSource(fat, EYE)),
       ),
     ),
-    unsided: new Map(
-      [...history.unsided].flatMap(([day, logged]) => {
-        const left = { ...logged };
-        for (const name of LEFT) {
-          const sides = [name, onSide(name, "right")];
-          if (sides.some((side) => here.get(day)?.[side] === left[name])) {
-            delete left[name];
-          }
-        }
-        return isEmpty(left) ? [] : [[day, left]];
-      }),
-    ),
+    unsided: history.unsided.filter(({ day, part, cm }) => {
+      const old = here.get(day);
+      return old?.[`left_${part}_cm`] !== cm && old?.[`right_${part}_cm`] !== cm;
+    }),
   };
 }
 
@@ -77,11 +61,13 @@ export function giveSource(
     chosen.map(([day]) => day),
   );
   if (!source) {
-    const notes = [
-      ...history.notes,
-      `${showCount(chosen.length, "body fat reading")} ${chosen.length === 1 ? "is" : "are"} left out, as you chose.`,
-    ];
-    return { history: { ...history, unsourced, notes } };
+    const leftOut = countLeftOut(
+      history.leftOut,
+      "body fat reading",
+      chosen.length,
+      "you chose",
+    );
+    return { history: { ...history, unsourced, leftOut } };
   }
   for (const [day, span] of chosen) {
     const old = days.get(day);
@@ -97,11 +83,10 @@ export function giveEstimates(history: History, isWanted: boolean): History {
   const { estimates } = history;
   const left = { ...history, estimates: new Map<Day, Span>() };
   if (!isWanted) {
-    const are = estimates.size === 1 ? "is" : "are";
-    const what = showCount(estimates.size, "estimate");
+    const what = "body fat estimate";
     return {
       ...left,
-      notes: [...history.notes, `${what} by eye ${are} left out, as you chose.`],
+      leftOut: countLeftOut(history.leftOut, what, estimates.size, "you chose"),
     };
   }
   const days = new Map(history.days);
@@ -111,46 +96,54 @@ export function giveEstimates(history: History, isWanted: boolean): History {
   return { ...left, days };
 }
 
-const LEFT = LENGTHS.filter((name) => name.startsWith("left_"));
-const onSide = (name: Amount, side: Side) => name.replace("left", side) as Amount;
-export type Side = "left" | "right";
-/** Every size that needs a side. */
-const sizesIn = (unsided: Days) =>
-  [...unsided].flatMap(([day, logged]) =>
-    LEFT.flatMap((name) => {
-      const cm = logged[name] ?? null;
-      return cm === null ? [] : [{ day, name, cm }];
-    }),
-  );
-
 /** Puts every size on one side, or leaves them out if it's null. */
 export function giveSide(history: History, side: Side | null): History {
-  const days = new Map(history.days);
-  const sizes = sizesIn(history.unsided);
-  const notes = [...history.notes];
-  const say = (many: number, why: string) => {
-    if (!many) return;
-    const are = many === 1 ? "is" : "are";
-    notes.push(`${showCount(many, "size")} ${are} left out, as ${why}.`);
-  };
-  if (!side) say(sizes.length, "you chose");
-  let taken = 0;
-  for (const { day, name, cm } of side ? sizes : []) {
-    const to = onSide(name, side as Side);
-    const old = days.get(day);
-    if ((old?.[to] ?? cm) !== cm) taken += 1;
-    else days.set(day, withChange(old, { [to]: cm }));
+  const { unsided } = history;
+  const left = { ...history, unsided: [] };
+  if (!side) {
+    const leftOut = countLeftOut(history.leftOut, "size", unsided.length, "you chose");
+    return { ...left, leftOut };
   }
-  say(taken, `the file has another for the same side and day`);
-  return { ...history, days, unsided: new Map(), notes };
+  const days = new Map(history.days);
+  let { leftOut } = history;
+  for (const { day, part, cm } of unsided) {
+    const name = `${side}_${part}_cm` as const;
+    const old = days.get(day);
+    if ((old?.[name] ?? cm) === cm) days.set(day, withChange(old, { [name]: cm }));
+    else {
+      const why = "the file has another for the same side and day";
+      leftOut = countLeftOut(leftOut, "size", 1, why);
+    }
+  }
+  return { ...left, days, leftOut };
 }
 
-/** "2 sizes, from Mon 5 January 2026 to Tue 6 January 2026, for thigh and upper arm". */
-export function showSizes(unsided: Days): string {
-  const sizes = sizesIn(unsided);
-  const parts = LEFT.filter((name) => sizes.some((size) => size.name === name));
-  const names = parts.map((name) => labelOf(name).replace("left ", ""));
-  return `${showCount(sizes.length, "size")}, ${showWhen(unsided.keys())}, for ${showList(names)}`;
+/** Adds to the count, if some have been left out for the same reason. */
+export function countLeftOut(
+  leftOut: readonly LeftOut[],
+  what: string,
+  many: number,
+  why: string,
+): LeftOut[] {
+  const isSame = (one: LeftOut) => one.what === what && one.why === why;
+  const before = leftOut.find(isSame)?.many ?? 0;
+  return [...leftOut.filter((one) => !isSame(one)), { what, many: before + many, why }];
+}
+
+/** What they might not expect. */
+export const notesOn = ({ leftOut, hasBust }: History): string[] => [
+  ...leftOut.map(({ what, many, why }) => {
+    const all = many === null ? what : showCount(many, what);
+    return `${all} ${many === null || many === 1 ? "is" : "are"} left out, as ${why}.`;
+  }),
+  ...(hasBust ? ["Its Bust is saved as chest, and its Chest as underbust."] : []),
+];
+
+/** "2 sizes, from Mon 5 January 2026 to Tue 6 January 2026, for upper arm and thigh". */
+export function showSizes(unsided: readonly Unsided[]): string {
+  const parts = PARTS.filter((part) => unsided.some((size) => size.part === part));
+  const names = parts.map((part) => part.replace("_", " "));
+  return `${showCount(unsided.length, "size")}, ${showWhen(unsided.map(({ day }) => day))}, for ${showList(names)}`;
 }
 
 /** "from Mon 5 January 2026 to Thu 8 January 2026", or "on" one day. */

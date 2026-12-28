@@ -110,3 +110,32 @@ test("doesn't mix up two readings on one day, and can leave some out", async ({
     { date: date(1), body_fat: [{ method: "dexa", device: "", low: 26, high: 26 }] },
   ]);
 });
+
+test("can leave out two stretches between ones to keep", async ({ page }) => {
+  await begin(page);
+  await openImport(page);
+  await choose(
+    page,
+    "date,weight_kg,body_fat",
+    ...[30, 24, 31].map((fat, day) => `${date(day)},80,${fat}`),
+  );
+  for (const [day, name] of ["Leave them out", "DEXA", "Leave them out"].entries()) {
+    await page.getByRole("radio", { name }).check();
+    if (day < 2) await page.getByLabel("Up to and including").fill(date(day));
+    await press(page, "Next");
+  }
+  await expect(question(page)).toContainText(
+    "2 body fat readings are left out, as you chose.",
+  );
+  await press(page, "Import");
+  await expect(page.getByText("Added 3 days.")).toBeVisible();
+  const day = { weight_kg: 80, kcal: null };
+  expect((await database(page)).days).toEqual([
+    { date: date(0), ...day },
+    {
+      ...{ date: date(1), ...day },
+      body_fat: [{ method: "dexa", device: "", low: 24, high: 24 }],
+    },
+    { date: date(2), ...day },
+  ]);
+});

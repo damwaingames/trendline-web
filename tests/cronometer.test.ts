@@ -44,7 +44,7 @@ test("imports food from Cronometer's daily nutrition, once", async ({ page }) =>
   await expect(question(page)).toContainText(
     "It has calories, macros and fibre for 2 days",
   );
-  await expect(question(page)).toContainText("Food of 0 is left out for 1 day");
+  await expect(question(page)).toContainText("Food of 0 on 1 day is left out");
   await press(page, "Import");
   await expect(page.getByText("Added 2 days.")).toBeVisible();
   const after = await database(page);
@@ -104,7 +104,7 @@ test("leaves out calories from the day the file was made", async ({ page }, info
   await expect(question(page)).toContainText("Food from Sun 25 January 2026 on");
   await choose("lunchtime.csv", on(5));
   await expect(question(page)).toContainText("Food from Sat 10 January 2026 on");
-  await expect(question(page)).toContainText("Food of 0 is left out for 1 day");
+  await expect(question(page)).toContainText("Food of 0 on 1 day is left out");
   await press(page, "Import");
   await expect(page.getByText("Added 1 day.")).toBeVisible();
   expect((await database(page)).days).toEqual([
@@ -316,7 +316,7 @@ test("imports body fat and sizes, and asks what Cronometer doesn't say", async (
   for (const says of [
     "It has weights, body fat and measurements for 3 days",
     "1 other body fat reading is left out, as the app keeps one a day",
-    "1 size is left out, as it isn't in cm or in.",
+    "1 size is left out, as sizes have to be in cm or in.",
     "Its Bust is saved as chest, and its Chest as underbust.",
   ]) {
     await expect(question(page)).toContainText(says);
@@ -338,4 +338,25 @@ test("imports body fat and sizes, and asks what Cronometer doesn't say", async (
     page.getByText("Everything else in this file is already here."),
   ).toBeVisible();
   expect(await database(page)).toEqual(after);
+});
+
+test("keeps a size with a side as well as one without", async ({ page }) => {
+  await begin(page);
+  await openImport(page);
+  await importPicker(page).setInputFiles(
+    csv(
+      lines(
+        "Day,Metric,Unit,Amount",
+        `${date(0)},Thigh Size,cm,60`,
+        `${date(0)},Left Thigh,cm,59`,
+      ),
+    ),
+  );
+  await press(page, "Right");
+  await expect(question(page)).not.toContainText("left out");
+  await press(page, "Import");
+  await expect(page.getByText("Added 1 day.")).toBeVisible();
+  expect((await database(page)).days).toEqual([
+    { date: date(0), ...nothing, left_thigh_cm: 59, right_thigh_cm: 60 },
+  ]);
 });

@@ -12,6 +12,7 @@ import {
   isSameSpan,
   type Logged,
   METHODS,
+  type Part,
   type Source,
   type Span,
   withChange,
@@ -24,10 +25,23 @@ export interface History {
   unsourced: ReadonlyMap<Day, Span>;
   /** Their own estimates from MacroFactor, which are only added if they want them. */
   estimates: ReadonlyMap<Day, Span>;
-  /** Sizes when the file doesn't say which side they're of, as if they were all left. */
-  unsided: Days;
-  /** What they might not expect, such as anything that's left out, and why. */
-  notes: string[];
+  /** Sizes when the file doesn't say which side they're of. */
+  unsided: readonly Unsided[];
+  /** Whether its bust is saved as chest, and its chest as underbust. */
+  hasBust: boolean;
+  leftOut: readonly LeftOut[];
+}
+export interface Unsided {
+  day: Day;
+  part: Part;
+  cm: number;
+}
+/** Something in the file that isn't added. */
+export interface LeftOut {
+  what: string;
+  /** null if `what` says it all. */
+  many: number | null;
+  why: string;
 }
 
 /** A CSV file, or one sheet of a spreadsheet. */
@@ -274,5 +288,5 @@ export function readTables(tables: Table[]): History {
   const unsourced = new Map<Day, Span>();
   const estimates = new Map<Day, Span>();
   for (const table of tables) readTable(table, days, unsourced, estimates);
-  return { days, unsourced, estimates, unsided: new Map(), notes: [] };
+  return { days, unsourced, estimates, unsided: [], hasBust: false, leftOut: [] };
 }

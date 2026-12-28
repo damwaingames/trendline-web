@@ -17,6 +17,7 @@ import {
   giveSide,
   giveSource,
   leaveKnown,
+  notesOn,
   showReadings,
   showSizes,
   showWhen,
@@ -44,18 +45,25 @@ type Asking = {
   /** Why it's asking again, if they've already answered. */
   says: string;
 };
+/** Something with a button for each answer. The last is to leave it out. */
+type Choice = {
+  is: "choosing between";
+  title: string;
+  text: string;
+  answers: { label: string; history: History }[];
+};
 let step = $state.raw<
   | { is: "choosing" }
   /** isBackup is whether it's a file for the backup page. */
   | { is: "wrong"; says: string; isBackup?: boolean }
   /** Something in the file needs an answer first. */
-  | { is: "estimating" | "siding" | "sourcing"; history: History }
+  | Choice
+  | { is: "sourcing"; history: History }
   | Asking
   | { is: "done"; says: string }
 >({ is: "choosing" });
 const asking = $derived(step.is === "asking" ? step : null);
-const estimating = $derived(step.is === "estimating" ? step.history : null);
-const siding = $derived(step.is === "siding" ? step.history : null);
+const choice = $derived(step.is === "choosing between" ? step : null);
 const sourcing = $derived(step.is === "sourcing" ? step.history : null);
 let question = $state<HTMLElement>();
 let done = $state<HTMLElement>();
@@ -63,17 +71,18 @@ let picker: FilePicker;
 
 /** What to know before answering. The trend has the file's numbers wherever they differ. */
 function describe(
-  { days, notes }: History,
+  history: History,
   { added, filled, different, theirs }: Merge,
   trend: TrendDay[],
 ): string[] {
+  const { days } = history;
   const left = trend.filter(({ left_out }) => left_out).length;
   const much = [...theirs.values()].filter(
     ({ kcal }) => kcal != null && model.unlikelyFood(kcal),
   ).length;
   return [
     `It has ${showList(kindsIn(days.values()))} for ${showCount(days.size, "day")}, ${showWhen(days.keys())}.`,
-    ...notes,
+    ...notesOn(history),
     added.size > 0 &&
       `${showCount(added.size, "day")} ${added.size === 1 ? "is" : "are"} new.`,
     filled.size > 0 &&
@@ -92,10 +101,16 @@ function describe(
 function ask(history: History, says = ""): typeof step {
   const changes = merge(saved.days, history.days);
   if (!changes.theirs.size) {
-    const { notes, days } = history;
-    const all = notes.length ? "Everything else" : "Everything";
-    const known = days.size ? [`${all} in this file is already here.`] : [];
-    return { is: "done", says: [...notes, ...known, "Nothing changed."].join(" ") };
+    let known = "Everything in this file is already here.";
+    if (history.leftOut.length) {
+      known = history.days.size
+        ? "Everything else in this file is already here."
+        : "There's nothing else in it to add.";
+    }
+    return {
+      is: "done",
+      says: [...notesOn(history), known, "Nothing changed."].join(" "),
+    };
   }
   const tryWith = (some: Changes) =>
     tryTrend(
@@ -113,9 +128,31 @@ function ask(history: History, says = ""): typeof step {
 
 /** The next thing to ask about a file, until there's nothing left but adding it. */
 function next(history: History): typeof step {
-  if (history.estimates.size) return { is: "estimating", history };
-  if (history.unsided.size) return { is: "siding", history };
-  return history.unsourced.size ? { is: "sourcing", history } : ask(history);
+  const { estimates, unsided, unsourced } = history;
+  if (estimates.size) {
+    return {
+      is: "choosing between",
+      title: "Add your body fat estimates?",
+      text: `It has ${showReadings(estimates, "body fat estimate")}, that you made by eye in MacroFactor. When this app has targets for protein, fat and carbs, these can change them.`,
+      answers: [
+        { label: "Add them", history: giveEstimates(history, true) },
+        { label: "Leave them out", history: giveEstimates(history, false) },
+      ],
+    };
+  }
+  if (unsided.length) {
+    return {
+      is: "choosing between",
+      title: "Which side were these?",
+      text: `It has ${showSizes(unsided)}. The file doesn't say which side they're of, and this app keeps left and right apart.`,
+      answers: [
+        { label: "Left", history: giveSide(history, "left") },
+        { label: "Right", history: giveSide(history, "right") },
+        { label: "Leave them out", history: giveSide(history, null) },
+      ],
+    };
+  }
+  return unsourced.size ? { is: "sourcing", history } : ask(history);
 }
 
 const lastScale = $derived(
@@ -238,7 +275,7 @@ async function cancel() {
       {/if}
     {/snippet}
   </FilePicker>
-  {#if estimating || siding || sourcing || asking}
+  {#if choice || sourcing || asking}
     {#key step}
       <section
         class="question"
@@ -246,57 +283,32 @@ async function cancel() {
         tabindex="-1"
         bind:this={question}
       >
-        {#if estimating}
+        {#if choice}
           <div id="{id}-question">
-            <p><strong>Add your body fat estimates?</strong></p>
-            <p>
-              It has {showReadings(estimating.estimates, "body fat estimate")}, that you
-              made by eye in MacroFactor. When this app has targets for protein, fat and
-              carbs, these can change them.
-            </p>
+            <p><strong>{choice.title}</strong></p>
+            <p>{choice.text}</p>
           </div>
           <div class="buttons">
-            <button
-              type="button"
-              onclick={() => go(next(giveEstimates(estimating, true)))}
-            >
-              Add them
-            </button>
-            <button
-              type="button"
-              class="quiet"
-              onclick={() => go(next(giveEstimates(estimating, false)))}
-            >
-              Leave them out
-            </button>
-            <button type="button" class="quiet" onclick={cancel}>Cancel</button>
-          </div>
-        {:else if siding}
-          <div id="{id}-question">
-            <p><strong>Which side were these?</strong></p>
-            <p>
-              It has {showSizes(siding.unsided)}. The file doesn't say which side
-              they're of, and this app keeps left and right apart.
-            </p>
-          </div>
-          <div class="buttons">
-            <button type="button" onclick={() => go(next(giveSide(siding, "left")))}>
-              Left
-            </button>
-            <button type="button" onclick={() => go(next(giveSide(siding, "right")))}>
-              Right
-            </button>
-            <button
-              type="button"
-              class="quiet"
-              onclick={() => go(next(giveSide(siding, null)))}
-            >
-              Leave them out
-            </button>
+            {#each choice.answers as { label, history }, n (label)}
+              <button
+                type="button"
+                class={{ quiet: n === choice.answers.length - 1 }}
+                onclick={() => go(next(history))}
+              >
+                {label}
+              </button>
+            {/each}
             <button type="button" class="quiet" onclick={cancel}>Cancel</button>
           </div>
         {:else if sourcing}
-          <p id="{id}-question"><strong>Where did this body fat come from?</strong></p>
+          <div id="{id}-question">
+            <p><strong>Where did this body fat come from?</strong></p>
+            <p>
+              The file has {showReadings(sourcing.unsourced)}, and doesn't say where
+              they came from. It matters, as a DEXA, a scale and an estimate can be a
+              long way apart.
+            </p>
+          </div>
           <SourceForm
             readings={sourcing.unsourced}
             device={lastScale}

@@ -51,6 +51,18 @@ export const LENGTHS = [
 export const AMOUNTS = ["weight_kg", ...FOOD, ...LENGTHS] as const;
 export type Amount = (typeof AMOUNTS)[number];
 
+/** Each of these has a left and a right. */
+export const PARTS = [
+  "upper_arm",
+  "forearm",
+  "wrist",
+  "thigh",
+  "calf",
+  "ankle",
+] as const;
+export type Part = (typeof PARTS)[number];
+export type Side = "left" | "right";
+
 export const METHODS = ["dexa", "eye", "scale"] as const;
 /** Where a body fat reading came from. A day can have one from each. */
 export interface Source {

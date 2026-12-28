@@ -190,7 +190,7 @@ test("asks about body fat with only a keyboard, and announces what's wrong", asy
   );
   const next = page.getByRole("button", { name: "Next" });
   await expect(
-    page.getByRole("region", { name: "Where did this body fat come from?" }),
+    page.getByRole("region", { name: /^Where did .* 2 readings, from Fri 2 January/ }),
   ).toBeFocused();
   await next.press("Enter");
   await expect(announced(page)).toHaveText(await problems(page).innerText());
@@ -204,5 +204,5 @@ test("asks about body fat with only a keyboard, and announces what's wrong", asy
   await expect(announced(page)).toHaveText(await problems(page).innerText());
   await until.fill(date(-1));
   await until.press("Enter");
-  await expect(page.getByRole("region", { name: "Import this file?" })).toBeFocused();
+  await expect(page.getByRole("region", { name: /^Import this file/ })).toBeFocused();
 });

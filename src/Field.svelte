@@ -2,11 +2,16 @@
 type Props = {
   label: string;
   value: string;
-  suffix: string;
+  suffix?: string;
   hint?: string;
   /** It goes once they type, so that the same thing is announced if it's still wrong. */
   problem?: string;
+  /** What to type. It's a decimal unless it says. */
   whole?: boolean;
+  type?: "text" | "date";
+  /** The first and last dates to offer. */
+  min?: string;
+  max?: string;
 };
 let {
   label,
@@ -15,6 +20,9 @@ let {
   hint,
   problem = $bindable(),
   whole = false,
+  type,
+  min,
+  max,
 }: Props = $props();
 const id = $props.id();
 </script>
@@ -27,19 +35,23 @@ const id = $props.id();
   <div class="box">
     <input
       {id}
-      type="text"
-      inputmode={whole ? "numeric" : "decimal"}
+      type={type ?? "text"}
+      {min}
+      {max}
+      inputmode={type ? undefined : whole ? "numeric" : "decimal"}
       autocomplete="off"
       bind:value
       oninput={() => {
         problem = undefined;
       }}
       aria-invalid={problem ? "true" : undefined}
-      aria-describedby="{id}-suffix {hint ? `${id}-hint` : ""} {problem
-        ? `${id}-problem`
-        : ""}"
+      aria-describedby="{suffix ? `${id}-suffix` : ""} {hint
+        ? `${id}-hint`
+        : ""} {problem ? `${id}-problem` : ""}"
     >
-    <span id="{id}-suffix">{suffix}</span>
+    {#if suffix}
+      <span id="{id}-suffix">{suffix}</span>
+    {/if}
   </div>
   <p class="problem" id="{id}-problem" role="status">{problem}</p>
 </div>

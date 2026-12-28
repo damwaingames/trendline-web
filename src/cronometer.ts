@@ -1,9 +1,16 @@
 /** The CSV files from Cronometer's "Export Data". */
 import { addDays, type Day, MOST_AHEAD } from "./days";
 import { Problem, quoted } from "./files";
-import { showCount } from "./numbers";
-import { type History, isAmountName, nameOf, readTables, type Table } from "./rows";
-import { BUST_NOTE } from "./sources";
+import { PARTS, type Part } from "./records";
+import {
+  type History,
+  isAmountName,
+  type LeftOut,
+  nameOf,
+  readTables,
+  type Table,
+} from "./rows";
+import { countLeftOut } from "./sources";
 import { leaveOut } from "./unfinished";
 
 type Rows = Table["rows"];
@@ -83,7 +90,8 @@ function minutesOf(cell: string): number {
   return hours * 60 + Number(minute);
 }
 
-const PARTS = new Map([
+/** Its names for what this app calls something else. */
+const RENAMED = new Map([
   ["hips", "hip"],
   ["bicep", "upper_arm"],
   ["biceps", "upper_arm"],
@@ -102,28 +110,25 @@ const LENGTH_UNITS = new Map([
 const isBust = (metric: string) => /^bust\b/i.test(metric);
 
 interface Metric {
-  /** Without its unit, such as "weight", "body_fat" or "waist". */
+  /** Without its unit, such as "weight", "body_fat", "waist" or "left_thigh". */
   name: string;
   what: "weight" | "body fat reading" | "size";
-  /** Its thighs, arms, calves and wrists could be either side, so `name` is a guess. */
-  isUnsided: boolean;
+  /** For a thigh that could be either side, `name` is left_thigh and this is thigh. */
+  unsided?: Part;
 }
 
 /** What one of its metrics is here, or null if the app doesn't keep it. */
 function readMetric(metric: string, hasBust: boolean): Metric | null {
   const plain = nameOf(metric);
-  if (plain === "weight") return { name: plain, what: "weight", isUnsided: false };
-  if (plain === "body_fat") {
-    return { name: plain, what: "body fat reading", isUnsided: false };
-  }
+  if (plain === "weight") return { name: plain, what: "weight" };
+  if (plain === "body_fat") return { name: plain, what: "body fat reading" };
   // People can add their own, so these can have a side.
   const [, side = "", part = ""] =
     /^(left_|right_)?(.+?)(?:_(?:size|measurement|circumference))?$/.exec(plain) ?? [];
-  const name = side + ((hasBust && CHESTS.get(part)) || (PARTS.get(part) ?? part));
-  if (isAmountName(`${name}_cm`)) return { name, what: "size", isUnsided: false };
-  return isAmountName(`left_${name}_cm`)
-    ? { name: `left_${name}`, what: "size", isUnsided: true }
-    : null;
+  const name = side + ((hasBust && CHESTS.get(part)) || (RENAMED.get(part) ?? part));
+  if (isAmountName(`${name}_cm`)) return { name, what: "size" };
+  const unsided = PARTS.find((one) => one === name);
+  return unsided ? { name: `left_${name}`, what: "size", unsided } : null;
 }
 
 /** The column it would be in one of trendline's files, or null if its unit won't do. */
@@ -139,19 +144,13 @@ function columnFor({ name, what }: Metric, unit: string, row: number): string | 
   );
 }
 
-const count = (counts: Map<string, number>, what: string) =>
-  counts.set(what, (counts.get(what) ?? 0) + 1);
+const WHY_ONE =
+  "the app keeps one a day: the earliest, or the first in the file if there are no times";
 
 function readBiometrics(titles: string[], rows: Rows, today: Day): History {
-  type Kept = {
-    row: Rows[number];
-    column: string;
-    isUnsided: boolean;
-    minutes: number;
-  };
+  type Kept = Metric & { row: Rows[number]; column: string; minutes: number };
   const kept = new Map<string, Kept>();
-  const others = new Map<string, number>();
-  const wrongUnits = new Map<string, number>();
+  let leftOut: readonly LeftOut[] = [];
   const cell = ({ cells }: Rows[number], title: string) =>
     cells[titles.indexOf(title)] ?? "";
   const filled = rows.filter((row) => cell(row, "Amount"));
@@ -159,48 +158,43 @@ function readBiometrics(titles: string[], rows: Rows, today: Day): History {
   for (const row of filled) {
     const metric = readMetric(cell(row, "Metric"), hasBust);
     if (!metric) continue;
+    const { name, what, unsided } = metric;
     const column = columnFor(metric, cell(row, "Unit"), row.number);
     if (!column) {
-      count(wrongUnits, metric.what);
+      const why =
+        what === "size" ? "sizes have to be in cm or in" : "body fat has to be in %";
+      leftOut = countLeftOut(leftOut, what, 1, why);
       continue;
     }
     const minutes = minutesOf(cell(row, "Time"));
-    const key = `${toDay(cell(row, "Day"))} ${metric.name}`;
+    const key = `${toDay(cell(row, "Day"))} ${unsided ?? name}`;
     const before = kept.get(key);
-    if (before) count(others, metric.what);
+    if (before) leftOut = countLeftOut(leftOut, `other ${what}`, 1, WHY_ONE);
     if (!before || minutes < before.minutes) {
-      kept.set(key, { row, column, isUnsided: metric.isUnsided, minutes });
+      kept.set(key, { ...metric, row, column, minutes });
     }
   }
 
-  const read = (isUnsided: boolean) => {
-    const found = [...kept.values()].filter((one) => one.isUnsided === isUnsided);
-    const columns = [...new Set(found.map(({ column }) => column))];
-    return readTables(
-      columns.map((column) =>
-        pick(
-          titles,
-          found.filter((one) => one.column === column).map(({ row }) => row),
-          { Day: "date", Amount: column },
-          addDays(today, MOST_AHEAD),
-        ),
+  const all = [...kept.values()];
+  const tables = (found: Kept[]) =>
+    [...new Set(found.map(({ column }) => column))].map((column) =>
+      pick(
+        titles,
+        found.filter((one) => one.column === column).map(({ row }) => row),
+        { Day: "date", Amount: column },
+        addDays(today, MOST_AHEAD),
       ),
     );
-  };
-  const notes: string[] = [];
-  for (const [what, many] of others) {
-    notes.push(
-      `${showCount(many, `other ${what}`)} ${many === 1 ? "is" : "are"} left out, as the app keeps one a day: the earliest, or the first in the file if there are no times.`,
-    );
-  }
-  for (const [what, many] of wrongUnits) {
-    const needed = what === "size" ? "in cm or in" : "a percentage";
-    notes.push(
-      `${showCount(many, what)} ${many === 1 ? "is left out, as it isn't" : "are left out, as they aren't"} ${needed}.`,
-    );
-  }
-  if (hasBust) notes.push(BUST_NOTE);
-  return { ...read(false), unsided: read(true).days, notes };
+  const unsided = PARTS.flatMap((part) => {
+    const { days } = readTables(tables(all.filter((one) => one.unsided === part)));
+    return [...days].map(([day, size]) => ({
+      day,
+      part,
+      cm: size[`left_${part}_cm`] ?? 0,
+    }));
+  });
+  const sided = readTables(tables(all.filter((one) => !one.unsided)));
+  return { ...sided, unsided, hasBust, leftOut };
 }
 
 /**

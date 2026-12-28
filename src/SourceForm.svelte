@@ -2,9 +2,9 @@
 import { tick } from "svelte";
 import Choices from "./Choices.svelte";
 import { type Day, isDay } from "./days";
+import Field from "./Field.svelte";
 import { named } from "./files";
 import type { METHODS, Source, Span } from "./records";
-import { showReadings } from "./sources";
 
 type Props = {
   readings: ReadonlyMap<Day, Span>;
@@ -15,7 +15,6 @@ type Props = {
   oncancel: () => void;
 };
 let { readings, device, onanswer, oncancel }: Props = $props();
-const id = $props.id();
 
 // It's made again for each stretch, so these only need to be right at first.
 // svelte-ignore state_referenced_locally
@@ -50,10 +49,6 @@ async function submit(event: SubmitEvent) {
 }
 </script>
 
-<p>
-  The file has {showReadings(readings)}, and doesn't say where they came from. It
-  matters, as a DEXA, a scale and an estimate can be a long way apart.
-</p>
 <form bind:this={form} onsubmit={submit} novalidate>
   <Choices
     label={dates.length === 1 ? "What was it?" : "What were they?"}
@@ -67,54 +62,24 @@ async function submit(event: SubmitEvent) {
     bind:problem={problems.method}
   />
   {#if method === "scale"}
-    <div class={["field", { wrong: problems.scale }]}>
-      <label for="{id}-scale">Which scale, and which mode?</label>
-      <p class="hint" id="{id}-scale-hint">
-        Each name is kept apart. Use a new one if it was reset or its mode changed.
-      </p>
-      <div class="box">
-        <input
-          id="{id}-scale"
-          type="text"
-          autocomplete="off"
-          bind:value={scale}
-          oninput={() => {
-            problems.scale = undefined;
-          }}
-          aria-invalid={problems.scale ? "true" : undefined}
-          aria-describedby="{id}-scale-hint {problems.scale
-            ? `${id}-scale-problem`
-            : ""}"
-        >
-      </div>
-      <p class="problem" id="{id}-scale-problem" role="status">{problems.scale}</p>
-    </div>
+    <Field
+      label="Which scale, and which mode?"
+      type="text"
+      hint="Each name is kept apart. Use a new one if it was reset or its mode changed."
+      bind:problem={problems.scale}
+      bind:value={scale}
+    />
   {/if}
   {#if first !== last}
-    <div class={["field", { wrong: problems.until }]}>
-      <label for="{id}-until">Up to and including</label>
-      <p class="hint" id="{id}-until-hint">
-        If they weren't all from the same place, choose the last day that this was true.
-        You're asked about the rest next.
-      </p>
-      <div class="box">
-        <input
-          id="{id}-until"
-          type="date"
-          min={first}
-          max={last}
-          bind:value={until}
-          oninput={() => {
-            problems.until = undefined;
-          }}
-          aria-invalid={problems.until ? "true" : undefined}
-          aria-describedby="{id}-until-hint {problems.until
-            ? `${id}-until-problem`
-            : ""}"
-        >
-      </div>
-      <p class="problem" id="{id}-until-problem" role="status">{problems.until}</p>
-    </div>
+    <Field
+      label="Up to and including"
+      type="date"
+      min={first}
+      max={last}
+      hint="If they weren't all from the same place, choose the last day that this was true. You're asked about the rest next."
+      bind:problem={problems.until}
+      bind:value={until}
+    />
   {/if}
   <div class="buttons">
     <button type="submit">Next</button>
