@@ -509,9 +509,10 @@ test.describe("in half of a screen", () => {
   test.use({ viewport: { width: 942, height: 940 } });
 
   // Eight weeks isn't long enough for a break to be suggested.
-  for (const [what, days] of [
-    ["nothing to answer", losing.slice(60)],
-    ["a break due", losing],
+  for (const [what, days, unit, accepted] of [
+    ["nothing to answer", losing.slice(60), "kg", 0],
+    ["a break due", losing, "kg", 0],
+    ["a new target, in lb", losing.slice(60), "lb", -7],
   ] as const) {
     test(`has the menu, and the main things without scrolling, with ${what}`, async ({
       page,
@@ -520,10 +521,12 @@ test.describe("in half of a screen", () => {
       await restore(page, {
         ...{ app: "trendline", format: 9, made: date(0), days },
         settings: {
-          ...{ unit: "kg", length_unit: "cm", guess_kcal: null, plan: own },
-          ...{ ...untouched, goals, macros },
+          ...{ unit, length_unit: "cm", guess_kcal: null, plan: own },
+          ...{ ...untouched, goals, macros: accepted ? untouched.macros : macros },
         },
-        weeks: [{ ...week(date(0)), fibre_g: 30, macros: { ...based, protein } }],
+        weeks: [
+          { ...week(date(accepted)), fibre_g: 30, macros: { ...based, protein } },
+        ],
         ...{ calendar: noCalendar, renamed_scales: [], home: ["weight"] },
       });
       await expect(menu(page).locator("[aria-current]")).toHaveText(/Home/);
@@ -536,6 +539,13 @@ test.describe("in half of a screen", () => {
         await expect(each.locator(".figure")).toBeInViewport({ ratio: 1 });
       const graph = await card(page, "Trend weight").boundingBox();
       expect(graph?.width).toBeGreaterThan(600);
+      const number = card(page, "Trend weight").locator(".figure");
+      const [whole, unitBox] = await Promise.all(
+        [number, number.locator("span")].map((each) => each.boundingBox()),
+      );
+      expect(whole?.height, "the unit is beside the number").toBeLessThan(
+        3 * (unitBox?.height ?? 0),
+      );
       const boxes = await Promise.all(below.map((each) => each.boundingBox()));
       for (const [n, box] of boxes.entries()) {
         expect(box?.y).toBe(boxes[0]?.y);
@@ -624,7 +634,8 @@ test.describe("in half of a screen", () => {
         }
         const tooWide = await page.evaluate(() =>
           [document.documentElement, ...document.querySelectorAll("main *")]
-            .filter((each) => !each.closest(".plot, .unseen, .widest"))
+            // Firefox counts the space that a file's name could need.
+            .filter((each) => !each.closest(".plot, .unseen, .widest, [type=file]"))
             .filter(
               (each) => each.clientWidth && each.scrollWidth > each.clientWidth + 1,
             )

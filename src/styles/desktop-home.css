@@ -235,7 +235,7 @@
 }
 
 /* With no room beside the graph, the rest is in a row under it. The graph's height leaves
-   enough for the top of that row, unless there's something to answer first. */
+   enough for the top of that row, unless there's a lot to answer first. */
 @media (width < 75em) {
   .front,
   .front.peeks {
@@ -269,13 +269,18 @@
     grid-column: 1;
   }
 
+  /* So that a weight of 100 or more keeps its unit beside it. */
+  .large .spans button {
+    padding-inline: 0.625rem;
+  }
+
   .first .plot {
     flex: none;
     height: clamp(12rem, calc(100dvh - 42rem), 26rem);
   }
 
   .front:has(> :is(.offer, .question)) .first .plot {
-    height: 12rem;
+    height: 8rem;
   }
 
   .beside {
