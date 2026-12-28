@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
-import { planOn, weeksSinceBreak } from "./calendar";
+import { isBreak, planOn, weeksSinceBreak } from "./calendar";
 import type { About } from "./charts";
 import { showDay } from "./days";
 import { type Extra, nameOf, rateOf, unloggedIn } from "./home";
@@ -29,7 +29,9 @@ const aim = $derived(
 const change = $derived(findChange(targets, about.records.weeks, now));
 const reasons = $derived(change ? whyChanged(change, calendar) : []);
 const by = $derived(change ? change.week.kcal - change.before.kcal : 0);
-const weeks_since = $derived(weeksSinceBreak(calendar, now));
+const weeks_since = $derived(
+  isBreak(calendar, now) ? null : weeksSinceBreak(calendar, now),
+);
 const missing = $derived(
   Object.entries(unloggedIn(days, now))
     .filter(([, count]) => count)

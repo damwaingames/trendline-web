@@ -299,9 +299,10 @@ async function checkReport(page: Page, { settings, report, calendar, day }: Pers
   const since = /^(\d+ weeks?) since the last$/.exec(said)?.[1];
   if (!isOurs) await expect(breaks).toContainText("Your care team sets your target");
   else if (since) await expect(breaks).toContainText(`${since} since your last break`);
-  else if (said.startsWith("On one"))
+  else if (said.startsWith("On one")) {
     await expect(breaks).toContainText("on a break until");
-  else if (said === "None so far") {
+    await expect(breaks).not.toContainText("since your last");
+  } else if (said === "None so far") {
     await expect(breaks).toContainText("You haven't had or planned a break");
   }
   const due = /after (\d+) weeks/.exec(next ?? said)?.[1];

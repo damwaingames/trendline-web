@@ -1,6 +1,6 @@
 /** What made a week's target different from the one before it. */
 import { daysAhead } from "./basis";
-import { weekdayOf } from "./calendar";
+import { isBreak, weekdayOf } from "./calendar";
 import type { Day } from "./days";
 import { tdeeOf } from "./model";
 import { round, showKcal } from "./numbers";
@@ -65,14 +65,12 @@ function isSharedDifferently(old: Week, week: Week): boolean {
 }
 
 /** Each thing that made it different. It's empty if nothing did. */
-export function whyChanged({ week, before }: Change, { breaks }: Calendar): string[] {
-  const isBreak = (day: Day) =>
-    breaks.some(({ first, last }) => first <= day && day <= last);
+export function whyChanged({ week, before }: Change, calendar: Calendar): string[] {
   const found: string[] = [];
   const isSameGoal = before.goal === week.goal;
   if (!isSameGoal) {
-    if (isBreak(week.since)) found.push("Your break started.");
-    else if (isBreak(before.since)) found.push("Your break ended.");
+    if (isBreak(calendar, week.since)) found.push("Your break started.");
+    else if (isBreak(calendar, before.since)) found.push("Your break ended.");
     else found.push(`Your goal is now to ${GOALS[week.goal]}.`);
   }
   if (before.goal !== "stay" && week.goal !== "stay" && before.rate !== week.rate) {
