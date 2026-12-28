@@ -75,6 +75,10 @@ async function refresh() {
   try {
     const before = saved;
     saved = await readAll();
+    // It was typed over the old ones, so it could undo a backup's or another tab's.
+    if (JSON.stringify(before?.settings) !== JSON.stringify(saved.settings)) {
+      settingUp = undefined;
+    }
     if (before?.settings && saved.settings) {
       const renames = renamesSince(before.renamed_scales, saved.renamed_scales);
       for (const each of [typed, editing.typed]) {
@@ -267,7 +271,6 @@ start();
       onchanged={refresh}
       onrestored={() => {
         confirming = null;
-        settingUp = undefined;
       }}
     />
   {:else if page === "import" && saved.settings}

@@ -342,24 +342,22 @@ main:is([data-page="body"], [data-page="plan"]) > .card:first-child {
   gap: 0.5rem;
 }
 
-.seven li {
+/* Every day shares these rows, so the calories line up if only some dates wrap. */
+.seven li,
+.seven :is(button, .row) {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
   margin: 0;
 }
 
 .seven :is(button, .row) {
-  flex-direction: column;
-  flex-wrap: nowrap;
   align-items: start;
-  justify-content: start;
-  height: 100%;
+  align-content: start;
   padding: 0.75rem;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-}
-
-/* So that the calories line up, whether there's a day type under them or not. */
-.seven .day {
-  flex: none;
 }
 
 .seven button:hover {
@@ -367,7 +365,6 @@ main:is([data-page="body"], [data-page="plan"]) > .card:first-child {
 }
 
 .seven span {
-  flex: none;
   text-align: left;
 }
 

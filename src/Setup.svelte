@@ -1,8 +1,6 @@
 <script module lang="ts">
 /** What's typed in the form, for when they come back to it. */
 export interface TypedSettings {
-  /** The settings it was typed over, as it's no use for any others. */
-  over: string;
   unit: Unit;
   length_unit: LengthUnit;
   weight: string;
@@ -59,8 +57,8 @@ let { settings, latest_kg, kept = $bindable(), onsaved }: Props = $props();
 const old = settings;
 const own = old?.plan.kind === "own" ? old.plan : null;
 
-const over = JSON.stringify(old);
-const back = kept?.over === over ? kept : null;
+// svelte-ignore state_referenced_locally
+const back = kept;
 
 let unit = $state<Unit>(back?.unit ?? old?.unit ?? "kg");
 let length_unit = $state<LengthUnit>(back?.length_unit ?? old?.length_unit ?? "cm");
@@ -81,11 +79,11 @@ type Name = "weight" | "guess" | "target";
 let problems = $state<PlanProblems & Partial<Record<Name, string>>>({});
 let failed = $state("");
 let form: HTMLFormElement;
-let isTyping = $state(back !== null);
+let isTyping = $state(back !== undefined);
 $effect(() => (isTyping ? hold() : undefined));
 onDestroy(() => {
   const now = { unit, length_unit, weight, typed, guess, supervised, extras, target };
-  kept = isTyping ? { over, ...$state.snapshot(now) } : undefined;
+  kept = isTyping ? $state.snapshot(now) : undefined;
 });
 
 const kg = $derived.by(() => {
