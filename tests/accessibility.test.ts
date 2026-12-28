@@ -2,12 +2,15 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   begin,
   card,
+  csv,
   date,
   dialog,
   download,
+  importPicker,
   on,
   openBackup,
   openDays,
+  openImport,
   problems,
   setUp,
   weight,
@@ -175,4 +178,31 @@ test("has a different title in the browser for each page", async ({ page }) => {
     titles.add(heading);
   }
   expect(titles.size).toBe(5);
+});
+
+test("asks about body fat with only a keyboard, and announces what's wrong", async ({
+  page,
+}) => {
+  await begin(page);
+  await openImport(page);
+  await importPicker(page).setInputFiles(
+    csv(`date,body_fat\n${date(-3)},30\n${date(-1)},31`),
+  );
+  const next = page.getByRole("button", { name: "Next" });
+  await expect(
+    page.getByRole("region", { name: /^Where did .* 2 readings, from Fri 2 January/ }),
+  ).toBeFocused();
+  await next.press("Enter");
+  await expect(announced(page)).toHaveText(await problems(page).innerText());
+  await expect(page.getByRole("radio", { name: "A scale" })).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(announced(page)).toHaveCount(0);
+  const until = page.getByLabel("Up to and including");
+  await until.fill(date(-4));
+  await until.press("Enter");
+  await expect(until).toBeFocused();
+  await expect(announced(page)).toHaveText(await problems(page).innerText());
+  await until.fill(date(-1));
+  await until.press("Enter");
+  await expect(page.getByRole("region", { name: /^Import this file/ })).toBeFocused();
 });

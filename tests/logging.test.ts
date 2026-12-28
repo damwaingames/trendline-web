@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  begin,
   calories,
   comeBack,
   database,
@@ -380,4 +381,55 @@ test("counts days across a clock change", async ({ page }) => {
   await setUp(page);
   await expect(page.getByText("Weight today, Mon 30 March")).toBeVisible();
   await expect(page.getByText("Calories yesterday, Sun 29 March")).toBeVisible();
+});
+
+const full = {
+  date: "2026-01-03",
+  weight_kg: 80.4,
+  kcal: 2100,
+  protein_g: 120.5,
+  fibre_g: 0,
+  waist_cm: 88.9,
+  left_upper_arm_cm: 31.5,
+  body_fat: [
+    { method: "eye", device: "", low: 28, high: 32 },
+    { method: "scale", device: "Bathroom", low: 31.4, high: 31.4 },
+  ],
+};
+
+test("shows everything on a day, and keeps it when only its weight and calories go", async ({
+  page,
+}) => {
+  await begin(page, [full]);
+  await openDays(page);
+  const row = logged(page).getByRole("button");
+  await expect(row).toHaveText(
+    /80\.4 kg\s*2,100 kcal\s*121 g protein, 0 g fibre\s*28 to 32%, 31\.4% body fat\s*2 measurements/,
+  );
+  await row.click();
+  await expect(dialog(page).getByRole("term")).toHaveText([
+    "Protein",
+    "Fibre",
+    "Body fat (your estimate)",
+    "Body fat (scale, Bathroom)",
+    "Waist",
+    "Left upper arm",
+  ]);
+  await expect(dialog(page).getByRole("definition")).toHaveText([
+    ...["120.5 g", "0 g", "28 to 32%", "31.4%", "88.9 cm", "31.5 cm"],
+  ]);
+  await dialog(page).getByLabel("Weight").fill("");
+  await dialog(page).getByLabel("Calories").fill("");
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog(page)).toBeHidden();
+  expect((await database(page)).days).toEqual([
+    { ...full, weight_kg: null, kcal: null },
+  ]);
+
+  await row.click();
+  await dialog(page).getByRole("button", { name: "Remove" }).click();
+  await expect(dialog(page)).toContainText("Remove everything logged for");
+  await dialog(page).getByRole("button", { name: "Remove" }).click();
+  await expect(dialog(page)).toBeHidden();
+  expect((await database(page)).days).toEqual([]);
 });

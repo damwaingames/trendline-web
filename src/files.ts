@@ -2,10 +2,12 @@
 import { type Day, showDay } from "./days";
 
 /**
- * Logging every day since 1950 takes about half of this in the app's own files. One of
- * Cronometer's with a row for each meal reaches it sooner.
+ * Logging weight and calories every day since 1950 takes about half of what an import can
+ * have. One of Cronometer's with a row for each meal reaches it sooner. A backup can have
+ * more, as it takes up to four times the space for the same entries, and nobody should
+ * have one that's too big to restore.
  */
-export const MOST_MB = 10;
+export const MOST_MB = { backup: 50, import: 10 };
 
 /** What's wrong with a file, for whoever chose it. */
 export class Problem extends Error {}
@@ -62,7 +64,8 @@ export async function readFile<Found>(
   page: Page,
   read: (text: string, bytes: ArrayBuffer) => Found | Promise<Found>,
 ): Promise<{ found: Found } | { problem: string; page?: Page }> {
-  const isTooBig = file.size > MOST_MB * 1_000_000;
+  const most = MOST_MB[page];
+  const isTooBig = file.size > most * 1_000_000;
   let bytes: ArrayBuffer;
   try {
     bytes = await (isTooBig ? file.slice(0, START) : file).arrayBuffer();
@@ -72,7 +75,7 @@ export async function readFile<Found>(
   const text = new TextDecoder().decode(bytes);
   try {
     if (isTooBig) {
-      throw new Problem(`It's over ${MOST_MB} MB, which is ${TOO_BIG[page]}`);
+      throw new Problem(`It's over ${most} MB, which is ${TOO_BIG[page]}`);
     }
     return { found: await read(text, bytes) };
   } catch (error) {

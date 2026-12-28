@@ -17,7 +17,7 @@ test("saves setup, with weight in kg whichever unit they use", async ({ page }) 
   await openDays(page);
   await expect(logged(page)).toHaveText(/Mon 5 January\s*180.0 lb/);
   const { version, days, settings } = await database(page);
-  expect(version).toBe(2);
+  expect(version).toBe(3);
   expect(days).toEqual([
     { date: "2026-01-05", weight_kg: 180 * 0.45359237, kcal: null },
   ]);

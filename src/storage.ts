@@ -6,14 +6,14 @@ import {
   isEmpty,
   isPossible,
   type Logged,
-  NOTHING,
   type Records,
   type Settings,
   type Week,
+  withChange,
 } from "./records";
 
 const NAME = "trendline";
-const VERSION = 2;
+const VERSION = 3;
 // These are all kept in the settings store. The last two are about this browser, so they
 // aren't in backups.
 const SETTINGS = "settings";
@@ -33,6 +33,8 @@ function upgrade(database: IDBDatabase, from: number) {
     database.createObjectStore("settings");
   }
   if (from < 2) database.createObjectStore("weeks", { keyPath: "start" });
+  // Days can have more in them from 3 on. What was saved before is right as it is, but an
+  // older version would lose the rest, so this keeps those out.
 }
 
 function open(): Promise<IDBDatabase> {
@@ -118,9 +120,9 @@ function change(days: IDBObjectStore, changes: Changes) {
   for (const [date, change] of changes) {
     const request: IDBRequest<SavedDay | undefined> = days.get(date);
     request.onsuccess = () => {
-      const day = { ...NOTHING, ...request.result, ...change, date };
+      const day = withChange(request.result, change);
       if (isEmpty(day)) days.delete(date);
-      else days.put(day);
+      else days.put({ ...day, date });
     };
   }
 }
@@ -128,6 +130,12 @@ function change(days: IDBObjectStore, changes: Changes) {
 export const saveDays = (changes: Changes): Promise<void> =>
   transact("readwrite", (stores) => {
     change(stores.days, changes);
+    return () => undefined;
+  });
+
+export const removeDay = (day: Day): Promise<void> =>
+  transact("readwrite", (stores) => {
+    stores.days.delete(day);
     return () => undefined;
   });
 

@@ -1,15 +1,28 @@
 <script lang="ts">
 import { tick } from "svelte";
 import BackupButton from "./BackupButton.svelte";
-import { today } from "./days";
+import { type Day, today } from "./days";
+import { kindsIn } from "./describe";
 import FilePicker from "./FilePicker.svelte";
 import { named } from "./files";
 import { readHistory } from "./history";
 import { type Merge, merge } from "./merge";
 import type { Model, TrendDay } from "./model";
-import { showCount } from "./numbers";
-import { type Changes, type Settings, withChanges } from "./records";
+import { showCount, showList } from "./numbers";
+import { type Changes, type Settings, type Source, withChanges } from "./records";
 import type { History } from "./rows";
+import SourceForm from "./SourceForm.svelte";
+import {
+  giveEstimates,
+  giveSide,
+  giveSource,
+  leaveKnown,
+  leftOutOf,
+  notesOn,
+  showReadings,
+  showSizes,
+  showWhen,
+} from "./sources";
 import { asText, type Saved, saveDays } from "./storage";
 import { tryTrend } from "./targets";
 
@@ -33,62 +46,71 @@ type Asking = {
   /** Why it's asking again, if they've already answered. */
   says: string;
 };
+/** Something with a button for each answer. The last is to leave it out. */
+type Choice = {
+  is: "choosing between";
+  title: string;
+  text: string;
+  answers: { label: string; history: History }[];
+};
 let step = $state.raw<
   | { is: "choosing" }
   /** isBackup is whether it's a file for the backup page. */
   | { is: "wrong"; says: string; isBackup?: boolean }
+  /** Something in the file needs an answer first. */
+  | Choice
+  | { is: "sourcing"; history: History }
   | Asking
   | { is: "done"; says: string }
 >({ is: "choosing" });
 const asking = $derived(step.is === "asking" ? step : null);
+const choice = $derived(step.is === "choosing between" ? step : null);
+const sourcing = $derived(step.is === "sourcing" ? step.history : null);
 let question = $state<HTMLElement>();
 let done = $state<HTMLElement>();
 let picker: FilePicker;
 
-const list = (items: string[]) => new Intl.ListFormat("en-GB").format(items);
-
 /** What to know before answering. The trend has the file's numbers wherever they differ. */
 function describe(
-  { days, others, leftOut }: History,
-  { added, filled, differ, theirs }: Merge,
+  history: History,
+  { added, filled, different, theirs }: Merge,
   trend: TrendDay[],
 ): string[] {
-  const dates = [...days.keys()].sort();
+  const { days } = history;
   const left = trend.filter(({ left_out }) => left_out).length;
   const much = [...theirs.values()].filter(
     ({ kcal }) => kcal != null && model.unlikelyFood(kcal),
   ).length;
-  const [first, last] = [dates[0], dates[dates.length - 1]];
   return [
-    `It has weights or calories for ${showCount(days.size, "day")}, ${
-      first === last ? named(first) : `from ${named(first)} to ${named(last)}`
-    }.`,
-    ...leftOut,
-    added && `${showCount(added, "day")} ${added === 1 ? "is" : "are"} new.`,
-    filled &&
-      `${showCount(filled, "day")} here would get a weight or calories that ${filled === 1 ? "it doesn't" : "they don't"} have.`,
-    differ &&
-      `${showCount(differ, "day")} ${differ === 1 ? "has" : "have"} a different weight or calories here. You can keep yours or use the file's.${
-        added || filled ? " The rest is added either way." : ""
+    `It has ${showList(kindsIn(days.values()))} for ${showCount(days.size, "day")}, ${showWhen(days.keys())}.`,
+    ...notesOn(history),
+    added.size > 0 &&
+      `${showCount(added.size, "day")} ${added.size === 1 ? "is" : "are"} new.`,
+    filled.size > 0 &&
+      `${showCount(filled.size, "day")} here would get ${showList(kindsIn(filled.values()))} that ${filled.size === 1 ? "it doesn't" : "they don't"} have.`,
+    different.size > 0 &&
+      `${showCount(different.size, "day")} here ${different.size === 1 ? "has" : "have"} different ${showList(kindsIn(different.values()))}. You can keep yours or use the file's.${
+        added.size || filled.size ? " The rest is added either way." : ""
       }`,
     left &&
       `The trend would leave out ${showCount(left, "weigh-in")} as too far from the rest. ${left === 1 ? "It may be a typo" : "They may be typos"}.`,
     much &&
       `${showCount(much, "day")} in it ${much === 1 ? "has" : "have"} so many calories that there may be an extra digit.`,
-    others.length > 0 && `It also has ${list(others)}, which this app doesn't keep.`,
   ].filter((fact) => typeof fact === "string");
 }
 
 function ask(history: History, says = ""): typeof step {
   const changes = merge(saved.days, history.days);
   if (!changes.theirs.size) {
-    const { leftOut } = history;
-    const all = leftOut.length ? "Everything else" : "Everything";
+    let known = "Everything in this file is already here.";
+    if (leftOutOf(history).length) {
+      known = history.days.size
+        ? "Everything else in this file is already here."
+        : "There's nothing else in it to add.";
+    }
     return {
       is: "done",
-      says: [...leftOut, `${all} in this file is already here. Nothing changed.`].join(
-        " ",
-      ),
+      says: [...notesOn(history), known, "Nothing changed."].join(" "),
     };
   }
   const tryWith = (some: Changes) =>
@@ -98,11 +120,58 @@ function ask(history: History, says = ""): typeof step {
       today(),
     );
   const trend = tryWith(changes.theirs);
-  if (!trend || (changes.differ && !tryWith(changes.mine))) {
+  if (!trend || (changes.different.size && !tryWith(changes.mine))) {
     return { is: "wrong", says: "The calculations can't use what's in it." };
   }
   const facts = describe(history, changes, trend);
   return { is: "asking", history, changes, facts, over: asText(saved), says };
+}
+
+/** The next thing to ask about a file, until there's nothing left but adding it. */
+function next(history: History): typeof step {
+  const { estimates, unsided, unsourced } = history;
+  if (estimates.size) {
+    return {
+      is: "choosing between",
+      title: "Add your body fat estimates?",
+      text: `It has ${showReadings(estimates, "body fat estimate")}, that you made by eye in MacroFactor. When this app has targets for protein, fat and carbs, these can change them.`,
+      answers: [
+        { label: "Add them", history: giveEstimates(history, true) },
+        { label: "Leave them out", history: giveEstimates(history, false) },
+      ],
+    };
+  }
+  if (unsided.length) {
+    return {
+      is: "choosing between",
+      title: "Which side were these?",
+      text: `It has ${showSizes(unsided)}. The file doesn't say which side they're of, and this app keeps left and right apart.`,
+      answers: [
+        { label: "Left", history: giveSide(history, "left") },
+        { label: "Right", history: giveSide(history, "right") },
+        { label: "Leave them out", history: giveSide(history, null) },
+      ],
+    };
+  }
+  return unsourced.size ? { is: "sourcing", history } : ask(history);
+}
+
+const lastScale = $derived(
+  [...saved.days]
+    .sort(([a], [b]) => (a < b ? 1 : -1))
+    .flatMap(([, { body_fat = [] }]) => body_fat)
+    .find(({ method }) => method === "scale")?.device ?? "",
+);
+
+async function answerSource(history: History, source: Source | null, until: Day) {
+  const given = giveSource(history, source, until);
+  if ("clash" in given) {
+    const instead =
+      source?.method === "scale" ? "Give this one another name" : "Choose another";
+    return `The file has another from there on ${named(given.clash)}. ${instead}, or leave it out.`;
+  }
+  await go(next(given.history));
+  return "";
 }
 
 async function choose(file: File) {
@@ -112,7 +181,7 @@ async function choose(file: File) {
   await go(
     "problem" in read
       ? { is: "wrong", says: read.problem, isBackup: read.page === "backup" }
-      : ask(read.found),
+      : next(leaveKnown(read.found, saved.days)),
   );
 }
 
@@ -131,7 +200,7 @@ async function save(asked: Asking, useTheirs: boolean): Promise<typeof step> {
       "What's here has changed since you chose this file. Check these numbers, then choose again.",
     );
   }
-  const { added, filled, differ, mine, theirs } = asked.changes;
+  const { added, filled, different, mine, theirs } = asked.changes;
   const changes = useTheirs ? theirs : mine;
   try {
     await saveDays(changes);
@@ -139,12 +208,12 @@ async function save(asked: Asking, useTheirs: boolean): Promise<typeof step> {
     return { ...asked, says: "This couldn't be saved, so nothing has changed." };
   }
   await onchanged();
-  const what = list(
+  const what = showList(
     [
-      added && `added ${showCount(added, "day")}`,
-      filled && `filled in ${showCount(filled, "day")}`,
-      differ &&
-        `${useTheirs ? "used the file's numbers" : "kept yours"} for ${showCount(differ, "day")}`,
+      added.size > 0 && `added ${showCount(added.size, "day")}`,
+      filled.size > 0 && `filled in ${showCount(filled.size, "day")}`,
+      different.size > 0 &&
+        `${useTheirs ? "used the file's numbers" : "kept yours"} for ${showCount(different.size, "day")}`,
     ].filter((part) => typeof part === "string"),
   );
   const says = `${what[0].toUpperCase()}${what.slice(1)}.`;
@@ -167,17 +236,18 @@ async function cancel() {
 </script>
 
 <section class="card" aria-labelledby="{id}-import">
-  <h2 id="{id}-import">Weights and calories</h2>
+  <h2 id="{id}-import">Import a file</h2>
   <p>
     <strong>From MacroFactor:</strong> go to More, Data Management, Data Export, then
-    Granular Export, and choose the file it makes. Only your scale weights and calories
-    are used, not MacroFactor's trend or expenditure.
+    Granular Export, and choose the file it makes. It takes your weight, calories,
+    macros, fibre, body fat and measurements, but not MacroFactor's trend or
+    expenditure.
   </p>
   <p>
     <strong>From Cronometer:</strong> on its website, go to Settings, Account, Account
-    Data, then Export Data. Use Export Daily Nutrition for your calories, and Export
-    Biometrics for your weights. Import both files, one at a time and in any order. Only
-    your calories and weights are used.
+    Data, then Export Data. Use Export Daily Nutrition for your calories, macros and
+    fibre, and Export Biometrics for your weight, body fat and sizes. Import both files,
+    one at a time and in any order.
   </p>
   <p>
     <strong>From trendline's terminal app:</strong> run
@@ -188,8 +258,9 @@ async function cancel() {
     works too.
   </p>
   <p>
-    This adds weights and calories. It never deletes anything, and doesn't change your
-    settings or the targets you've accepted.
+    This never deletes anything, and doesn't change your settings or the targets you've
+    accepted. If you imported a file before version 0.7.0, only its weights and calories
+    were kept. Import it again to add the rest.
   </p>
   <FilePicker
     bind:this={picker}
@@ -205,32 +276,68 @@ async function cancel() {
       {/if}
     {/snippet}
   </FilePicker>
-  {#if asking}
-    <section
-      class="question"
-      aria-labelledby="{id}-question"
-      tabindex="-1"
-      bind:this={question}
-    >
-      <div id="{id}-question">
-        <p><strong>{asking.says || "Import this file?"}</strong></p>
-        {#each asking.facts as fact (fact)}
-          <p>{fact}</p>
-        {/each}
-      </div>
-      <div class="buttons">
-        <button type="button" onclick={() => answer(false)}>
-          {asking.changes.differ ? "Keep mine" : "Import"}
-        </button>
-        {#if asking.changes.differ}
-          <button type="button" class="quiet" onclick={() => answer(true)}>
-            Use the file's
-          </button>
+  {#if choice || sourcing || asking}
+    {#key step}
+      <section
+        class="question"
+        aria-labelledby="{id}-question"
+        tabindex="-1"
+        bind:this={question}
+      >
+        {#if choice}
+          <div id="{id}-question">
+            <p><strong>{choice.title}</strong></p>
+            <p>{choice.text}</p>
+          </div>
+          <div class="buttons">
+            {#each choice.answers as { label, history }, n (label)}
+              <button
+                type="button"
+                class={{ quiet: n === choice.answers.length - 1 }}
+                onclick={() => go(next(history))}
+              >
+                {label}
+              </button>
+            {/each}
+            <button type="button" class="quiet" onclick={cancel}>Cancel</button>
+          </div>
+        {:else if sourcing}
+          <div id="{id}-question">
+            <p><strong>Where did this body fat come from?</strong></p>
+            <p>
+              The file has {showReadings(sourcing.unsourced)}, and doesn't say where
+              they came from. It matters, as a DEXA, a scale and an estimate can be a
+              long way apart.
+            </p>
+          </div>
+          <SourceForm
+            readings={sourcing.unsourced}
+            device={lastScale}
+            onanswer={(source, until) => answerSource(sourcing, source, until)}
+            oncancel={cancel}
+          />
+        {:else if asking}
+          <div id="{id}-question">
+            <p><strong>{asking.says || "Import this file?"}</strong></p>
+            {#each asking.facts as fact (fact)}
+              <p>{fact}</p>
+            {/each}
+          </div>
+          <div class="buttons">
+            <button type="button" onclick={() => answer(false)}>
+              {asking.changes.different.size ? "Keep mine" : "Import"}
+            </button>
+            {#if asking.changes.different.size}
+              <button type="button" class="quiet" onclick={() => answer(true)}>
+                Use the file's
+              </button>
+            {/if}
+            <button type="button" class="quiet" onclick={cancel}>Cancel</button>
+          </div>
+          <BackupButton label="Back up what's here now" quiet {onchanged} />
         {/if}
-        <button type="button" class="quiet" onclick={cancel}>Cancel</button>
-      </div>
-      <BackupButton label="Back up what's here now" quiet {onchanged} />
-    </section>
+      </section>
+    {/key}
   {:else if step.is === "done"}
     <p tabindex="-1" class="done" bind:this={done}>
       {step.says}

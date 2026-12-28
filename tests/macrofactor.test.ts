@@ -5,12 +5,16 @@ import { begin, database, type Entry, importPicker, openImport } from "./app";
 import { parts, spreadsheet, zip } from "./spreadsheet";
 
 /** What the terminal app reads from macrofactor.xlsx. See scripts/macrofactor.py. */
-const terminal: { today: string; days: Entry[] } = JSON.parse(
-  readFileSync(new URL("macrofactor.json", import.meta.url), "utf8"),
-);
+const terminal: {
+  today: string;
+  days: Entry[];
+  unsourced: Entry[];
+  estimates: Entry[];
+} = JSON.parse(readFileSync(new URL("macrofactor.json", import.meta.url), "utf8"));
 const sample = readFileSync(new URL("macrofactor.xlsx", import.meta.url));
 
-const question = (page: Page) => page.getByRole("region", { name: /^Import this/ });
+const question = (page: Page) =>
+  page.getByRole("region", { name: /^(Import this|Where did|Add your)/ });
 const press = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).click();
 const choose = (page: Page, buffer: Buffer, name = "MacroFactor.xlsx") =>
@@ -24,36 +28,71 @@ test.beforeEach(({ page }) =>
   page.clock.setFixedTime(new Date(`${terminal.today}T12:00`)),
 );
 
+/** What's kept of a day: no food if it wasn't over or logged. */
+function finished({ protein_g, fat_g, carbs_g, fibre_g, ...day }: Entry): Entry {
+  const isLogged = day.date !== terminal.today && day.kcal !== 0;
+  const food = { protein_g, fat_g, carbs_g, fibre_g };
+  // A day that's missing from the sheet for food can still have the rest.
+  const eaten = Object.entries(food).filter(([, grams]) => grams !== undefined);
+  return isLogged ? { ...day, ...Object.fromEntries(eaten) } : { ...day, kcal: null };
+}
+
 test("imports what the terminal app reads from the same file", async ({ page }) => {
   await begin(page);
   const before = await database(page);
   await openImport(page);
   await choose(page, sample);
   await expect(question(page)).toBeFocused();
-  await expect(question(page).getByRole("paragraph")).toHaveText([
-    "Import this file?",
-    "It has weights or calories for 38 days, from Mon 5 January 2026 to Fri 13 February 2026.",
-    "Calories from Fri 13 February 2026 on are left out, as that day may not have been over when you exported the file. If it was, you can log its calories yourself.",
-    "The 0 calories for 3 days are left out, as those days may not have been logged.",
-    "38 days are new.",
-    "It also has macros and body fat, which this app doesn't keep.",
-  ]);
+  await expect(question(page)).toContainText(
+    "It has 2 body fat estimates, from Tue 20 January 2026 to Wed 4 February 2026, that you made by eye in MacroFactor.",
+  );
+  await press(page, "Add them");
+  await expect(question(page)).toContainText(
+    "The file has 31 readings, from Wed 7 January 2026 to Fri 13 February 2026",
+  );
+  await page.getByRole("radio", { name: "A scale" }).check();
+  await page.getByLabel("Which scale, and which mode?").fill("Bathroom");
+  await press(page, "Next");
+  await expect(question(page)).toContainText(
+    "It has weights, calories, macros, fibre, body fat and measurements for 39 days, from Mon 5 January 2026 to Fri 13 February 2026.",
+  );
+  for (const says of [
+    "Food from Fri 13 February 2026 on is left out, as that day may not have been over when you exported the file.",
+    "Food of 0 on 3 days is left out, as those days may not have been logged.",
+    "Its Bust is saved as chest, and its Chest as underbust.",
+    "39 days are new.",
+  ]) {
+    await expect(question(page)).toContainText(says);
+  }
   await press(page, "Import");
-  await expect(page.getByText("Added 38 days.")).toBeVisible();
+  await expect(page.getByText("Added 39 days.")).toBeVisible();
   const after = await database(page);
+  const readings = (all: Entry[], source: object, on: string) =>
+    all
+      .filter(({ date }) => date === on)
+      .map(({ date: _, ...span }) => ({ ...source, ...span }));
   expect(after).toEqual({
     ...before,
     days: terminal.days
-      .map((day) =>
-        day.date === terminal.today || day.kcal === 0 ? { ...day, kcal: null } : day,
-      )
-      .filter(({ weight_kg, kcal }) => weight_kg !== null || kcal !== null),
+      .map(finished)
+      .map((day) => {
+        const body_fat = [
+          ...readings(terminal.estimates, { method: "eye", device: "" }, day.date),
+          ...readings(
+            terminal.unsourced,
+            { method: "scale", device: "Bathroom" },
+            day.date,
+          ),
+        ];
+        return body_fat.length ? { ...day, body_fat } : day;
+      })
+      .filter((day) => Object.values(day).filter((value) => value !== null).length > 1),
   });
 
   await choose(page, sample);
   await expect(
     page.getByText("Everything else in this file is already here. Nothing changed."),
-  ).toContainText("The 0 calories for 3 days are left out");
+  ).toContainText("Food of 0 on 3 days is left out");
   expect(await database(page)).toEqual(after);
 });
 
@@ -76,8 +115,10 @@ for (const [name, from, days] of [
     await begin(page);
     await openImport(page);
     await choose(page, lunchtime, name);
-    await expect(question(page)).toContainText("It has weights or calories for 2 days");
-    const says = question(page).getByText(/^Calories from .* on are left out/);
+    await expect(question(page)).toContainText(
+      "It has weights and calories for 2 days",
+    );
+    const says = question(page).getByText(/^Food from .* on is left out/);
     if (from) await expect(says).toContainText(`from ${from} February 2026 on`);
     else await expect(says).toBeHidden();
     await press(page, "Import");
@@ -97,7 +138,7 @@ test("leaves out food that's planned", async ({ page }) => {
   });
   // It's Saturday already where this name is from.
   await choose(page, planned, "MacroFactor-20260214003005.xlsx");
-  await expect(question(page)).toContainText("Calories from Fri 13 February 2026 on");
+  await expect(question(page)).toContainText("Food from Fri 13 February 2026 on");
   await press(page, "Import");
   await expect(page.getByText("Added 2 days.")).toBeVisible();
   const after = await database(page);
@@ -157,14 +198,14 @@ test("names a unit it can't read", async ({ page }) => {
       }),
     );
     await expect(alert(page)).toContainText(
-      `The "${sheet}" sheet has a column this app doesn't know: "${title}". Weights have to be in kg or lb, and calories in kcal.`,
+      `The "${sheet}" sheet has a column this app doesn't know: "${title}". Weights have to be in kg or lb, calories in kcal, food in g, and measurements in cm or in.`,
     );
     await expect(question(page)).toBeHidden();
   }
 });
 
 const monday = { date: "2026-01-05", weight_kg: 80.4, kcal: null };
-const fine: [name: string, content: Buffer, day: Entry][] = [
+const fine: [name: string, content: Buffer, ...days: Entry[]][] = [
   [
     "pounds, and no calories",
     spreadsheet({
@@ -194,7 +235,8 @@ const fine: [name: string, content: Buffer, day: Entry][] = [
         [46028, null, 70],
       ],
     }),
-    { ...monday, weight_kg: null, kcal: 2018.4 },
+    { ...monday, weight_kg: null, kcal: 2018.4, fat_g: 60 },
+    { date: "2026-01-06", weight_kg: null, kcal: null, fat_g: 70 },
   ],
   [
     "dates that count from 1904",
@@ -214,14 +256,14 @@ const fine: [name: string, content: Buffer, day: Entry][] = [
     monday,
   ],
 ];
-for (const [name, content, day] of fine) {
+for (const [name, content, ...days] of fine) {
   test(`reads a spreadsheet with ${name}`, async ({ page }) => {
     await begin(page);
     await openImport(page);
     await choose(page, content);
     await press(page, "Import");
-    await expect(page.getByText("Added 1 day.")).toBeVisible();
-    expect((await database(page)).days).toEqual([day]);
+    await expect(page.getByText(/^Added \d days?\./)).toBeVisible();
+    expect((await database(page)).days).toEqual(days);
   });
 }
 
@@ -300,4 +342,99 @@ test("stops unpacking a file that's too big, whatever size it says", async ({
   await expect(question(page)).toBeHidden();
   // Some browsers would take 10 seconds to unpack it.
   expect(Date.now() - began).toBeLessThan(5000);
+});
+
+const BODY = [
+  ...["Date", "Bust (in)", "Chest (in)", "Left Bicep (in)"],
+  "Visual Body Fat Assessment (%)",
+];
+const nothing = { weight_kg: null, kcal: null };
+const byEye = (low: number) => [{ method: "eye", device: "", low, high: low }];
+
+test("reads a file with only body metrics, and asks before adding estimates", async ({
+  page,
+}) => {
+  // A scale said the same as one of the estimates, which is still another reading.
+  const scale = { method: "scale", device: "", low: 30, high: 30 };
+  await begin(page, [{ date: "2026-01-05", ...nothing, body_fat: [scale] }]);
+  await openImport(page);
+  const file = spreadsheet({
+    "Body Metrics": [BODY, [46027, 40, 35, 12, 30], [46028, null, 34.5, null, 29.5]],
+  });
+  await choose(page, file);
+  await expect(question(page)).toContainText("Add your body fat estimates?");
+  await press(page, "Leave them out");
+  await expect(question(page)).toBeFocused();
+  for (const says of [
+    "It has measurements for 2 days",
+    "Its Bust is saved as chest, and its Chest as underbust.",
+    "2 body fat estimates are left out, as you chose.",
+  ]) {
+    await expect(question(page)).toContainText(says);
+  }
+  await press(page, "Import");
+  await expect(page.getByText("Added 1 day and filled in 1 day.")).toBeVisible();
+  const days: Entry[] = [
+    {
+      ...{ date: "2026-01-05", ...nothing },
+      ...{ chest_cm: 40 * 2.54, underbust_cm: 35 * 2.54, left_upper_arm_cm: 12 * 2.54 },
+      body_fat: [scale],
+    },
+    { date: "2026-01-06", ...nothing, underbust_cm: 34.5 * 2.54 },
+  ];
+  expect((await database(page)).days).toEqual(days);
+
+  // They can change their mind, and aren't asked again once they've been added.
+  await choose(page, file);
+  await press(page, "Add them");
+  await expect(question(page)).toContainText("2 days here would get body fat");
+  await press(page, "Import");
+  await expect(page.getByText("Filled in 2 days.")).toBeVisible();
+  expect((await database(page)).days).toEqual([
+    { ...days[0], body_fat: [...byEye(30), scale] },
+    { ...days[1], body_fat: byEye(29.5) },
+  ]);
+  await choose(page, file);
+  await expect(page.getByText("in this file is already here")).toBeVisible();
+});
+
+test("takes Chest as chest if Bust is never filled in", async ({ page }) => {
+  await begin(page);
+  await openImport(page);
+  await choose(
+    page,
+    spreadsheet({ "Body Metrics": [BODY, [46027, null, 40, null, null]] }),
+  );
+  await expect(question(page)).not.toContainText("Bust");
+  await press(page, "Import");
+  await expect(page.getByText("Added 1 day.")).toBeVisible();
+  expect((await database(page)).days).toEqual([
+    { date: "2026-01-05", ...nothing, chest_cm: 40 * 2.54 },
+  ]);
+});
+
+test("only takes a value that two sheets have if they agree", async ({ page }) => {
+  await begin(page);
+  await openImport(page);
+  const both = (grams: number) =>
+    spreadsheet({
+      "Calories & Macros": [
+        ["Date", "Calories (kcal)", "Protein (g)"],
+        [46027, 2100, 120],
+      ],
+      Micronutrients: [
+        ["Date", "Protein (g)", "Zinc (mg)", "Fiber (g)"],
+        [46027, grams, 9, 25],
+      ],
+    });
+  await choose(page, both(121));
+  await expect(alert(page)).toContainText(
+    'Row 2 of "Micronutrients" has a different protein for Mon 5 January 2026 than another sheet does.',
+  );
+  await choose(page, both(120));
+  await press(page, "Import");
+  await expect(page.getByText("Added 1 day.")).toBeVisible();
+  expect((await database(page)).days).toEqual([
+    { ...monday, weight_kg: null, kcal: 2100, protein_g: 120, fibre_g: 25 },
+  ]);
 });

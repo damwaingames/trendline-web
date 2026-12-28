@@ -23,7 +23,13 @@ export const dialog = (page: Page) => page.getByRole("dialog");
 export const on = (day: number) => new Date(Date.UTC(2026, 0, 5 + day, 12));
 export const date = (day: number) => on(day).toISOString().slice(0, 10);
 
-export type Entry = { date: string; weight_kg: number | null; kcal: number | null };
+export type Entry = {
+  date: string;
+  weight_kg: number | null;
+  kcal: number | null;
+  /** Anything else is only there if it's logged. */
+  [more: string]: unknown;
+};
 
 /**
  * Saves things straight to the database, then does what coming back to a page that was
@@ -223,7 +229,7 @@ export const own = { kind: "own", goal: "lose", rate: 0.5, floor_kcal: 1500 };
 export const begin = (page: Page, days: Entry[] = [], settings: object = {}) =>
   restore(page, {
     app: "trendline",
-    format: 2,
+    format: 3,
     made: date(0),
     settings: { unit: "kg", guess_kcal: null, plan: own, ...settings },
     days,

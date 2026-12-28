@@ -1,8 +1,10 @@
 /** Reading and showing numbers. The limits are trendline-core's, apart from the floor's. */
-import type { Unit } from "./records";
+import type { Amount, Span, Unit } from "./records";
 
 export const KG_PER: Record<Unit, number> = { kg: 1, lb: 0.45359237 };
+const CM_PER_IN = 2.54;
 const MAX_KG = 700;
+const MAX_CM = 500;
 const MAX_KCAL = 1_000_000;
 export const LOWEST_FLOOR = 1200;
 export const USUAL_FLOOR = 1500;
@@ -15,6 +17,17 @@ export const isFood = (kcal: number) => kcal >= 0 && kcal <= MAX_KCAL;
 /** For anything else in calories, such as a target. They're all whole numbers. */
 export const isKcal = (value: number, least: number, most = MAX_KCAL) =>
   Number.isInteger(value) && value >= least && value <= most;
+/** Grams have no upper limit, but a file can have a number that's too big to read. */
+export function isAmount(name: Amount, value: number): boolean {
+  if (name === "weight_kg") return isWeight(value);
+  if (name === "kcal") return isFood(value);
+  if (name.endsWith("_cm")) return value > 0 && value < MAX_CM;
+  return value >= 0 && Number.isFinite(value);
+}
+export const isSpan = ({ low, high }: Span) => low > 0 && low <= high && high < 100;
+/** How many kg are in a lb, or cm in an inch. */
+export const metricPer = (name: Amount) =>
+  name === "weight_kg" ? KG_PER.lb : CM_PER_IN;
 export const isRate = (percent: number) => percent > 0 && percent <= 100;
 
 const format = (value: number, least: number, most: number) =>
@@ -27,7 +40,14 @@ export const showNumber = (value: number, places = 0) => format(value, places, p
 /** "1 day" or "2 days". */
 export const showCount = (many: number, what: string) =>
   `${format(many, 0, 0)} ${what}${many === 1 ? "" : "s"}`;
+export const showList = (items: string[]) => new Intl.ListFormat("en-GB").format(items);
 export const showKcal = (kcal: number) => `${format(kcal, 0, 0)} kcal`;
+export const showGrams = (grams: number, most = 0) => `${format(grams, 0, most)} g`;
+export const showLength = (cm: number) => `${format(cm, 0, 1)} cm`;
+export const showSpan = ({ low, high }: Span) =>
+  low === high
+    ? `${format(low, 0, 2)}%`
+    : `${format(low, 0, 2)} to ${format(high, 0, 2)}%`;
 export const showWeight = (kg: number, unit: Unit, most = 2) =>
   `${format(kg / KG_PER[unit], 1, most)} ${unit}`;
 
@@ -35,6 +55,16 @@ export const weightLimit = (unit: Unit) =>
   `Weight has to be above 0 and under ${format(MAX_KG / KG_PER[unit], 0, 0)} ${unit}.`;
 export const kcalLimit = (least: number, most = MAX_KCAL) =>
   `This has to be from ${format(least, 0, 0)} to ${showKcal(most)}.`;
+/** What to say if `isAmount` is false. `imperial` is for lb and inches. */
+export function amountLimit(name: Amount, imperial = false): string {
+  if (name === "weight_kg") return weightLimit(imperial ? "lb" : "kg");
+  if (name === "kcal") return kcalLimit(0);
+  if (!name.endsWith("_cm")) return "This has to be 0 g or more.";
+  const most = imperial ? `${format(MAX_CM / CM_PER_IN, 0, 0)} in` : `${MAX_CM} cm`;
+  return `Measurements have to be above 0 and under ${most}.`;
+}
+export const SPAN_LIMIT =
+  "Body fat has to be above 0% and under 100%, with the lower number first in a range.";
 export const RATE_LIMIT = "This has to be above 0% and up to 100% a week.";
 
 /**

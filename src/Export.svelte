@@ -19,8 +19,9 @@ async function make(made: Day) {
 <section class="card" aria-labelledby="{id}-export">
   <h2 id="{id}-export" tabindex="-1" bind:this={heading}>Export as CSV</h2>
   <p>
-    It's a file with your weights, in kg, and calories only. trendline's terminal app
-    and spreadsheets can open it. It isn't a backup, as it has no settings or targets.
+    It's a file with everything you've logged, with weights in kg and measurements in
+    cm. trendline's terminal app and spreadsheets can open it. It isn't a backup, as it
+    has no settings or targets.
   </p>
   <SaveButton label="Export as CSV" what="CSV file" quiet {make} />
 </section>

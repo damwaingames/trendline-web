@@ -58,14 +58,13 @@ test("imports what the terminal app writes, once, and matches its numbers", asyn
   await expect(question(page)).toBeFocused();
   await expect(question(page).getByRole("paragraph")).toHaveText([
     "Import this file?",
-    "It has weights or calories for 34 days, from Mon 5 January 2026 to Mon 9 February 2026.",
-    "34 days are new.",
+    "It has weights, calories, macros, fibre, body fat and measurements for 36 days, from Mon 5 January 2026 to Mon 9 February 2026.",
+    "36 days are new.",
     "The trend would leave out 1 weigh-in as too far from the rest. It may be a typo.",
-    "It also has macros, fibre, body fat and measurements, which this app doesn't keep.",
   ]);
   expect(await database(page)).toEqual(before);
   await press(page, "Import");
-  await done(page, "Added 34 days.");
+  await done(page, "Added 36 days.");
   const after = await database(page);
   expect(after).toEqual({ ...before, days: terminal.days });
 
@@ -167,6 +166,15 @@ const fine: [name: string, content: string, days?: object[]][] = [
   [
     "a comma, quote and line ending in quotes",
     `date,weight_kg,kcal,body_fat,body_fat_device\n2026-01-05,80.4,2100,30,"Bath, ""up""\nstairs"\n2026-01-06,80.1,2050,,`,
+    [
+      {
+        ...first,
+        body_fat: [
+          { method: "scale", device: 'Bath, "up"\nstairs', low: 30, high: 30 },
+        ],
+      },
+      second,
+    ],
   ],
   [
     "a day's weight and calories in two rows",
@@ -234,37 +242,45 @@ test("reads the terminal app's CSV template", async ({ page }) => {
   await press(page, "Import");
   await done(page, "Added 3 days.");
   expect((await database(page)).days).toEqual([
-    { date: date(0), weight_kg: 74.6, kcal: 2210 },
-    { date: date(1), weight_kg: 74.3, kcal: 2080 },
-    { date: date(2), weight_kg: null, kcal: 2340 },
+    {
+      ...{ date: date(0), weight_kg: 74.6, kcal: 2210 },
+      ...{ protein_g: 118, fat_g: 71, carbs_g: 251, fibre_g: 26 },
+      ...{ waist_cm: 84, hip_cm: 102 },
+      body_fat: [{ method: "scale", device: "Bathroom", low: 31.4, high: 31.4 }],
+    },
+    {
+      ...{ date: date(1), weight_kg: 74.3, kcal: 2080 },
+      ...{ protein_g: 124, fat_g: 62, carbs_g: 236 },
+    },
+    {
+      ...{ date: date(2), weight_kg: null, kcal: 2340 },
+      ...{ protein_g: 109, fat_g: 83, carbs_g: 262, fibre_g: 31 },
+      body_fat: [{ method: "eye", device: "", low: 28, high: 32 }],
+    },
   ]);
 });
 
-test("knows trendline's other columns, and only mentions any that are used", async ({
-  page,
-}) => {
+test("reads every measurement, in cm and in inches", async ({ page }) => {
   await begin(page);
   await openImport(page);
   const sides = ["upper_arm", "forearm", "wrist", "thigh", "calf", "ankle"];
-  const measured = [
+  const parts = [
     ...["waist", "hip", "abdomen", "neck", "shoulders", "chest", "underbust"],
     ...sides.flatMap((part) => [`left_${part}`, `right_${part}`]),
-  ].flatMap((part) => [`${part}_cm`, `${part}_in`]);
-  const others = ["protein_g", "fat_g", "carbs_g", "fibre_g", "body_fat"];
-  const all = [...others, "body_fat_method", "body_fat_device", ...measured];
-  const names = `date,kcal,${all.join(",")}`;
-  await choose(page, `${names}\n2026-01-05,2100`);
-  await expect(question(page)).toBeVisible();
-  await expect(question(page)).not.toContainText("doesn't keep");
-  for (const [column, name] of [
-    ["carbs_g", "macros"],
-    ["fibre_g", "fibre"],
-    ["body_fat", "body fat"],
-    ["left_ankle_in", "measurements"],
-  ]) {
-    const cells = all.map((one) => (one === column ? "20" : ""));
-    await choose(page, `${names}\n2026-01-05,2100,${cells.join(",")}`);
-    await expect(question(page)).toContainText(`It also has ${name}, which this app`);
+  ];
+  const row = (day: number, unit: string) =>
+    `date,${parts.map((part) => `${part}_${unit}`).join(",")}\n${date(day)},${parts.map((_, n) => 10.1 + n).join(",")}`;
+  for (const [day, unit, per] of [
+    [0, "cm", 1],
+    [1, "in", 2.54],
+  ] as const) {
+    await choose(page, row(day, unit));
+    await press(page, "Import");
+    await done(page, "Added 1 day.");
+    expect((await database(page)).days[day]).toEqual({
+      ...{ date: date(day), weight_kg: null, kcal: null },
+      ...Object.fromEntries(parts.map((part, n) => [`${part}_cm`, (10.1 + n) * per])),
+    });
   }
 });
 
@@ -359,7 +375,43 @@ test("refuses a file with anything wrong, says where, and changes nothing", asyn
     ["heavy in lb", "date,weight_lb\n2026-01-05,1544", "above 0 and under 1,543 lb"],
     ["below 0", row("2026-01-05,80,-0.4"), "from 0 to 1,000,000 kcal"],
     ["too much", row("2026-01-05,80,1000000.4"), "from 0 to 1,000,000 kcal"],
-    ["nothing to import", "date,kcal,fat_g\n2026-01-05,,70", "no weights or calories"],
+    ["protein below 0", "date,protein_g\n2026-01-05,-1", "0 g or more"],
+    ["infinite fat", "date,fat_g\n2026-01-05,1e999", "0 g or more"],
+    ["protein in oz", "date,protein_oz\n2026-01-05,4", "food in g"],
+    ["waist with no unit", "date,waist\n2026-01-05,80", "measurements in cm or in"],
+    ["huge waist", "date,waist_cm\n2026-01-05,500", "above 0 and under 500 cm"],
+    ["huge waist in in", "date,waist_in\n2026-01-05,197", "above 0 and under 197 in"],
+    ["two waists", "date,waist_cm,waist_in\n", "two columns for waist"],
+    [
+      "second waist",
+      "date,waist_cm\n2026-01-05,80\n2026-01-05,80",
+      "Row 3 has a second waist for Mon 5 January 2026",
+    ],
+    ["body fat of 0", "date,body_fat\n2026-01-05,0", "above 0% and under 100%"],
+    ["body fat of 100", "date,body_fat\n2026-01-05,99-100", "above 0% and under 100%"],
+    ["backwards range", "date,body_fat\n2026-01-05,32-28", "the lower number first"],
+    [
+      "body fat as text",
+      "date,body_fat\n2026-01-05,about 30",
+      "a percentage or a range",
+    ],
+    ["comma in body fat", 'date,body_fat\n2026-01-05,"30,5"', "with a full stop"],
+    [
+      "source without body fat",
+      "date,body_fat,body_fat_method\n2026-01-05,,dexa",
+      "Row 2 says where body fat came from, but not what it was",
+    ],
+    [
+      "unknown method",
+      "date,body_fat,body_fat_method\n2026-01-05,30,caliper",
+      "It has to be scale, dexa or eye",
+    ],
+    [
+      "same source twice",
+      "date,body_fat,body_fat_method\n2026-01-05,30,eye\n2026-01-05,31,eye",
+      "Row 3 has a second body fat reading from the same source",
+    ],
+    ["nothing to import", "date,kcal,fat_g\n2026-01-05,,", "nothing in it to import"],
     ["too big", `date,kcal\n${"\n".repeat(10_000_000)}`, "over 10 MB"],
   ];
   for (const [name, content, says] of wrong) {
@@ -377,24 +429,27 @@ test("refuses a file with anything wrong, says where, and changes nothing", asyn
   expect(await database(page)).toEqual(before);
 });
 
+const reading = (low: number) => [
+  { method: "scale", device: "Bathroom", low, high: low },
+];
 /** One day that's the same, two to fill in, two that differ, and one not in the file. */
 const here: Entry[] = [
   first,
   { date: date(1), weight_kg: 81, kcal: null },
-  { date: date(2), weight_kg: 81.1, kcal: 1900 },
+  { date: date(2), weight_kg: 81.1, kcal: 1900, body_fat: reading(31) },
   { date: date(3), weight_kg: null, kcal: 1800 },
   { date: date(9), weight_kg: 80.9, kcal: 1700 },
 ];
-const clash = `date,weight_kg,kcal
-${date(4)},80.6,
-${date(0)},80.4,2100
-${date(1)},,2050
-${date(2)},81.1,1950.5
-${date(3)},80.7,1850`;
+const clash = `date,weight_kg,kcal,body_fat,body_fat_method,body_fat_device
+${date(4)},80.6,,,,
+${date(0)},80.4,2100,,,
+${date(1)},,2050,,,
+${date(2)},81.1,1950.5,31.5,scale,Bathroom
+${date(3)},80.7,1850,,,`;
 const kept: Entry[] = [
   first,
   { date: date(1), weight_kg: 81, kcal: 2050 },
-  { date: date(2), weight_kg: 81.1, kcal: 1900 },
+  { date: date(2), weight_kg: 81.1, kcal: 1900, body_fat: reading(31) },
   { date: date(3), weight_kg: 80.7, kcal: 1800 },
   { date: date(4), weight_kg: 80.6, kcal: null },
   { date: date(9), weight_kg: 80.9, kcal: 1700 },
@@ -411,10 +466,10 @@ test("fills in what's missing, and asks once about what's different", async ({
   await choose(page, clash);
   await expect(question(page).getByRole("paragraph")).toHaveText([
     "Import this file?",
-    "It has weights or calories for 5 days, from Mon 5 January 2026 to Fri 9 January 2026.",
+    "It has weights, calories and body fat for 5 days, from Mon 5 January 2026 to Fri 9 January 2026.",
     "1 day is new.",
-    "2 days here would get a weight or calories that they don't have.",
-    "2 days have a different weight or calories here. You can keep yours or use the file's. The rest is added either way.",
+    "2 days here would get weights and calories that they don't have.",
+    "2 days here have different calories and body fat. You can keep yours or use the file's. The rest is added either way.",
   ]);
   // The safe one comes first, and is the only one that's filled in.
   const buttons = question(page).getByRole("button");
@@ -452,7 +507,11 @@ test("fills in what's missing, and asks once about what's different", async ({
   await press(page, "Use the file's");
   await done(page, "Used the file's numbers for 2 days.");
   const theirs = kept.map((day, n) =>
-    n === 2 ? { ...day, kcal: 1950.5 } : n === 3 ? { ...day, kcal: 1850 } : day,
+    n === 2
+      ? { ...day, kcal: 1950.5, body_fat: reading(31.5) }
+      : n === 3
+        ? { ...day, kcal: 1850 }
+        : day,
   );
   expect(await database(page)).toEqual({ ...before, days: theirs });
   await choose(page, clash);
@@ -531,9 +590,7 @@ test("asks again if something's logged in another tab first", async ({
   await comeBack(other, [{ ...first, weight_kg: 79 }]);
   await press(page, "Import");
   await expect(question(page)).toContainText("What's here has changed");
-  await expect(question(page)).toContainText(
-    "1 day has a different weight or calories",
-  );
+  await expect(question(page)).toContainText("1 day here has different weights");
   await expect(question(page)).toBeFocused();
   expect((await database(page)).days).toEqual([{ ...first, weight_kg: 79 }, second]);
   await press(page, "Use the file's");
@@ -589,12 +646,17 @@ test("works with 20 years of entries", async ({ page }) => {
   const began = Date.now();
   await choose(page, content);
   await expect(question(page)).toContainText("3,650 days are new.");
-  await expect(question(page)).toContainText("522 days have a different");
+  await expect(question(page)).toContainText("522 days here have different calories");
   // Checking each weigh-in by itself would take minutes.
   expect(Date.now() - began).toBeLessThan(10_000);
   await press(page, "Use the file's");
-  await done(page, "Added 3,650 days and used the file's numbers for 522 days.");
-  expect((await database(page)).days).toEqual(years);
+  await done(
+    page,
+    "Added 3,650 days, filled in 3,650 days and used the file's numbers for 522 days.",
+  );
+  expect((await database(page)).days).toEqual(
+    years.map((day) => ({ ...day, protein_g: 120.5, waist_cm: 88 })),
+  );
   await choose(page, content);
   await done(page, NOTHING);
 });
@@ -643,4 +705,28 @@ test("can be done by keyboard alone", async ({ page, browserName }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "trendline" })).toBeFocused();
   await expect(weight(page)).toBeVisible();
+});
+
+test("fills in what 0.6.0 left out of the same file, and keeps what's been corrected", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(`${terminal.today}T12:00`));
+  const days: Entry[] = terminal.days;
+  // It only kept these, and had no day with neither.
+  const kept = days
+    .map(({ date, weight_kg, kcal }) => ({ date, weight_kg, kcal }))
+    .filter(({ weight_kg, kcal }) => weight_kg !== null || kcal !== null);
+  const at = kept.findIndex(({ weight_kg }) => weight_kg !== null);
+  kept[at] = { ...kept[at], weight_kg: 77.7 };
+  await begin(page, kept);
+  await openImport(page);
+  await choose(page, sample);
+  await expect(question(page)).toContainText("1 day here has different weights.");
+  await press(page, "Keep mine");
+  await expect(
+    page.getByText(/filled in \d+ days and kept yours for 1 day/),
+  ).toBeVisible();
+  expect((await database(page)).days).toEqual(
+    days.map((day) => (day.date === kept[at].date ? { ...day, weight_kg: 77.7 } : day)),
+  );
 });

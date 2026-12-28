@@ -17,14 +17,14 @@ import {
 import { zip } from "./spreadsheet";
 
 const read = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8");
-const backup = read("backup-2.json");
+const backup = read("backup-3.json");
 const ROWS = `date,weight_kg,kcal\r\n${date(0)},80.4,2100\r\n`;
 const BOM = String.fromCharCode(0xfeff);
 
 const alert = (page: Page) => page.getByRole("alert");
 const link = (page: Page) => alert(page).getByRole("link");
 const questions = (page: Page) =>
-  page.getByRole("region", { name: /^(Restore the|Imp)/ });
+  page.getByRole("region", { name: /^(Restore the|Import this)/ });
 
 test.beforeEach(({ page }) => page.clock.setFixedTime(on(48)));
 

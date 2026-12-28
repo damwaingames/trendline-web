@@ -2,10 +2,11 @@
 import { onMount, tick } from "svelte";
 import { hold } from "./busy";
 import { type Day, FIRST_DAY, showDay, today } from "./days";
+import { detailsOf, inTitle } from "./describe";
 import EntryForm from "./EntryForm.svelte";
 import type { Model } from "./model";
-import type { Days, Settings, Typed } from "./records";
-import { saveDays } from "./storage";
+import { type Days, NOTHING, type Settings, type Typed } from "./records";
+import { removeDay } from "./storage";
 
 type Props = {
   /** The day to open, or null to choose one. */
@@ -33,6 +34,7 @@ let ask = $state<HTMLButtonElement>();
 
 const on = $derived(day ?? chosen);
 // A saved day can be after today, if they've flown west since.
+const details = $derived(detailsOf(days.get(on) ?? NOTHING));
 const possible = $derived(day !== null || (on >= FIRST_DAY && on <= now));
 
 onMount(() => {
@@ -60,7 +62,7 @@ async function keepIt() {
 
 async function remove() {
   try {
-    await saveDays(new Map([[on, { weight_kg: null, kcal: null }]]));
+    await removeDay(on);
   } catch {
     problem = "This couldn't be removed.";
     return;
@@ -124,6 +126,23 @@ async function remove() {
       {/snippet}
     </EntryForm>
   </div>
+  {#if possible && details.length}
+    <section class="details" aria-labelledby="{id}-details">
+      <h3 id="{id}-details">Also on this day</h3>
+      <dl>
+        {#each details as { name, value } (name)}
+          <div>
+            <dt>{inTitle(name)}</dt>
+            <dd>{value}</dd>
+          </div>
+        {/each}
+      </dl>
+      <p class="hint">
+        This is from a file you imported. You can't change it here yet, but Remove takes
+        out the whole day.
+      </p>
+    </section>
+  {/if}
   <button type="button" class="quiet close" onclick={() => dialog.close()}>
     Close
   </button>
