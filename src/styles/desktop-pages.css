@@ -116,6 +116,12 @@
   margin: 0;
 }
 
+/* Under the weight, so that it doesn't make the column wider. */
+.scroll .under {
+  display: block;
+  line-height: 1.125rem;
+}
+
 .scroll thead th {
   position: sticky;
   top: 0;
@@ -349,6 +355,11 @@ main:is([data-page="body"], [data-page="plan"]) > .card:first-child {
   padding: 0.75rem;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
+}
+
+/* So that the calories line up, whether there's a day type under them or not. */
+.seven .day {
+  flex: none;
 }
 
 .seven button:hover {

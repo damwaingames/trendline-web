@@ -257,6 +257,51 @@ test("asks before it leaves a day with something that isn't saved", async ({
   await expect(panel(page).getByLabel("Weight")).toHaveValue("80");
 });
 
+test("saves the weight they typed when they change units before saving it", async ({
+  page,
+}) => {
+  await begin(page, entries(10));
+  await page.goto("/#days");
+  await row(page, "Sat 3 January").click();
+  await panel(page).getByLabel("Weight").fill("81");
+  await menu(page).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("radio", { name: "lb" }).press("Space");
+  await save(page);
+  await menu(page).getByRole("link", { name: "Log" }).click();
+  await save(page);
+  await expect(row(page, "Sat 3 January")).toContainText("178.6");
+  await openBackup(page);
+  const { days } = JSON.parse((await download(page)).text);
+  const saved = days.find((day: { date: string }) => day.date === date(-2));
+  expect(saved.weight_kg).toBeCloseTo(81, 1);
+});
+
+test("leaves today's food out of the week's averages, as it isn't over", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(on(2));
+  const days = [2100, 2300, 900].map((kcal, n) => ({
+    ...{ date: date(n), weight_kg: 80, kcal },
+  }));
+  await begin(page, days);
+  await page.goto("/#days");
+  const cells = row(page, "Week from Mon 5 January").getByRole("cell");
+  await expect(cells.nth(1)).toHaveText("2,200");
+});
+
+test("doesn't leave a dialog when they press a number", async ({ page }) => {
+  await begin(page, entries(3));
+  await page.goto("/#plan");
+  await page.getByRole("button", { name: "Add a day type" }).click();
+  const name = page.getByRole("dialog").getByLabel("Name");
+  await name.fill("Swimming");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).press("3");
+  await expect(name).toHaveValue("Swimming");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Day types and breaks",
+  );
+});
+
 test("keeps what's typed for a day when the window changes size", async ({ page }) => {
   const small = { width: 1000, height: 800 };
   await begin(page, entries(10));
@@ -286,7 +331,14 @@ test("keeps what's typed for a day when the window changes size", async ({ page 
 test("lists every chart beside the one they chose, with its latest number", async ({
   page,
 }) => {
-  const days = entries(40).map((day, n) => ({ ...day, weight_kg: 84 - n * 0.1 }));
+  // They ate more until 4 weeks ago, so an average shows which days it's for.
+  const days = entries(40).map((day, n) => ({
+    ...day,
+    kcal: n < 12 ? 3100 : 2100,
+    ...(n === 5 && { waist_cm: 95 }),
+    ...(n === 20 && { waist_cm: 93.5 }),
+    ...(n === 30 && { waist_cm: 90.5 }),
+  }));
   await begin(page, [
     ...days,
     { date: date(0), weight_kg: 80, kcal: null, waist_cm: 91 },
@@ -300,13 +352,16 @@ test("lists every chart beside the one they chose, with its latest number", asyn
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(card(page, "Calories").locator(".figure")).toHaveText("2,100 kcal");
+  await expect(card(page, "Calories").locator(".figure")).toHaveText("2,400 kcal");
   await list.getByRole("button", { name: "Waist 91" }).click();
   await expect(card(page, "Waist").locator(".figure")).toHaveText("91.0 cm");
-  await list.getByRole("button", { name: "Trend weight" }).click();
   await page.getByRole("button", { name: "4 weeks" }).click();
-  const facts = card(page, "Trend weight").getByRole("term");
-  await expect(facts).toHaveText(["Change over this time", "Highest", "Lowest"]);
+  const facts = card(page, "Waist").locator(".facts > div");
+  await expect(facts).toHaveText([
+    /^Change over this time\s*Down 2\.5 cm$/,
+    /^Highest\s*93\.5 cm$/,
+    /^Lowest\s*90\.5 cm$/,
+  ]);
 });
 
 test("has measurements in a table, which opens the chart of one", async ({ page }) => {
@@ -345,6 +400,40 @@ test("keeps what's typed on the main screen and in settings when the window chan
   await expect(page.getByLabel("Goal weight", { exact: true })).toHaveValue("70");
   await menu(page).getByRole("link", { name: "Home" }).click();
   await expect(weight(page)).toHaveValue("79.5");
+});
+
+test("keeps what's typed in settings until it's saved or cancelled", async ({
+  page,
+}) => {
+  await begin(page, entries(3));
+  const floor = page.getByLabel("Calorie floor");
+  const go = (name: string) => menu(page).getByRole("link", { name }).click();
+  await go("Settings");
+  await floor.fill("1600");
+  await page.getByText("Stay about the same").click();
+  await go("Home");
+  await go("Settings");
+  await expect(floor).toHaveValue("1600");
+  const stay = page.getByRole("radio", { name: "Stay about the same" });
+  await expect(stay).toBeChecked();
+  await stay.press("3");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Charts");
+  await page.keyboard.press("6");
+  await expect(floor).toHaveValue("1600");
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await go("Settings");
+  await expect(floor).toHaveValue("1500");
+  await expect(stay).not.toBeChecked();
+  await floor.fill("1700");
+  await save(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("trendline");
+  await go("Settings");
+  await expect(floor).toHaveValue("1700");
+  // What's kept was for the settings there were, not for a backup's.
+  await floor.fill("1800");
+  await begin(page, entries(3));
+  await go("Settings");
+  await expect(floor).toHaveValue("1500");
 });
 
 test("only opens days that can have something logged, whatever's in the date box", async ({

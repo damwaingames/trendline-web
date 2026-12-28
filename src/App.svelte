@@ -21,7 +21,7 @@ import Plan from "./Plan.svelte";
 import { pageAt, titleFor } from "./pages";
 import type { Confirming } from "./past";
 import type { ChartName } from "./records";
-import Setup from "./Setup.svelte";
+import Setup, { type TypedSettings } from "./Setup.svelte";
 import Shortcuts from "./Shortcuts.svelte";
 import { renamesSince } from "./scales";
 import { askToKeep, deletePlaceholder, readAll, type Saved } from "./storage";
@@ -38,6 +38,8 @@ let now = $state(today());
 let typed = $state<Typed>({});
 // The same for any other day.
 let editing = $state<Editing>({ on: today(), typed: {} });
+// And for the settings.
+let settingUp = $state.raw<TypedSettings>();
 // Kept while the app is open, so they can check a date on another page and come back.
 let confirming = $state.raw<Confirming | null>(null);
 // The chart they last chose, and its time.
@@ -53,7 +55,7 @@ const way = $derived(wayToInstall());
 const isTyping = $derived(
   [typed, editing.typed].some((typed) => Object.keys(typed).length > 0),
 );
-$effect(() => (isTyping || confirming ? hold() : undefined));
+$effect(() => (isTyping || settingUp || confirming ? hold() : undefined));
 
 const page = $derived(pageAt(hash, Boolean(saved?.settings)));
 const title = $derived(titleFor(page));
@@ -265,6 +267,7 @@ start();
       onchanged={refresh}
       onrestored={() => {
         confirming = null;
+        settingUp = undefined;
       }}
     />
   {:else if page === "import" && saved.settings}
@@ -287,7 +290,12 @@ start();
         you've set up.
       </p>
     {/if}
-    <Setup settings={saved.settings} {latest_kg} onsaved={settingsSaved} />
+    <Setup
+      settings={saved.settings}
+      {latest_kg}
+      bind:kept={settingUp}
+      onsaved={settingsSaved}
+    />
     {#if page === "settings"}
       <Shortcuts on={saved.shortcuts} onchanged={refresh} />
       <p class="buttons">

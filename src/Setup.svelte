@@ -1,5 +1,21 @@
+<script module lang="ts">
+/** What's typed in the form, for when they come back to it. */
+export interface TypedSettings {
+  /** The settings it was typed over, as it's no use for any others. */
+  over: string;
+  unit: Unit;
+  length_unit: LengthUnit;
+  weight: string;
+  typed: TypedPlan;
+  guess: string;
+  supervised: boolean;
+  extras: TypedExtras;
+  target: string;
+}
+</script>
+
 <script lang="ts">
-import { tick } from "svelte";
+import { onDestroy, tick } from "svelte";
 import AimFields from "./AimFields.svelte";
 import BodyFields from "./BodyFields.svelte";
 import { hold } from "./busy";
@@ -11,6 +27,7 @@ import {
   type ExtraProblems,
   readAims,
   readBody,
+  type TypedExtras,
   typedExtras,
 } from "./extras";
 import Field from "./Field.svelte";
@@ -22,7 +39,7 @@ import {
   showKcal,
   typedNumber,
 } from "./numbers";
-import { type PlanProblems, readPlan, typedPlan } from "./plan";
+import { type PlanProblems, readPlan, type TypedPlan, typedPlan } from "./plan";
 import { type LengthUnit, type Settings, UNTOUCHED, type Unit } from "./records";
 import { saveSettings } from "./storage";
 
@@ -31,32 +48,45 @@ type Props = {
   settings: Settings | null;
   /** Their latest weight, to show each rate in kg or lb. */
   latest_kg: number | null;
+  /** What was typed and not saved, if they've left this page and come back. */
+  kept?: TypedSettings;
   onsaved: () => void;
 };
-let { settings, latest_kg, onsaved }: Props = $props();
+let { settings, latest_kg, kept = $bindable(), onsaved }: Props = $props();
 
 // It's only made once each time the page is opened, so it keeps what's typed.
 // svelte-ignore state_referenced_locally
 const old = settings;
 const own = old?.plan.kind === "own" ? old.plan : null;
 
-let unit = $state<Unit>(old?.unit ?? "kg");
-let length_unit = $state<LengthUnit>(old?.length_unit ?? "cm");
-let weight = $state("");
-let typed = $state(typedPlan(own));
-let guess = $state(typedNumber(old?.guess_kcal ?? null));
-let supervised = $state(old?.plan.kind === "supervised");
+const over = JSON.stringify(old);
+const back = kept?.over === over ? kept : null;
+
+let unit = $state<Unit>(back?.unit ?? old?.unit ?? "kg");
+let length_unit = $state<LengthUnit>(back?.length_unit ?? old?.length_unit ?? "cm");
+let weight = $state(back?.weight ?? "");
+let typed = $state(back?.typed ?? typedPlan(own));
+let guess = $state(back?.guess ?? typedNumber(old?.guess_kcal ?? null));
+let supervised = $state(back?.supervised ?? old?.plan.kind === "supervised");
 // svelte-ignore state_referenced_locally
-let extras = $state(typedExtras(old ?? UNTOUCHED, { unit, length_unit }));
+let extras = $state(
+  back?.extras ?? typedExtras(old ?? UNTOUCHED, { unit, length_unit }),
+);
 let extraProblems = $state<ExtraProblems>({});
-let target = $state(old?.plan.kind === "supervised" ? typedNumber(old.plan.kcal) : "");
+let target = $state(
+  back?.target ?? (old?.plan.kind === "supervised" ? typedNumber(old.plan.kcal) : ""),
+);
 
 type Name = "weight" | "guess" | "target";
 let problems = $state<PlanProblems & Partial<Record<Name, string>>>({});
 let failed = $state("");
 let form: HTMLFormElement;
-let isTyping = $state(false);
+let isTyping = $state(back !== null);
 $effect(() => (isTyping ? hold() : undefined));
+onDestroy(() => {
+  const now = { unit, length_unit, weight, typed, guess, supervised, extras, target };
+  kept = isTyping ? { over, ...$state.snapshot(now) } : undefined;
+});
 
 const kg = $derived.by(() => {
   if (old) return latest_kg;
@@ -129,6 +159,7 @@ async function submit(event: SubmitEvent) {
     failed = "This couldn't be saved. What you typed is still here.";
     return;
   }
+  isTyping = false;
   onsaved();
 }
 </script>
@@ -235,7 +266,15 @@ async function submit(event: SubmitEvent) {
   <div class="buttons finish">
     <button type="submit">{old ? "Save" : "Start"}</button>
     {#if old}
-      <a class="button quiet" href="#home">Cancel</a>
+      <a
+        class="button quiet"
+        href="#home"
+        onclick={() => {
+          isTyping = false;
+        }}
+      >
+        Cancel
+      </a>
     {/if}
   </div>
   <p class="status" role="status">{failed}</p>

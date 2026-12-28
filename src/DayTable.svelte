@@ -153,7 +153,7 @@ async function key(event: KeyboardEvent) {
               {#if logged?.weight_kg}
                 {inUnits(logged.weight_kg)}
                 {#if trend?.left_out}
-                  <span class="note">left out</span>
+                  <span class="note under">left out</span>
                 {/if}
               {:else}
                 <span class="note" aria-hidden="true">–</span>
