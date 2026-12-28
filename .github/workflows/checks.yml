@@ -32,6 +32,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
@@ -39,8 +41,12 @@ jobs:
           runtime: node@26
           require-lockfile: true
       - run: pnpm build
+      # Running every job again uploads another, and deploy stops if two have the same name.
+      - id: name
+        run: echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
+          name: ${{ steps.name.outputs.artifact }}
           path: dist
           # So one browser can be run again for as long as its results are kept.
           retention-days: 7
@@ -71,7 +77,7 @@ jobs:
       # The same files that deploy puts on the site.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: github-pages
+          name: ${{ needs.build.outputs.artifact }}
       - run: |
           mkdir dist
           tar -xf artifact.tar -C dist
@@ -88,7 +94,7 @@ jobs:
   # Puts the files that were just tested on the site.
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: [hooks, browsers]
+    needs: [hooks, build, browsers]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -100,3 +106,5 @@ jobs:
     steps:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deploy
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
