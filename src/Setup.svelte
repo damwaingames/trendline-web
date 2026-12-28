@@ -9,7 +9,8 @@ import ExtraFields from "./ExtraFields.svelte";
 import {
   changeExtraUnits,
   type ExtraProblems,
-  readExtras,
+  readAims,
+  readBody,
   typedExtras,
 } from "./extras";
 import Field from "./Field.svelte";
@@ -88,15 +89,23 @@ function read(): { found: Settings | null; weight_kg: number | null } {
     else Object.assign(problems, chosen.problems);
   }
   // A care team's diet has no boxes for goals and macros, so they stay as they were.
-  const kept = supervised ? (old ?? UNTOUCHED) : null;
-  const more = readExtras(extras, { unit, length_unit }, kept);
-  extraProblems = "problems" in more ? more.problems : {};
+  const { goals, macros } = old ?? UNTOUCHED;
+  const more = supervised
+    ? { aims: { goals, macros } }
+    : readAims(extras, { unit, length_unit });
+  const body = readBody(extras, { unit, length_unit });
+  extraProblems = {
+    ...("problems" in more && more.problems),
+    ...("problems" in body && body.problems),
+  };
   const right = Object.keys(problems).length === 0;
-  if (!right || !plan || "problems" in more) return { found: null, weight_kg };
+  if (!right || !plan || "problems" in more || "problems" in body) {
+    return { found: null, weight_kg };
+  }
   // Setup doesn't ask, so it goes by the unit for weight.
   const lengths = old ? length_unit : unit === "lb" ? "in" : "cm";
   return {
-    found: { unit, length_unit: lengths, guess_kcal, plan, ...more.extras },
+    found: { unit, length_unit: lengths, guess_kcal, plan, ...body.body, ...more.aims },
     weight_kg,
   };
 }

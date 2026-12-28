@@ -61,7 +61,7 @@ export type Garment = keyof typeof SYSTEMS;
 export const GARMENTS = Object.keys(SYSTEMS) as Garment[];
 /** null for any that they haven't chosen a system for, which is all of them at first. */
 export type Sizes = {
-  readonly [Each in Garment]: (typeof SYSTEMS)[Each][number] | null;
+  [Each in Garment]: (typeof SYSTEMS)[Each][number] | null;
 };
 
 export interface Settings extends Units {

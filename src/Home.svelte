@@ -198,6 +198,7 @@ async function pressAccept(seen: Week, what: Offered) {
     {movedOn}
     bind:typed
     shrinks
+    refresh={onchanged}
     onsaved={onchanged}
   />
   <div class="links">

@@ -17,6 +17,7 @@ import MoreFields from "./MoreFields.svelte";
 import type { Model } from "./model";
 import { showKcal, showWeight } from "./numbers";
 import type { Days, Rename, Settings, Source } from "./records";
+import { ScalesChanged } from "./scales";
 import { saveDays } from "./storage";
 
 type Props = {
@@ -39,6 +40,8 @@ type Props = {
   more?: boolean;
   /** Once both are saved, it's one line with a button to change them. */
   shrinks?: boolean;
+  /** Reads everything again, in case another tab has changed it. */
+  refresh: () => Promise<void>;
   /** Resolves once `days` has what was saved. */
   onsaved: () => Promise<void>;
   /** Called after that, unless they've typed something else since. */
@@ -62,6 +65,7 @@ let {
   typed = $bindable(),
   more = $bindable(false),
   shrinks = false,
+  refresh,
   onsaved,
   ondone,
   onnext,
@@ -178,8 +182,12 @@ async function save({ sure = false, next = false } = {}) {
   const sent = { ...typed };
   try {
     await saveDays(changes, renamed_scales);
-  } catch {
+  } catch (error) {
     say("This couldn't be saved. What you typed is still here.");
+    if (error instanceof ScalesChanged) {
+      await refresh();
+      say(error.message);
+    }
     return;
   }
   await onsaved();

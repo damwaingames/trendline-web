@@ -17,9 +17,11 @@ import {
   withChange,
 } from "./records";
 import {
+  areRenamed,
   refuseName,
   renameChanges,
   renamesSince,
+  ScalesChanged,
   scalesIn,
   withNewNames,
 } from "./scales";
@@ -74,21 +76,12 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
-/** Works on what's asked for once it's here. If that throws, nothing's saved. */
-function once<Result>(request: IDBRequest<Result>, work: (result: Result) => void) {
-  request.onsuccess = () => {
-    try {
-      work(request.result);
-    } catch {
-      request.transaction?.abort();
-    }
-  };
-}
-
 interface Stores {
   days: IDBObjectStore;
   settings: IDBObjectStore;
   weeks: IDBObjectStore;
+  /** Works on what's asked for once it's here. If that throws, nothing's saved. */
+  once: <Result>(request: IDBRequest<Result>, work: (result: Result) => void) => void;
 }
 
 /**
@@ -105,12 +98,23 @@ async function transact<Result>(
     try {
       return await new Promise((resolve, reject) => {
         const transaction = database.transaction(["days", "settings", "weeks"], mode);
+        // If `once` has said why already, this does nothing.
         transaction.onabort = () => reject(transaction.error);
         try {
           const result = work({
             days: transaction.objectStore("days"),
             settings: transaction.objectStore("settings"),
             weeks: transaction.objectStore("weeks"),
+            once(request, work) {
+              request.onsuccess = () => {
+                try {
+                  work(request.result);
+                } catch (error) {
+                  reject(error);
+                  transaction.abort();
+                }
+              };
+            },
           });
           transaction.oncomplete = () => resolve(result());
         } catch (error) {
@@ -177,7 +181,7 @@ function change(days: IDBObjectStore, changes: Changes) {
 export const saveDays = (changes: Changes, renamed: readonly Rename[]): Promise<void> =>
   transact("readwrite", (stores) => {
     const now: IDBRequest<Rename[] | undefined> = stores.settings.get(RENAMED);
-    once(now, (now = []) => {
+    stores.once(now, (now = []) => {
       change(stores.days, withNewNames(changes, renamesSince(renamed, now)));
     });
     return () => undefined;
@@ -195,13 +199,18 @@ export const renameScale = (
     const old: IDBRequest<Rename[] | undefined> = stores.settings.get(RENAMED);
     const saved: IDBRequest<SavedDay[]> = stores.days.getAll();
     // This is asked for last, so the other's here by now.
-    once(saved, (saved) => {
+    stores.once(saved, (saved) => {
       const days = daysFrom(saved);
       const now = old.result ?? [];
       const scales = scalesIn(days, now);
-      const isSame = JSON.stringify(now) === JSON.stringify(renamed);
-      if (!isSame || !scales.includes(rename.from) || refuseName(scales, rename)) {
-        throw new Error("Another tab has changed the scales");
+      if (
+        areRenamed(renamed, now) ||
+        !scales.includes(rename.from) ||
+        refuseName(scales, rename)
+      ) {
+        throw new ScalesChanged(
+          "Another tab has changed your scales, so nothing was saved. Check the name, then save again.",
+        );
       }
       change(stores.days, renameChanges(days, rename));
       stores.settings.put([...now, rename], RENAMED);
@@ -229,7 +238,7 @@ export const saveSettings = (settings: Settings, changes?: Changes): Promise<voi
 export const saveCalendar = (change: (calendar: Calendar) => Calendar): Promise<void> =>
   transact("readwrite", (stores) => {
     const old: IDBRequest<Calendar | undefined> = stores.settings.get(CALENDAR);
-    once(old, (old = NO_CALENDAR) => stores.settings.put(change(old), CALENDAR));
+    stores.once(old, (old = NO_CALENDAR) => stores.settings.put(change(old), CALENDAR));
     return () => undefined;
   });
 

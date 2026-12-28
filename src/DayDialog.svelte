@@ -12,7 +12,7 @@ import { detailsOf, inTitle, partsOf } from "./describe";
 import EntryForm from "./EntryForm.svelte";
 import type { Model } from "./model";
 import { type Days, NOTHING, type Rename, type Settings } from "./records";
-import { renamesSince } from "./scales";
+import { areRenamed, renamesSince } from "./scales";
 import { removeDay, saveDays } from "./storage";
 
 type Props = {
@@ -62,6 +62,11 @@ $effect.pre(() => {
   untrack(() => {
     changeUnits(typed, units, next);
     renameBoxes(typed, renamesSince(renamed, names));
+    // What they chose to remove has its scale's old name, which can be another's now.
+    if (removing && part !== EVERYTHING && areRenamed(renamed, names)) {
+      part = null;
+      problem = "A scale has a new name now. Choose what to remove again.";
+    }
   });
   [units, renamed] = [next, names];
 });
@@ -98,6 +103,10 @@ async function keepIt() {
 
 async function remove() {
   const chosen = parts.find(({ name }) => name === part);
+  if (!chosen && part !== EVERYTHING) {
+    problem = "Choose what to remove.";
+    return;
+  }
   try {
     await (chosen
       ? saveDays(new Map([[on, chosen.change]]), renamed_scales)
@@ -145,7 +154,7 @@ async function remove() {
   </p>
   <p class="status" role="status">{status}</p>
   {#if removing}
-    {#if parts.length > 1}
+    {#if parts.length > 1 || part !== EVERYTHING}
       <Choices
         label="What to remove"
         options={[EVERYTHING, ...parts.map(({ name }) => name)].map((value) => ({
@@ -155,7 +164,9 @@ async function remove() {
         bind:value={part}
       />
     {/if}
-    <p>Remove {part} logged for {showDay(on, now)}?</p>
+    {#if part}
+      <p>Remove {part} logged for {showDay(on, now)}?</p>
+    {/if}
     <div class="buttons">
       <button type="button" onclick={remove}>Remove</button>
       <button type="button" class="quiet" bind:this={keep} onclick={keepIt}>
@@ -178,6 +189,7 @@ async function remove() {
       {model}
       bind:typed
       bind:more
+      refresh={onchanged}
       onsaved={() => changed("Saved")}
       ondone={() => dialog.close()}
       onnext={on < now ? moveOn : undefined}

@@ -9,10 +9,16 @@ import { readHistory } from "./history";
 import { type Merge, merge } from "./merge";
 import type { Model, TrendDay } from "./model";
 import { showCount, showList } from "./numbers";
-import { type Changes, type Settings, type Source, withChanges } from "./records";
+import {
+  type Changes,
+  type Rename,
+  type Settings,
+  type Source,
+  withChanges,
+} from "./records";
 import type { History } from "./rows";
 import SourceForm from "./SourceForm.svelte";
-import { scalesIn } from "./scales";
+import { areRenamed, scalesIn } from "./scales";
 import {
   giveEstimates,
   giveSide,
@@ -60,13 +66,13 @@ let step = $state.raw<
   | { is: "wrong"; says: string; isBackup?: boolean }
   /** Something in the file needs an answer first. */
   | Choice
-  | { is: "sourcing"; history: History }
+  | { is: "sourcing"; history: History; says: string }
   | Asking
   | { is: "done"; says: string }
 >({ is: "choosing" });
 const asking = $derived(step.is === "asking" ? step : null);
 const choice = $derived(step.is === "choosing between" ? step : null);
-const sourcing = $derived(step.is === "sourcing" ? step.history : null);
+const sourcing = $derived(step.is === "sourcing" ? step : null);
 let question = $state<HTMLElement>();
 let done = $state<HTMLElement>();
 let picker: FilePicker;
@@ -154,12 +160,30 @@ function next(history: History): typeof step {
       ],
     };
   }
-  return unsourced.size ? { is: "sourcing", history } : ask(history);
+  if (!unsourced.size) return ask(history);
+  start ??= { history, renamed: saved.renamed_scales };
+  return { is: "sourcing", history, says: "" };
+}
+
+/** The file before they've said where any body fat is from, and what they'd renamed. */
+let start: { history: History; renamed: readonly Rename[] } | null = null;
+/** Starts those questions again if another tab has renamed a scale they may have named. */
+function sourceAgain(): typeof step | null {
+  if (!start || !areRenamed(start.renamed, saved.renamed_scales)) return null;
+  start.renamed = saved.renamed_scales;
+  const says =
+    "A scale has a new name since you chose this file. Where did this body fat come from?";
+  return { is: "sourcing", history: start.history, says };
 }
 
 const lastScale = $derived(scalesIn(saved.days, saved.renamed_scales)[0] ?? "");
 
 async function answerSource(history: History, source: Source | null, until: Day) {
+  const again = sourceAgain();
+  if (again) {
+    await go(again);
+    return "";
+  }
   const given = giveSource(history, source, until);
   if ("clash" in given) {
     const instead =
@@ -172,6 +196,7 @@ async function answerSource(history: History, source: Source | null, until: Day)
 
 async function choose(file: File) {
   step = { is: "choosing" };
+  start = null;
   await onchanged();
   const read = await readHistory(file);
   await go(
@@ -191,6 +216,8 @@ async function go(next: typeof step) {
 async function save(asked: Asking, useTheirs: boolean): Promise<typeof step> {
   await onchanged();
   if (asText(saved) !== asked.over) {
+    const again = sourceAgain();
+    if (again) return again;
     return ask(
       asked.history,
       "What's here has changed since you chose this file. Check these numbers, then choose again.",
@@ -299,17 +326,19 @@ async function cancel() {
           </div>
         {:else if sourcing}
           <div id="{id}-question">
-            <p><strong>Where did this body fat come from?</strong></p>
             <p>
-              The file has {showReadings(sourcing.unsourced)}, and doesn't say where
-              they came from. It matters, as a DEXA, a scale and an estimate can be a
-              long way apart.
+              <strong>{sourcing.says || "Where did this body fat come from?"}</strong>
+            </p>
+            <p>
+              The file has {showReadings(sourcing.history.unsourced)}, and doesn't say
+              where they came from. It matters, as a DEXA, a scale and an estimate can
+              be a long way apart.
             </p>
           </div>
           <SourceForm
-            readings={sourcing.unsourced}
+            readings={sourcing.history.unsourced}
             device={lastScale}
-            onanswer={(source, until) => answerSource(sourcing, source, until)}
+            onanswer={(source, until) => answerSource(sourcing.history, source, until)}
             oncancel={cancel}
           />
         {:else if asking}

@@ -1,9 +1,9 @@
-<script lang="ts">
+<script lang="ts" generics="Value extends string | null">
 type Props = {
   label: string;
   hint: string;
-  options: { value: string; label: string }[];
-  value: string;
+  options: { value: Value; label: string }[];
+  value: Value;
 };
 let { label, hint, options, value = $bindable() }: Props = $props();
 const id = $props.id();

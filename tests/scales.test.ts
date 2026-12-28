@@ -3,12 +3,15 @@ import {
   begin,
   card,
   comeBack,
+  csv,
   database,
   date,
   dialog,
   type Entry,
+  importPicker,
   on,
   openDays,
+  openImport,
   own,
   problems,
   save,
@@ -171,9 +174,78 @@ test("a new scale's name can't take one that another tab has just given", async 
   await page.getByLabel("What it said").fill("33");
   await rename(other, "Gym", "Work");
   await save(page);
-  await expect(page.getByText("What you typed is still here.")).toBeVisible();
+  await expect(page.getByText(/^Another scale is called work now/)).toBeVisible();
+  // It knows about the other one by now, without having to be reloaded.
+  await save(page);
+  await expect(problems(page)).toHaveText("This scale has its own box above.");
+  await expect(page.getByLabel("What it said")).toHaveValue("33");
   expect(await readingsOn(page, TODAY)).toEqual([fat("Bathroom", 40), fat("Work", 20)]);
 });
+
+test("removing a scale's reading never takes another's, or the whole day, after a rename", async ({
+  page,
+}) => {
+  await openDays(page);
+  await page.getByRole("button", { name: "Mon 26 January" }).click();
+  await dialog(page).getByRole("button", { name: "More", exact: true }).click();
+  const press = () =>
+    dialog(page).getByRole("button", { name: "Remove", exact: true }).click();
+  await press();
+  await dialog(page).getByRole("radio", { name: "Body fat (scale, Gym)" }).check();
+  const other = await openTab(page);
+  await rename(other, "Gym", "Pool");
+  await rename(other, "Bathroom", "Gym");
+  const before = await database(page);
+  await comeBack(page);
+  await expect(dialog(page).getByText(/^A scale has a new name now/)).toBeVisible();
+  await press();
+  await expect(dialog(page).getByText("Choose what to remove.")).toBeVisible();
+  expect(await database(page)).toEqual(before);
+  await dialog(page).getByRole("radio", { name: "Body fat (scale, Pool)" }).check();
+  // This one is saved before this tab knows about it.
+  await rename(other, "Pool", "Work");
+  await press();
+  await expect(dialog(page)).toBeHidden();
+  expect(await readingsOn(page, 21)).toEqual([fat("Gym", 40)]);
+});
+
+for (const when of ["before", "after"]) {
+  test(`an import asks which scale again if one's renamed ${when} they answer`, async ({
+    page,
+  }) => {
+    await openImport(page);
+    await importPicker(page).setInputFiles(
+      csv(`date,body_fat\n${date(26)},39\n${date(27)},38`),
+    );
+    const answer = async () => {
+      await page.getByRole("radio", { name: "A scale" }).check();
+      await page.getByRole("button", { name: "Next" }).click();
+    };
+    const other = await openTab(page);
+    const swap = async () => {
+      await rename(other, "Bathroom", "Upstairs");
+      await rename(other, "Gym", "Bathroom");
+    };
+    const add = page.getByRole("button", { name: "Import", exact: true });
+    if (when === "before") {
+      await page.getByRole("radio", { name: "A scale" }).check();
+      await expect(page.getByLabel("Which scale")).toHaveValue("Bathroom");
+      await swap();
+      await comeBack(page);
+      await page.getByRole("button", { name: "Next" }).click();
+    } else {
+      await answer();
+      await swap();
+      await add.click();
+    }
+    await expect(page.getByText(/^A scale has a new name/)).toBeVisible();
+    expect(await readingsOn(page, 26)).toBeUndefined();
+    await answer();
+    await add.click();
+    await expect(page.getByText(/^Filled in 2 days/)).toBeVisible();
+    expect(await readingsOn(page, 26)).toEqual([fat("Upstairs", 39)]);
+  });
+}
 
 test("a rename follows its scale if another tab renames it first", async ({ page }) => {
   await openRename(page, "Gym");
@@ -184,7 +256,9 @@ test("a rename follows its scale if another tab renames it first", async ({ page
   await page.getByLabel("New name").fill("Pool");
   await save(page);
   // Nothing's saved until it's been checked against what the other tab did.
-  await expect(dialog(page).getByText(/^This couldn't be saved/)).toBeVisible();
+  await expect(
+    dialog(page).getByText(/^Another tab has changed your scales/),
+  ).toBeVisible();
   expect(await database(page)).toEqual(before);
   await page.getByLabel("New name").fill("gym");
   await save(page);
@@ -210,7 +284,9 @@ test("a rename can't take a name that another tab has just used", async ({ page 
   const before = await database(page);
   await page.getByLabel("New name").fill("pool");
   await save(page);
-  await expect(dialog(page).getByText(/^This couldn't be saved/)).toBeVisible();
+  await expect(
+    dialog(page).getByText(/^Another tab has changed your scales/),
+  ).toBeVisible();
   await save(page);
   await expect(problems(page)).toContainText("Pool");
   expect(await database(page)).toEqual(before);

@@ -31,7 +31,7 @@ const label = (garment: Garment, system: string) =>
       label="{GARMENT_NAMES[garment]} size"
       hint="From your {lengthsFor(garment)}."
       options={[
-        { value: "", label: "Off" },
+        { value: null, label: "Off" },
         ...SYSTEMS[garment].map((system) => ({
           value: system,
           label: label(garment, system),
