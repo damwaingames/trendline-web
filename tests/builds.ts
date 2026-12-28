@@ -68,7 +68,7 @@ async function make(folder: string, name: Name) {
   if (name === "upgraded") {
     const last = 'database.createObjectStore("weeks", { keyPath: "start" });';
     changes.push(
-      change("storage.ts", "const VERSION = 8;", "const VERSION = 9;"),
+      change("storage.ts", "const VERSION = 9;", "const VERSION = 10;"),
       change("storage.ts", last, `${last} database.createObjectStore("more");`),
     );
   }

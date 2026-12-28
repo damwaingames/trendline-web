@@ -9,19 +9,32 @@ import { saveCalendar } from "./storage";
 type Props = {
   /** The one to change, or null to add one. */
   rest: Break | null;
+  /** The dates to start with for a new one. */
+  likely?: Break;
+  /** Adds a new one, or changes `rest`. */
+  save?: (next: Break) => Promise<void>;
   calendar: Calendar;
   onchanged: () => Promise<void>;
   onclose: (done: string) => void;
 };
-let { rest, calendar, onchanged, onclose }: Props = $props();
+let {
+  rest,
+  likely,
+  save = (next) => saveCalendar((calendar) => withBreak(calendar, next, old)),
+  calendar,
+  onchanged,
+  onclose,
+}: Props = $props();
 const now = today();
 const USUAL_DAYS = 14;
 
 // It's made again each time it's opened, so it keeps what's typed.
 // svelte-ignore state_referenced_locally
 const old = rest;
-let first = $state(old?.first ?? "");
-let last = $state(old?.last ?? "");
+// svelte-ignore state_referenced_locally
+const { first: from = "", last: to = "" } = old ?? likely ?? {};
+let first = $state(from);
+let last = $state(to);
 let problems = $state<{ first?: string; last?: string }>({});
 
 const show = ({ first, last }: Break) =>
@@ -44,7 +57,7 @@ function read(): Change | null {
     return null;
   }
   return {
-    save: () => saveCalendar((calendar) => withBreak(calendar, next, old)),
+    save: () => save(next),
     says: `Saved your break from ${show(next)}.`,
   };
 }

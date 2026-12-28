@@ -250,6 +250,8 @@ export interface Calendar {
   breaks: readonly Break[];
   /** When they last turned down a suggestion to take one. */
   turned_down: Day | null;
+  /** Times it's never to ask about, as they've said they weren't breaks. */
+  not_breaks: readonly Break[];
 }
 
 export const NO_CALENDAR: Calendar = {
@@ -258,6 +260,7 @@ export const NO_CALENDAR: Calendar = {
   changed: [],
   breaks: [],
   turned_down: null,
+  not_breaks: [],
 };
 
 /**

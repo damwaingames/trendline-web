@@ -58,8 +58,9 @@ import {
  * In 7, settings have a size system for each garment, and there are the scales they've
  * renamed.
  * In 8, there's what they've chosen for the main screen.
+ * In 9, there are the times they've said weren't breaks.
  */
-const FORMAT = 8;
+const FORMAT = 9;
 /** The most trendline-core takes for a target. */
 const MOST_TARGET = 1_000_000_000;
 
@@ -454,9 +455,11 @@ function readWeek(value: unknown, position: string, format: number): Week {
 }
 
 /** Nothing in it can be set anywhere before 6. The calculations refuse breaks that overlap. */
-function readCalendar(value: unknown): Calendar {
+function readCalendar(value: unknown, format: number): Calendar {
   const what = "The calendar";
-  const found = fields(value, what, Object.keys(NO_CALENDAR));
+  const names = ["day_types", "usual_week", "changed", "breaks", "turned_down"];
+  if (format >= 9) names.push("not_breaks");
+  const found = fields(value, what, names);
   const day_types: DayType[] = [];
   for (const each of list(found.day_types, "The list of day types")) {
     const type = fields(each, "A day type", ["name", "extra_kcal"]);
@@ -499,12 +502,23 @@ function readCalendar(value: unknown): Calendar {
     if (first <= before) throw new Problem(`${which} overlaps another.`);
     before = last;
   }
+  const not_breaks =
+    format < 9 ? [] : list(found.not_breaks, "The list of times that weren't breaks");
   return {
     day_types,
     usual_week,
     changed: [...changed].map(([date, type]) => ({ date, type })),
     breaks: [...breaks].map(([first, last]) => ({ first, last })),
     turned_down: orNull(found.turned_down, (day) => date(day, what)),
+    not_breaks: not_breaks.map((each) => {
+      const time = fields(each, "A time that wasn't a break", ["first", "last"]);
+      const first = date(time.first, "A time that wasn't a break");
+      const last = date(time.last, "A time that wasn't a break");
+      if (last < first) {
+        throw new Problem(`The time from ${named(first)} ends before it starts.`);
+      }
+      return { first, last };
+    }),
   };
 }
 
@@ -578,7 +592,7 @@ function check(text: string): Backup {
     }),
     (day) => `The week from ${named(day)} is there twice.`,
   );
-  const calendar = format < 6 ? NO_CALENDAR : readCalendar(found.calendar);
+  const calendar = format < 6 ? NO_CALENDAR : readCalendar(found.calendar, format);
   const renamed_scales = format < 7 ? [] : readRenamed(found.renamed_scales);
   const home = format < 8 ? USUAL_HOME : readHome(found.home);
   return {

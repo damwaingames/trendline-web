@@ -141,15 +141,49 @@ export function withBreak(calendar: Calendar, next: Break, old: Break | null) {
     );
   }
   const others = calendar.breaks.filter(({ first }) => first !== old?.first);
+  // It wasn't one then if they've moved it, so there's no need to ask about that time.
+  if (old && !isShared(next, old)) calendar = withoutAsking(calendar, [old]);
   const breaks = [...others, next].sort((a, b) => (a.first < b.first ? -1 : 1));
   // They've had or planned the one that was suggested, so the next can be too.
   return { ...calendar, breaks, turned_down: old && calendar.turned_down };
 }
 
-export const withoutBreak = (calendar: Calendar, { first }: Break): Calendar => ({
-  ...calendar,
-  breaks: calendar.breaks.filter((each) => each.first !== first),
+export const withoutBreak = (calendar: Calendar, rest: Break): Calendar => ({
+  ...withoutAsking(calendar, [rest]),
+  breaks: calendar.breaks.filter(({ first }) => first !== rest.first),
 });
+
+/** Whether they have a day in common. */
+export const isShared = (one: Break, other: Break) =>
+  one.first <= other.last && other.first <= one.last;
+const isSame = (one: Break, other: Break) =>
+  one.first === other.first && one.last === other.last;
+
+/** Adds times that weren't breaks, so that it never asks about them. */
+export function withoutAsking(calendar: Calendar, times: readonly Break[]): Calendar {
+  const old = calendar.not_breaks;
+  const added = times.filter((time) => !old.some((each) => isSame(each, time)));
+  const not_breaks = [...old, ...added].sort((a, b) => (a.first < b.first ? -1 : 1));
+  return { ...calendar, not_breaks };
+}
+
+/**
+ * Adds breaks they've said yes to, and the times that weren't. A time that they gave other
+ * dates for is in both, as it may not share any days with the break.
+ */
+export const withAnswers = (
+  calendar: Calendar,
+  yes: readonly Break[],
+  no: readonly Break[],
+): Calendar =>
+  withoutAsking(
+    yes.reduce((all, rest) => withBreak(all, rest, null), calendar),
+    no,
+  );
+
+/** Whether it can ask if a time was a break: it's not one already, and they've not said no. */
+export const canAsk = ({ breaks, not_breaks }: Calendar, time: Break) =>
+  ![...breaks, ...not_breaks].some((each) => isShared(each, time));
 
 export interface DayTypeChange {
   name: string;

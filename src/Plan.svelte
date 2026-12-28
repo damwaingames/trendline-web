@@ -5,6 +5,7 @@ import { breakBy, WEEKDAYS, weeksSinceBreak } from "./calendar";
 import DateDialog from "./DateDialog.svelte";
 import DayTypeDialog from "./DayTypeDialog.svelte";
 import { type Day, daysBetween, showDay, today } from "./days";
+import LikelyBreaks from "./LikelyBreaks.svelte";
 import type { Model } from "./model";
 import { showCount, showKcal, showList } from "./numbers";
 import type { Break, DayType, Records } from "./records";
@@ -161,6 +162,7 @@ async function closed(done: string) {
   {#if weeks_since !== null}
     <p>It's been {showCount(weeks_since, "week")} since your last break.</p>
   {/if}
+  <LikelyBreaks records={{ ...records, calendar }} {model} {onchanged} />
   {#if calendar.breaks.length}
     <ul class="days">
       {#each calendar.breaks.toReversed() as rest (rest.first)}

@@ -54,6 +54,7 @@ export const noCalendar = {
   changed: [],
   breaks: [],
   turned_down: null,
+  not_breaks: [],
 };
 
 export type Entry = {
@@ -151,7 +152,7 @@ export const database = (page: Page) =>
         settings: unknown[];
         weeks: unknown[];
         /** Only there once it's been changed, or something's been restored. */
-        calendar?: { day_types: unknown[] };
+        calendar?: { day_types: unknown[]; breaks: unknown[]; not_breaks: unknown[] };
         renamed_scales?: unknown[];
         home?: string[];
       }>((resolve, reject) => {

@@ -80,15 +80,16 @@ const latest = {
   })),
 };
 /** What 0.10.0 can save as well. */
+const { not_breaks, ...older } = noCalendar;
 const calendar = {
-  ...noCalendar,
+  ...older,
   day_types: [{ name: "Gym", extra_kcal: 400 }],
   usual_week: [...Array(6).fill(""), "Gym"],
   breaks: [{ first: date(40), last: date(53) }],
 };
 /**
  * What each version of the database has: 2 is 0.2.0 to 0.6.0, 4 is 0.8.0, 5 is 0.9.0, 6
- * is 0.10.0, and 7 is 0.11.0.
+ * is 0.10.0, 7 is 0.11.0, and 8 is 0.12.0.
  */
 const saves = {
   1: { settings, days, weeks: [] },
@@ -97,6 +98,7 @@ const saves = {
   5: latest,
   6: latest,
   7: { ...latest, settings: { ...latest.settings, sizes: { ...sizes, bra: "UK" } } },
+  8: { ...latest, settings: { ...latest.settings, sizes: { ...sizes, bra: "UK" } } },
 };
 /** What 0.11.0 can save as well. */
 const renamed = [{ from: "Bathroom", to: "Gym" }];
@@ -129,6 +131,8 @@ async function olderVersion(page: Page, version: keyof typeof saves, keep = fals
               transaction.objectStore("settings").put(calendar, "calendar");
             if (version > 6)
               transaction.objectStore("settings").put(renamed, "renamed scales");
+            if (version > 7)
+              transaction.objectStore("settings").put(["weight", "tdee"], "home");
             for (const week of weeks) transaction.objectStore("weeks").put(week);
           }
           transaction.oncomplete = () => {
@@ -158,7 +162,7 @@ test("keeps everything from the first version", async ({ page }) => {
   await page.goto("/");
   await expect(card(page, "Trend weight")).toContainText(/17\d\.\d lb/);
   expect(await database(page)).toEqual({
-    version: 8,
+    version: 9,
     days,
     settings: [{ ...settings, length_unit: "cm", ...untouched }],
     weeks: [],
@@ -183,7 +187,7 @@ test("keeps everything from 0.6.0, and adds to it without changing it", async ({
   const settings = before.settings.map((one) =>
     typeof one === "object" ? { ...upgraded, length_unit: "cm", ...untouched } : one,
   );
-  expect(await database(page)).toEqual({ ...before, version: 8, settings });
+  expect(await database(page)).toEqual({ ...before, version: 9, settings });
 
   // The file they imported then has more in it than 0.6.0 kept.
   await openImport(page);
@@ -199,7 +203,7 @@ test("keeps everything from 0.6.0, and adds to it without changing it", async ({
   await expect(page.getByText("Filled in 30 days.")).toBeVisible();
   expect(await database(page)).toEqual({
     ...before,
-    version: 8,
+    version: 9,
     settings,
     days: days.map((day) => ({ ...day, protein_g: 110.5, waist_cm: 88 })),
   });
@@ -218,7 +222,7 @@ test("keeps everything from 0.8.0, and only adds macros to a week when asked", a
   const settings = before.settings.map((one) =>
     typeof one === "object" ? { ...one, ...untouched } : one,
   );
-  const after = { ...before, version: 8, settings };
+  const after = { ...before, version: 9, settings };
   expect(await database(page)).toEqual(after);
 
   await target.getByRole("button", { name: "Use these this week" }).click();
@@ -240,7 +244,7 @@ test("keeps everything from 0.9.0, whatever's planned afterwards", async ({ page
   await page.goto("/");
   await expect(card(page, "This week's target")).toContainText("2,030 kcal a day");
   const settings = before.settings.map(withSizes);
-  expect(await database(page)).toEqual({ ...before, version: 8, settings });
+  expect(await database(page)).toEqual({ ...before, version: 9, settings });
 
   await page.goto("/#plan");
   await page.getByRole("button", { name: "Add a day type" }).click();
@@ -254,7 +258,7 @@ test("keeps everything from 0.9.0, whatever's planned afterwards", async ({ page
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/^Saved your break/)).toBeVisible();
   const { calendar, ...rest } = await database(page);
-  expect(rest).toEqual({ ...before, version: 8, settings, calendar: undefined });
+  expect(rest).toEqual({ ...before, version: 9, settings, calendar: undefined });
   expect(calendar).toMatchObject({
     day_types: [{ name: "Gym", extra_kcal: 400 }],
     breaks: [{ first: date(10), last: date(40) }],
@@ -272,8 +276,9 @@ test("keeps everything from 0.10.0, whatever's set and renamed afterwards", asyn
   await expect(card(page, "This week's target")).toContainText("2,030 kcal a day");
   const after = {
     ...before,
-    version: 8,
+    version: 9,
     settings: before.settings.map(withSizes),
+    calendar: { ...calendar, not_breaks },
   };
   expect(await database(page)).toEqual(after);
 
@@ -313,18 +318,42 @@ test("keeps everything from 0.11.0, whatever's chosen for the main screen afterw
   await page.goto("/");
   await expect(card(page, "This week's target")).toContainText("2,030 kcal a day");
   await expect(card(page, "Trend weight").getByRole("slider")).toBeVisible();
-  expect(await database(page)).toEqual({ ...before, version: 8 });
+  const after = { ...before, version: 9, calendar: { ...calendar, not_breaks } };
+  expect(await database(page)).toEqual(after);
 
   await page.goto("/#choose");
   await page.getByLabel("Something to add").selectOption("Protein");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.goto("/#home");
   await expect(card(page, "Protein")).toContainText("111 g");
-  expect(await database(page)).toEqual({
-    ...before,
-    version: 8,
-    home: ["weight", "protein_g"],
+  expect(await database(page)).toEqual({ ...after, home: ["weight", "protein_g"] });
+});
+
+test("keeps everything from 0.12.0, and only adds what wasn't a break", async ({
+  page,
+}) => {
+  await olderVersion(page, 8);
+  const before = await database(page);
+  expect(before).toMatchObject({ calendar, home: ["weight", "tdee"] });
+  await page.goto("/");
+  await expect(card(page, "TDEE").getByRole("slider")).toBeVisible();
+  const after = { ...before, version: 9, calendar: { ...calendar, not_breaks } };
+  expect(await database(page)).toEqual(after);
+
+  await openImport(page);
+  const rows = Array.from({ length: 80 }, (_, n) => {
+    const isBreak = n >= 40 && n < 54;
+    return `${date(n - 80)},${88 - n * 0.06},${isBreak ? 2500 : 1900 + (n % 3) * 50}`;
   });
+  const file = ["date,weight_kg,kcal", ...rows].join("\n");
+  await importPicker(page).setInputFiles(csv(file));
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("button", { name: "No", exact: true }).click();
+  await expect(page.getByText("won't ask about that again")).toBeFocused();
+  const { days: _, ...rest } = await database(page);
+  const { days: __, ...same } = after;
+  const no = [{ first: date(-40), last: date(-27) }];
+  expect(rest).toEqual({ ...same, calendar: { ...calendar, not_breaks: no } });
 });
 
 test("waits for an old tab that's using the database, which then can't write to it", async ({

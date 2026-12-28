@@ -139,12 +139,39 @@ export function breakNews(
   // There's no TDEE to have a break at yet.
   if (findWait(settings, days, today)) return null;
   const given = weeks.filter((week) => isPossible(week, today));
-  const losing = model.weeksLosing(trend[0].date, calendar, given, today);
+  const losing = weeksIfDue(model, calendar, given, trend[0].date, today);
+  return losing === null ? null : { is: "due", weeks: losing };
+}
+
+/** How long they've been losing weight, if it's time to suggest a break. */
+function weeksIfDue(
+  model: Model,
+  calendar: Calendar,
+  given: readonly Week[],
+  first: Day,
+  day: Day,
+): number | null {
+  const losing = model.weeksLosing(first, calendar, given, day);
   if (losing < BREAK_DUE) return null;
   // Once is enough, until they've had a break and it's time for another.
   const { turned_down } = calendar;
-  if (turned_down && turned_down >= addDays(today, -7 * losing)) return null;
-  return { is: "due", weeks: losing };
+  return turned_down && turned_down >= addDays(day, -7 * losing) ? null : losing;
+}
+
+/** When it next suggests a break if they keep losing weight, or null if it won't. */
+export function nextSuggestion(
+  model: Model,
+  { weeks, calendar }: Records,
+  trend: readonly TrendDay[],
+  today: Day,
+): Day | null {
+  // The one they're on or have planned comes first.
+  if (!trend.length || breakBy(calendar, today)) return null;
+  const given = weeks.filter((week) => isPossible(week, today));
+  const days = Array.from({ length: 7 * BREAK_DUE + 1 }, (_, n) => addDays(today, n));
+  const isDue = (day: Day) =>
+    weeksIfDue(model, calendar, given, trend[0].date, day) !== null;
+  return days.find(isDue) ?? null;
 }
 
 /** When an accepted week's target is next replaced: early if a break starts or ends. */
