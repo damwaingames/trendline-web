@@ -117,6 +117,26 @@ export const LENGTHS = [
 export const AMOUNTS = ["weight_kg", ...FOOD, ...LENGTHS] as const;
 export type Amount = (typeof AMOUNTS)[number];
 
+/** Everything that has a chart. The terminal app has the same names. */
+export const CHARTS = [
+  "weight",
+  "tdee",
+  ...FOOD,
+  "body_fat",
+  ...LENGTHS,
+  "waist_to_hip",
+  "waist_to_height",
+  "bmi",
+] as const;
+export type ChartName = (typeof CHARTS)[number];
+
+/** Everything that people can have on the main screen. The ones after the charts are only words. */
+export const HOME = [...CHARTS, "rate", "changes", "breaks", "unlogged"] as const;
+export type HomeItem = (typeof HOME)[number];
+/** What they've chosen, from the top. There's always at least one. */
+export type Chosen = readonly HomeItem[];
+export const USUAL_HOME: Chosen = ["weight"];
+
 /** Each of these has a left and a right. */
 export const PARTS = [
   "upper_arm",
@@ -265,6 +285,7 @@ export interface Records {
   calendar: Calendar;
   /** Every time they've renamed a scale, in order. */
   renamed_scales: readonly Rename[];
+  home: Chosen;
 }
 
 /** A scale's name, and what they changed it to. */

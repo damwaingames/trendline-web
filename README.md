@@ -10,6 +10,8 @@ With each weekly target, it can show protein, fat and carbs. You can set a goal 
 
 You can have more calories on some days, such as training days, and plan breaks from losing weight.
 
+It has a chart for everything you can log and everything it works out, and you choose which ones are on the main screen.
+
 It shows how your measurements have changed, and how your scale's body fat compares with the app's own estimate. If you choose a size system for a garment, it works out your size from your measurements.
 
 You can log weight, calories, macros, fibre, body fat and measurements, or import them from MacroFactor and Cronometer. You can also move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
@@ -45,6 +47,8 @@ uv run --locked --script scripts/people.py
 `tests/past.json` has made-up histories, and what the terminal app's `trendline targets --from` says about each week when it's run in order. `scripts/past.py` writes it, in the same way.
 
 `tests/plan.json` has made-up people who use day types, breaks and past weeks, and what the terminal app shows them after each change. `scripts/plan.py` writes it, in the same way.
+
+`tests/charts.json` has every chart that the terminal app draws for made-up people, over each length of time, and what its Home screen says about their rate, breaks and missing days. `scripts/charts.py` writes it, in the same way.
 
 `tests/body.json` has what the terminal app's Body screen shows made-up people, and the clothing size for lengths on, just under and just over every edge of its charts. `scripts/body.py` writes it, in the same way.
 
@@ -117,6 +121,30 @@ The numbers match the terminal app's, with these differences:
 - As above, accepted weeks keep their macros here.
 
 `src/calendar.ts` works out what kind of day each one is. `src/Plan.svelte` is the page. Its three dialogs share `src/ChangeDialog.svelte` with the one for renaming a scale.
+
+## Charts and the main screen
+
+The Charts page has weight, TDEE, calories, each macro, fibre, body fat, every measurement, waist to hip, waist to height and BMI. Each can show 1, 2 or 4 weeks, 1, 3 or 6 months, 1 year or everything. It's linked from the main screen and from settings.
+
+"Show as a table" under each graph has the same numbers. The arrow keys move from one day with something on it to the next, and a screen reader says what's there. Breaks are hatched, a likely range has dotted edges, targets are a stepped line and weigh-ins left out of the trend are crosses, so nothing depends on colour. When there are too many days for a bar each, a bar is the average of a few days. The table still has each day.
+
+The main screen starts with one number and one graph, the trend weight. "Choose what's on the main screen", on the Charts page and in settings, can add any chart, and these, which are only words:
+
+- How fast their weight is changing.
+- Why their target changed.
+- Breaks.
+- Days not logged in the last week.
+
+Buttons move each one up or down, or remove it. The first is at the top with a large number, and the rest go below the week's target. At least one has to stay.
+
+Food charts say how many days were above and below the target, and by how much on average. People on a medically supervised diet see no targets or breaks on any chart.
+
+The numbers match the terminal app's, with these differences:
+
+- A chart starts at the first day with anything logged, instead of leaving a space before it.
+- The terminal app works out macros again each time it's opened. Here, past targets are the ones that were accepted.
+
+`src/charts.ts` works out what's on each chart, `src/Graph.svelte` draws it and `src/GraphTable.svelte` is the table. `src/home.ts` has what can be on the main screen, and `src/why.ts` works out why a target changed.
 
 ## Body
 
@@ -194,9 +222,9 @@ The numbers match `trendline targets --from` in the terminal app, run in order, 
 
 ## Backup files
 
-A backup is a JSON file with the settings, every logged day, every accepted weekly target, the day types and breaks, and the scales that have been renamed. Weights are in kg, measurements in cm and food in g, all with every decimal. It isn't encrypted.
+A backup is a JSON file with the settings, every logged day, every accepted weekly target, the day types and breaks, the scales that have been renamed, and what's on the main screen. Weights are in kg, measurements in cm and food in g, all with every decimal. It isn't encrypted.
 
-`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` to `tests/backup-7.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements. In format 4, the settings have a unit for measurements. In format 5, they also have goals and what macros are worked out with, and an accepted week can have its macros. In format 6, there are also day types, changed dates and breaks, and an accepted week can have the type of each day. In format 7, the settings also have a size system for each garment, and there's a list of renamed scales.
+`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` to `tests/backup-8.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements. In format 4, the settings have a unit for measurements. In format 5, they also have goals and what macros are worked out with, and an accepted week can have its macros. In format 6, there are also day types, changed dates and breaks, and an accepted week can have the type of each day. In format 7, the settings also have a size system for each garment, and there's a list of renamed scales. In format 8, there's also what's on the main screen, in order.
 
 ## Updates and offline use
 

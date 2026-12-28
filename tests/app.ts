@@ -12,6 +12,16 @@ export const card = (page: Page, name: string) =>
 export const offer = (page: Page) =>
   page.getByRole("region", { name: /weekly target$/ });
 export const graph = (page: Page) => page.getByRole("slider");
+/** How many dots or crosses are on it. Each kind is all one shape, which is quicker. */
+export const marks = (page: Page, kind: "dots" | "cross") =>
+  page
+    .locator(`.plot .${kind}`)
+    .evaluateAll((all) =>
+      all.reduce(
+        (sum, each) => sum + (each.getAttribute("d")?.split("M").length ?? 1) - 1,
+        0,
+      ),
+    );
 
 export const logged = (page: Page) => card(page, "Logged days").getByRole("listitem");
 export async function openDays(page: Page) {
@@ -143,6 +153,7 @@ export const database = (page: Page) =>
         /** Only there once it's been changed, or something's been restored. */
         calendar?: { day_types: unknown[] };
         renamed_scales?: unknown[];
+        home?: string[];
       }>((resolve, reject) => {
         const request = indexedDB.open("trendline");
         request.onerror = () => reject(request.error);
@@ -161,15 +172,38 @@ export const database = (page: Page) =>
               days: days.result,
               settings: settings.result.filter(
                 (_, n) =>
-                  !["calendar", "renamed scales"].includes(String(names.result[n])),
+                  !["calendar", "renamed scales", "home"].includes(
+                    String(names.result[n]),
+                  ),
               ),
               weeks: weeks.result,
               calendar: at("calendar"),
               renamed_scales: at("renamed scales"),
+              home: at("home"),
             });
           };
         };
       }),
+  );
+
+/** Another tab choosing what's on the main screen. This one sees it once it's reloaded. */
+export const chooseHome = (page: Page, home: string[]) =>
+  page.evaluate(
+    (home) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("trendline");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const { result } = request;
+          const transaction = result.transaction("settings", "readwrite");
+          transaction.objectStore("settings").put(home, "home");
+          transaction.oncomplete = () => {
+            result.close();
+            resolve();
+          };
+        };
+      }),
+    home,
   );
 
 type Mode = "readonly" | "readwrite";
@@ -258,7 +292,7 @@ export async function restore(page: Page, content: string | object) {
   await picker(page).setInputFiles(upload(content));
   await page.getByRole("button", { name: /^(Restore|Replace everything)$/ }).click();
   await page.getByRole("link", { name: "See your entries" }).click();
-  await expect(card(page, "Trend weight")).toBeVisible();
+  await expect(card(page, "Log")).toBeVisible();
 }
 export const own = { kind: "own", goal: "lose", rate: 0.5, floor_kcal: 1500 };
 /** Someone who's set up, with only these logged. */

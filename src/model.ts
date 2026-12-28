@@ -102,6 +102,10 @@ export interface LeanNow extends Lean {
   percent: Span;
 }
 
+/** What a week's target was worked out from. */
+export const tdeeOf = ({ kcal, change_kg }: Week) =>
+  kcal - (change_kg * KCAL_PER_KG) / 7;
+
 const GOALS = ["weight_kg", "bmi", "body_fat"] as const;
 /** A goal as a weight. The ends are the same unless it's for body fat. */
 export interface GoalWeight {
@@ -118,6 +122,16 @@ export interface Grams {
   /** The least. */
   fat: number;
   carbs: number[];
+}
+
+/** That day's estimate, and how far out it could be. */
+export function tdeeOn({ tdee, tdee_sd }: TrendDay): Tdee {
+  return {
+    kcal: tdee,
+    low: Math.max(0, tdee - 2 * tdee_sd),
+    high: tdee + 2 * tdee_sd,
+    mostly_guess: tdee_sd > MOSTLY_GUESS_SD,
+  };
 }
 
 const extrasFrom = (calendar: Calendar, start: Day) =>
@@ -257,14 +271,7 @@ export async function loadModel() {
     /** The latest, or null if there's no food or first guess to work it out from. */
     tdee(trend: readonly TrendDay[], days: Days, guess: number | null): Tdee | null {
       const now = trend.at(-1);
-      if (!now || !hasTdee(days, guess)) return null;
-      const { tdee, tdee_sd } = now;
-      return {
-        kcal: tdee,
-        low: Math.max(0, tdee - 2 * tdee_sd),
-        high: tdee + 2 * tdee_sd,
-        mostly_guess: tdee_sd > MOSTLY_GUESS_SD,
-      };
+      return now && hasTdee(days, guess) ? tdeeOn(now) : null;
     },
 
     /** The target for a new week, or null if it isn't time for one. */
@@ -404,7 +411,7 @@ export async function loadModel() {
 
     /** What it was or will be at another weight, in kg, going by a DEXA or an estimate. */
     leanAt(
-      { method, day, percent }: LeanNow,
+      { method, day, percent }: Pick<LeanNow, "method" | "day" | "percent">,
       { lean_loss }: MacroSettings,
       then_kg: number,
       kg: number,

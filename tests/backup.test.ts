@@ -9,6 +9,7 @@ import {
   failLater,
   IPHONE,
   lastBackup,
+  marks,
   noCalendar,
   on,
   openBackup,
@@ -26,10 +27,14 @@ import {
  * One in each format. Never change or delete them, as people will still have files like
  * them. If the format changes, add another.
  */
-const samples = [1, 2, 3, 4, 5, 6, 7].map((format) =>
+const samples = [1, 2, 3, 4, 5, 6, 7, 8].map((format) =>
   readFileSync(new URL(`backup-${format}.json`, import.meta.url), "utf8").trim(),
 );
 const MADE = 48;
+/** By name, as the terminal app has them. */
+const { charts } = JSON.parse(
+  readFileSync(new URL("charts.json", import.meta.url), "utf8"),
+).people[0];
 
 const days = (count: number) =>
   Array.from({ length: count }, (_, day) => ({
@@ -54,6 +59,7 @@ const file = {
   weeks: [] as object[],
   calendar: noCalendar,
   renamed_scales: [] as object[],
+  home: ["weight"],
 };
 const week = {
   goal: "lose",
@@ -85,10 +91,11 @@ const records = async (page: Page) => {
     weeks,
     calendar = noCalendar,
     renamed_scales = [],
+    home = ["weight"],
   } = await database(page);
   // The rest of what's in settings is about this browser.
   const own = settings.filter((one) => typeof one === "object");
-  return { settings: own, days, weeks, calendar, renamed_scales };
+  return { settings: own, days, weeks, calendar, renamed_scales, home };
 };
 const question = (page: Page) =>
   page.getByRole("region", { name: /^Restore the backup/ });
@@ -154,16 +161,18 @@ for (const [n, sample] of samples.entries()) {
     const now = {
       calendar: noCalendar,
       renamed_scales: [],
+      home: ["weight"],
       ...parsed,
       settings: { ...untouched, ...parsed.settings },
     };
-    const { settings, days, weeks, calendar, renamed_scales } = now;
+    const { settings, days, weeks, calendar, renamed_scales, home } = now;
     expect(await records(page)).toEqual({
       settings: [settings],
       days,
       weeks,
       calendar,
       renamed_scales,
+      home,
     });
     await expect(card(page, "Trend weight")).toContainText("189.4 lb");
     await expect(card(page, "TDEE")).toContainText("2,743 kcal");
@@ -289,17 +298,20 @@ test("restores everything the app can save", async ({ page }) => {
         { from: "a".repeat(200), to: ' "Gym", up ' },
       ],
     },
+    // Everything there is.
+    { home: Object.keys(charts).concat("rate", "changes", "breaks", "unlogged") },
     { days: [] },
   ]) {
     const changed = { ...file, ...change };
     await restore(page, changed);
-    const { settings, days, weeks, calendar, renamed_scales } = changed;
+    const { settings, days, weeks, calendar, renamed_scales, home } = changed;
     expect(await records(page)).toEqual({
       settings: [settings],
       days,
       weeks,
       calendar,
       renamed_scales,
+      home,
     });
     await openBackup(page);
     expect(JSON.parse((await download(page)).text)).toEqual(changed);
@@ -368,9 +380,11 @@ for (const [name, first] of [
     test.slow();
     await page.clock.setFixedTime(on(0));
     const all: object[] = [];
+    const days: string[] = [];
     const [start, end] = [Date.parse("1950-01-01"), Date.parse("2099-12-31")];
     for (let at = start; at <= end; at += first ? 864e5 : end - start) {
       const day = new Date(at).toISOString().slice(0, 10);
+      days.push(day);
       all.push({ date: day, weight_kg: 80 + Math.sin(at / 4e9), kcal: 2200 });
     }
     await restore(page, { ...file, days: all });
@@ -384,7 +398,9 @@ for (const [name, first] of [
     });
     // Safari took over a minute to draw these, and it's one or two seconds now.
     expect(took).toBeLessThan(15_000);
-    await expect(page.locator(".plot .dot")).toHaveCount(all.length);
+    // Charts stop at today.
+    const past = days.filter((day) => day <= date(0));
+    await expect.poll(() => marks(page, "dots")).toBe(past.length);
   });
 }
 
@@ -409,6 +425,7 @@ test("works with a large history", async ({ page }) => {
     weeks,
     calendar: noCalendar,
     renamed_scales: [],
+    home: ["weight"],
   });
   await openBackup(page);
   expect((await download(page)).text).toBe(JSON.stringify(large));
@@ -445,7 +462,7 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
     oneWeek({ macros: { ...basis, lean: { ...lean, ...changes } } });
   const { sizes, ...unsized } = settings;
   const { height_cm, goals: _goals, macros: _macros, ...inFormat4 } = unsized;
-  const { renamed_scales: _renamed, ...before7 } = file;
+  const { home: _home, renamed_scales: _renamed, ...before7 } = file;
   const inFormat6 = { ...before7, settings: unsized, format: 6 };
   const { calendar, ...inFormat5 } = inFormat6;
   const oldWeek = {
@@ -628,6 +645,14 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
     ["another garment's system", sized({ jacket: "AU/NZ" }), "a system this app"],
     ["a garment missing", sized({ bra: undefined }), 'no "bra"'],
     ["extra in sizes", sized({ sex: 1 }), '"sex"'],
+    ["a chosen screen in an old file", { ...file, format: 7 }, '"home"'],
+    [
+      "something to show it can't",
+      { ...file, home: ["weight", "sex"] },
+      "doesn't know",
+    ],
+    ["something to show twice", { ...file, home: ["bmi", "bmi"] }, "twice"],
+    ["nothing to show", { ...file, home: [] }, "is empty"],
     ["a rename", { ...file, renamed_scales: [{ from: "Gym" }] }, 'no "to"'],
     ["a name", { ...file, renamed_scales: [{ from: "", to: 1 }] }, "can't be read"],
     ["six types", oneWeek({ types: Array(6).fill("") }), "aren't for seven days"],

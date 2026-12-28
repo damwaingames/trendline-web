@@ -3,6 +3,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   begin,
   card,
+  chooseHome,
   comeBack,
   database,
   date,
@@ -42,6 +43,8 @@ interface Seen {
     | { is: "planned"; first: string; last: string }
     | { is: "due"; weeks: number; overdue: boolean }
     | null;
+  /** How far the target moved, and why. */
+  changes: { by: number; why: string[] } | null;
   /** Since the last break that's over. */
   weeks_since: number | null;
 }
@@ -244,6 +247,45 @@ const kept = ({ macros: _, varies: __, types, ...week }: Week) => ({
   ...(types.some(Boolean) && { types }),
 });
 
+const SAYS: [RegExp, (...parts: string[]) => string][] = [
+  [/^Your break (.*)$/, (did) => `Your break ${did}.`],
+  [/^Phase is now cutting$/, () => "Your goal is now to lose weight."],
+  [/^Phase is now maintenance$/, () => "Your goal is now to stay about the same."],
+  [/^Phase is now bulking$/, () => "Your goal is now to gain weight."],
+  [/^Rate is now (.*)$/, (rate) => `Your rate is now ${rate} a week.`],
+  [/^Floor is now (.*)$/, (to) => `Your calorie floor is now ${kcal(Number(to))}.`],
+  [/^Day types changed$/, () => "Your day types changed."],
+  [
+    /^TDEE estimate (rose|fell) by (.*)$/,
+    (way, by) =>
+      `Your TDEE estimate went ${way === "rose" ? "up" : "down"} by ${kcal(Number(by))}.`,
+  ],
+  [/^Held to 150 a week$/, () => "It can change by at most 150 kcal a week."],
+  [
+    /^Recent loss meets target$/,
+    () => "You've been losing weight close to the rate you chose, or faster.",
+  ],
+  [
+    /^Recent loss is too fast$/,
+    () => "You've been losing weight much faster than the rate you chose.",
+  ],
+  [/^This is your floor$/, () => "Your calorie floor sets it."],
+  [/^No longer at your floor$/, () => "Your calorie floor doesn't set it any more."],
+  [/^The rest of an earlier change$/, () => "It's the rest of an earlier change."],
+  [
+    /^No longer set by recent loss$/,
+    () => "It isn't set by how fast you've lost weight any more.",
+  ],
+];
+/** What this app says for one of the terminal app's reasons. */
+function inWords(reason: string): string {
+  for (const [from, says] of SAYS) {
+    const found = from.exec(reason);
+    if (found) return says(...found.slice(1));
+  }
+  throw new Error(`There are no words for "${reason}"`);
+}
+
 /** Checks that Home and Plan have what the terminal app shows. */
 async function check(
   page: Page,
@@ -273,7 +315,7 @@ async function check(
   else await expect(offer(page)).toBeHidden();
   // It's only a suggestion, so it says no more when it's overdue.
   const { break: news } = seen;
-  const rest = page.locator("p", { hasText: / break\b/ });
+  const rest = page.locator("p:not(.readout)", { hasText: / break\b/ });
   if (news?.is === "on") {
     await expect(rest).toHaveText(`You're on a break until ${day(news.last)}.`);
   } else if (news?.is === "planned") {
@@ -283,6 +325,17 @@ async function check(
   } else if (news) {
     await expect(rest).toContainText(`${news.weeks} weeks of losing weight`);
   } else await expect(rest).toBeHidden();
+
+  const why = card(page, "Why your target changed");
+  if (seen.changes) {
+    const { by, why: reasons } = seen.changes;
+    await expect(why.getByRole("paragraph")).toContainText(
+      by
+        ? `${kcal(Math.abs(by))} ${by > 0 ? "more" : "less"} than the one before`
+        : "the same as the one before",
+    );
+    await expect(why.getByRole("listitem")).toHaveText(reasons.map(inWords));
+  } else await expect(why).toContainText("This needs two weekly targets");
 
   await openPlan(page);
   const since = page.getByText(/since your last break/);
@@ -308,6 +361,7 @@ for (const person of people) {
     test.slow();
     await page.clock.setFixedTime(on(person.visits[0].day));
     await begin(page);
+    await chooseHome(page, ["weight", "changes"]);
     const { goal, rate, floor_kcal } = person.aim;
     let settings: object = {
       unit: person.unit,

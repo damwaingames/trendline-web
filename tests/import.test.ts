@@ -12,6 +12,7 @@ import {
   failLater,
   fillIn,
   importPicker,
+  marks,
   offer,
   on,
   openBackup,
@@ -77,7 +78,7 @@ test("imports what the terminal app writes, once, and matches its numbers", asyn
   await expect(card(page, "Trend weight")).toContainText(
     `${terminal.trend_kg.toFixed(1)} kg`,
   );
-  await expect(page.locator(".plot .cross")).toHaveCount(terminal.left_out.length);
+  await expect.poll(() => marks(page, "cross")).toBe(terminal.left_out.length);
   const tdee = card(page, "TDEE");
   await expect(tdee).toContainText(`${number(terminal.tdee)} kcal`);
   await expect(tdee).toContainText(
@@ -558,7 +559,7 @@ test("says what looks like a typo", async ({ page }) => {
   );
   await press(page, "Import");
   await page.getByRole("link", { name: "See your entries" }).click();
-  await expect(page.locator(".plot .cross")).toHaveCount(2);
+  await expect.poll(() => marks(page, "cross")).toBe(2);
 });
 
 for (const how of ["throws", "aborts"] as const) {

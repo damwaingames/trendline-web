@@ -21,8 +21,10 @@ import {
   type Amount,
   type BodyFat,
   type Calendar,
+  type Chosen,
   type DayType,
   GARMENTS,
+  HOME,
   isEmpty,
   isSameSource,
   type Lean,
@@ -40,6 +42,7 @@ import {
   type Span,
   SYSTEMS,
   UNTOUCHED,
+  USUAL_HOME,
   type Week,
   withChange,
 } from "./records";
@@ -54,8 +57,9 @@ import {
  * In 6, there are day types, dates and breaks, and a week can have its days' types.
  * In 7, settings have a size system for each garment, and there are the scales they've
  * renamed.
+ * In 8, there's what they've chosen for the main screen.
  */
-const FORMAT = 7;
+const FORMAT = 8;
 /** The most trendline-core takes for a target. */
 const MOST_TARGET = 1_000_000_000;
 
@@ -65,7 +69,7 @@ export interface Backup {
 }
 
 export function makeBackup(
-  { settings, days, weeks, calendar, renamed_scales }: Records,
+  { settings, days, weeks, calendar, renamed_scales, home }: Records,
   made: Day,
 ): File {
   const file = {
@@ -77,6 +81,7 @@ export function makeBackup(
     weeks,
     calendar,
     renamed_scales,
+    home,
   };
   // Nothing about them is in the name, as it can be seen in places the file can't.
   return new File([JSON.stringify(file)], `trendline-backup-${made}.json`, {
@@ -511,6 +516,20 @@ function readRenamed(value: unknown): Rename[] {
   });
 }
 
+function readHome(value: unknown): Chosen {
+  const what = "What's on the main screen";
+  const home = list(value, what).map((name) => {
+    const item = HOME.find((item) => item === name);
+    if (!item) throw new Problem(`${what} has something this app doesn't know.`);
+    return item;
+  });
+  if (!home.length) throw new Problem(`${what} is empty.`);
+  if (new Set(home).size < home.length) {
+    throw new Problem(`${what} has something twice.`);
+  }
+  return home;
+}
+
 /** A map in date order, refusing any date that's there twice. */
 function byDate<Item>(items: [Day, Item][], twice: (day: Day) => string) {
   const found = new Map<Day, Item>();
@@ -542,6 +561,7 @@ function check(text: string): Backup {
   const names = ["app", "format", "made", "settings", "days", "weeks"];
   if (format >= 6) names.push("calendar");
   if (format >= 7) names.push("renamed_scales");
+  if (format >= 8) names.push("home");
   const found = fields(file, "The file", names);
   const made = date(found.made, "The file");
   const settings = readSettings(found.settings, format);
@@ -560,9 +580,17 @@ function check(text: string): Backup {
   );
   const calendar = format < 6 ? NO_CALENDAR : readCalendar(found.calendar);
   const renamed_scales = format < 7 ? [] : readRenamed(found.renamed_scales);
+  const home = format < 8 ? USUAL_HOME : readHome(found.home);
   return {
     made,
-    records: { settings, days, weeks: [...weeks.values()], calendar, renamed_scales },
+    records: {
+      settings,
+      days,
+      weeks: [...weeks.values()],
+      calendar,
+      renamed_scales,
+      home,
+    },
   };
 }
 

@@ -2,10 +2,10 @@
 import { addDays, type Day } from "./days";
 import {
   type GoalWeight,
-  KCAL_PER_KG,
   type LeanNow,
   type Model,
   type TrendDay,
+  tdeeOf,
 } from "./model";
 import { showKcal, showRange } from "./numbers";
 import type { Macros, Now, Records, Settings, Week } from "./records";
@@ -21,13 +21,11 @@ export interface Basis {
  * The trend a week was given with. If it doesn't say, the TDEE it was worked out from is
  * the same as on that day, unless something from before then has changed.
  */
-function trendFor(
-  { now, since, kcal, change_kg }: Week,
-  trend: readonly TrendDay[],
-): Now | undefined {
+function trendFor(week: Week, trend: readonly TrendDay[]): Now | undefined {
+  const { now, since } = week;
   if (now) return now;
   const by = trend.filter(({ date }) => date <= since);
-  const tdee = kcal - (change_kg * KCAL_PER_KG) / 7;
+  const tdee = tdeeOf(week);
   return by.findLast((day) => Math.abs(day.tdee - tdee) < 1e-6) ?? by.at(-1);
 }
 
@@ -74,10 +72,10 @@ export function macrosFrom(
 type Row = { name: string; value: string };
 
 /** The calories and type of each day a week's target is for, from the day it was given. */
-function daysAhead({ start, since, days, types }: Week) {
+export function daysAhead({ start, since, days, types }: Week) {
   return days
-    .map((kcal, n) => ({ kcal, type: types?.[n] ?? "" }))
-    .filter((_, n) => addDays(start, n) >= since);
+    .map((kcal, n) => ({ date: addDays(start, n), kcal, type: types?.[n] ?? "" }))
+    .filter(({ date }) => date >= since);
 }
 /** Whether any of those days get more or less than the week's average. */
 export const isVaried = (week: Week) =>

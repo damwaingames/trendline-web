@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   card,
+  chooseHome,
   comeBack,
   database,
   date,
@@ -132,6 +133,22 @@ test("suggests a break once, then not until they've had one and need another", a
   await expect(announced(page)).toContainText("Wed 15 April to Tue 28 April");
   await goTo(page, "home");
   await expect(suggestion).toContainText("That's 12 weeks");
+});
+
+test("stays at the breaks they chose for the main screen after turning one down", async ({
+  page,
+}) => {
+  await open(page, 84);
+  await chooseHome(page, ["weight", "breaks"]);
+  await page.reload();
+  // It isn't in the target's card as well, before or after there's one for this week.
+  const suggestion = page.getByText(/weeks of losing weight/);
+  await expect(suggestion).toHaveCount(1);
+  await press(page, "Accept");
+  await expect(card(page, "This week's target")).toBeVisible();
+  await expect(suggestion).toHaveCount(1);
+  await press(page, "No break for now");
+  await expect(card(page, "Breaks").getByRole("heading")).toBeFocused();
 });
 
 test("suggests the next break if the last one was only added after turning it down", async ({

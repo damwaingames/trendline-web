@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { card, comeBack, database, date, type Entry, on, setUp } from "./app";
+import { card, comeBack, database, date, type Entry, marks, on, setUp } from "./app";
 
 /** The numbers are what the terminal app shows them. See scripts/people.py. */
 interface Offer {
@@ -196,10 +196,12 @@ for (const person of people) {
       }
       expect(await cards(page), date(n)).toEqual(shown);
       // The graph starts on the last three months.
-      const from = later(now.last_weighed, -90);
-      await expect(page.locator(".plot .cross")).toHaveCount(
-        now.left_out.filter((left) => left >= from).length,
-      );
+      const back = on(n);
+      back.setUTCMonth(back.getUTCMonth() - 3);
+      const from = later(back.toISOString().slice(0, 10), 1);
+      await expect
+        .poll(() => marks(page, "cross"))
+        .toBe(now.left_out.filter((left) => left >= from).length);
 
       if (offer && now.accepts) {
         await page.getByRole("button", { name: "Accept" }).click();

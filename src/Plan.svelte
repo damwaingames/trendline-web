@@ -1,7 +1,7 @@
 <script lang="ts">
 import { tick } from "svelte";
 import BreakDialog from "./BreakDialog.svelte";
-import { breakBy, WEEKDAYS } from "./calendar";
+import { breakBy, WEEKDAYS, weeksSinceBreak } from "./calendar";
 import DateDialog from "./DateDialog.svelte";
 import DayTypeDialog from "./DayTypeDialog.svelte";
 import { type Day, daysBetween, showDay, today } from "./days";
@@ -44,8 +44,7 @@ function about({ name, extra_kcal }: DayType): string {
 }
 
 const next = $derived(breakBy(calendar, now));
-const last = $derived(calendar.breaks.findLast(({ last }) => last < now)?.last);
-const weeks_since = $derived(last ? Math.floor(daysBetween(last, now) / 7) : null);
+const weeks_since = $derived(weeksSinceBreak(calendar, now));
 
 function edit(what: Open) {
   status = {};

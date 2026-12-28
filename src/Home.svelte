@@ -2,28 +2,32 @@
 import { onMount, tick } from "svelte";
 import { aDay, fibreRow, isVaried } from "./basis";
 import type { Typed } from "./boxes";
+import Chart from "./Chart.svelte";
 import DayDialog from "./DayDialog.svelte";
 import { addDays, type Day, showDay, today } from "./days";
 import EntryForm from "./EntryForm.svelte";
+import Extra from "./Extra.svelte";
 import Figures from "./Figures.svelte";
 import Goals from "./Goals.svelte";
-import Graph from "./Graph.svelte";
+import { isExtra } from "./home";
 import Install from "./Install.svelte";
 import { wayToInstall } from "./install.svelte";
 import MacroList from "./MacroList.svelte";
 import { hasBody } from "./measured";
 import type { Model } from "./model";
-import { KG_PER, showKcal, showNumber } from "./numbers";
-import type { Calendar, Days, Rename, Settings, Week } from "./records";
+import { showKcal } from "./numbers";
+import type {
+  Calendar,
+  Chosen,
+  Days,
+  HomeItem,
+  Rename,
+  Settings,
+  Week,
+} from "./records";
 import { saveCalendar, saveWeek, stopSuggestingInstall } from "./storage";
-import {
-  breakNews,
-  explain,
-  findTargets,
-  findWait,
-  looksSame,
-  thisWeek,
-} from "./targets";
+import Tdee from "./Tdee.svelte";
+import { breakNews, explain, findTargets, looksSame, thisWeek } from "./targets";
 
 type Props = {
   days: Days;
@@ -31,6 +35,7 @@ type Props = {
   weeks: readonly Week[];
   calendar: Calendar;
   renamed_scales: readonly Rename[];
+  home: Chosen;
   last_backup: Day | null;
   suggest_install: boolean;
   model: Model;
@@ -45,6 +50,7 @@ let {
   weeks,
   calendar,
   renamed_scales,
+  home,
   last_backup,
   suggest_install,
   model,
@@ -65,13 +71,12 @@ async function hideInstall() {
   await onchanged();
 }
 
-/** The headings of the cards for a target that's to come, and for this week's. */
-let headings = $state<{ offer?: HTMLElement; target?: HTMLElement }>({});
-async function turnDown() {
+async function turnDown({ currentTarget }: { currentTarget: HTMLElement }) {
+  const heading = currentTarget.closest(".card")?.querySelector("h2");
   await saveCalendar((calendar) => ({ ...calendar, turned_down: today() }));
   await onchanged();
   // The button they pressed has gone.
-  (headings.target ?? headings.offer)?.focus();
+  heading?.focus();
 }
 
 let another = $state(false);
@@ -84,13 +89,12 @@ let said = $state<HTMLElement>();
 let entry = $state<EntryForm>();
 const yesterday = $derived(addDays(now, -1));
 const trend = $derived(model.trend(days, settings.guess_kcal));
-const latest = $derived(trend.at(-1));
-const tdee = $derived(model.tdee(trend, days, settings.guess_kcal));
-const wait = $derived(findWait(settings, days, now));
-const records = $derived({ settings, days, weeks, calendar, renamed_scales });
+const records = $derived({ settings, days, weeks, calendar, renamed_scales, home });
+const about = $derived({ records, trend, model, now });
 const targets = $derived(findTargets(model, records, trend, now));
 const rest = $derived(breakNews(model, records, trend, now));
 const offer = $derived(targets.kind === "ready" ? targets.offer : null);
+const eats_more = $derived(targets.kind === "ready" && targets.eats_more_unlogged);
 const accepted = $derived(targets.kind === "ready" ? targets.accepted : null);
 const update = $derived(targets.kind === "ready" ? targets.update : null);
 
@@ -176,6 +180,14 @@ async function pressAccept(seen: Week, what: Offered) {
   {/if}
 {/snippet}
 
+{#snippet item(name: HomeItem, large: boolean)}
+  {#if isExtra(name)}
+    <Extra {name} {about} {targets} {large} {breaks} />
+  {:else}
+    <Chart {name} {about} {eats_more} {large} />
+  {/if}
+{/snippet}
+
 {#snippet says(what: Offered)}
   {#if accepting.on === now && accepting.what === what && accepting.says}
     <p tabindex="-1" class="said" bind:this={said}>{accepting.says}</p>
@@ -213,6 +225,7 @@ async function pressAccept(seen: Week, what: Offered) {
       Another day
     </button>
     <a href="#days">Logged days</a>
+    <a href="#charts">Charts</a>
     {#if hasBody(days)}
       <a href="#body">Body</a>
     {/if}
@@ -222,7 +235,7 @@ async function pressAccept(seen: Week, what: Offered) {
 
 {#if offer}
   <section class="card" aria-labelledby="{id}-offer">
-    <h2 id="{id}-offer" tabindex="-1" bind:this={headings.offer}>
+    <h2 id="{id}-offer" tabindex="-1">
       {accepted ? "New weekly target" : "Your first weekly target"}
     </h2>
     <p class="figure">{aDay(offer)}</p>
@@ -243,30 +256,14 @@ async function pressAccept(seen: Week, what: Offered) {
     </p>
     {@render macros(offer)}
     <button type="button" onclick={() => pressAccept(offer, "offer")}>Accept</button>
-    {#if !accepted}
+    {#if !accepted && !home.includes("breaks")}
       {@render breaks()}
     {/if}
   </section>
 {/if}
 {@render says("offer")}
 
-<section class="card" aria-labelledby="{id}-trend">
-  <h2 id="{id}-trend">Trend weight</h2>
-  {#if latest}
-    <p class="figure large">
-      {showNumber(latest.trend_kg / KG_PER[settings.unit], 1)}
-      <span>{settings.unit}</span>
-    </p>
-    {#if latest.date !== now}
-      <p>Your last weigh-in was on {showDay(latest.date, now)}.</p>
-    {/if}
-    {#if trend.length > 1}
-      <Graph {trend} unit={settings.unit} {now} />
-    {/if}
-  {:else}
-    <p>This needs at least one weigh-in.</p>
-  {/if}
-</section>
+{@render item(home[0], true)}
 
 {#if "basis" in targets && targets.basis}
   <Goals {settings} basis={targets.basis} />
@@ -274,9 +271,7 @@ async function pressAccept(seen: Week, what: Offered) {
 
 {#if !offer || accepted}
   <section class="card" aria-labelledby="{id}-target">
-    <h2 id="{id}-target" tabindex="-1" bind:this={headings.target}>
-      This week's target
-    </h2>
+    <h2 id="{id}-target" tabindex="-1">This week's target</h2>
     {#if targets.kind === "supervised"}
       <p class="figure">{showKcal(targets.kcal)} a day</p>
       <p>This is from your care team. The app doesn't set any of its own.</p>
@@ -334,46 +329,22 @@ async function pressAccept(seen: Week, what: Offered) {
       {/if}
       {@render says("update")}
     {/if}
-    {#if targets.kind !== "supervised"}
+    {#if targets.kind !== "supervised" && !home.includes("breaks")}
       {@render breaks()}
     {/if}
   </section>
 {/if}
 
-<section class="card" aria-labelledby="{id}-tdee">
-  <h2 id="{id}-tdee">TDEE</h2>
-  {#if wait}
-    <p>
-      TDEE is the calories you burn in a day. It needs three weeks of weight and food,
-      because until then it mostly follows what you've been eating.
-    </p>
-    {#if tdee}
-      <p>
-        So far, it's likely between {showNumber(tdee.low)} and {showKcal(tdee.high)}.
-      </p>
-    {/if}
-  {:else if tdee}
-    <p class="figure">{showKcal(tdee.kcal)}</p>
-    <p>
-      That's roughly what you burn in a day. It's likely between
-      {showNumber(tdee.low)} and {showKcal(tdee.high)}.
-    </p>
-    {#if tdee.mostly_guess}
-      <p>This is still mostly a guess. Logging your food on more days will help.</p>
-    {/if}
-    {#if targets.kind === "ready" && targets.eats_more_unlogged}
-      <p>
-        On days you don't log, you seem to eat more or move less. Logging them would
-        make this more accurate. Rough figures are fine if they aren't usually too low.
-      </p>
-    {/if}
-  {:else}
-    <p>
-      This is roughly what you burn in a day. It needs
-      {trend.length ? "some food logged" : "at least one weigh-in"}.
-    </p>
-  {/if}
-</section>
+{#if !home.includes("tdee")}
+  <section class="card" aria-labelledby="{id}-tdee">
+    <h2 id="{id}-tdee">TDEE</h2>
+    <Tdee {about} {eats_more} large={false} />
+  </section>
+{/if}
+
+{#each home.slice(1) as each (each)}
+  {@render item(each, false)}
+{/each}
 
 {#if way}
   <Install {way} onhide={hideInstall} ongone={() => backup.focus()} />
