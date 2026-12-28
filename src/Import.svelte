@@ -1,7 +1,6 @@
 <script lang="ts">
 import { tick } from "svelte";
 import BackupButton from "./BackupButton.svelte";
-import { scalesIn } from "./boxes";
 import { type Day, today } from "./days";
 import { kindsIn } from "./describe";
 import FilePicker from "./FilePicker.svelte";
@@ -13,6 +12,7 @@ import { showCount, showList } from "./numbers";
 import { type Changes, type Settings, type Source, withChanges } from "./records";
 import type { History } from "./rows";
 import SourceForm from "./SourceForm.svelte";
+import { scalesIn } from "./scales";
 import {
   giveEstimates,
   giveSide,
@@ -157,7 +157,7 @@ function next(history: History): typeof step {
   return unsourced.size ? { is: "sourcing", history } : ask(history);
 }
 
-const lastScale = $derived(scalesIn(saved.days)[0] ?? "");
+const lastScale = $derived(scalesIn(saved.days, saved.renamed_scales)[0] ?? "");
 
 async function answerSource(history: History, source: Source | null, until: Day) {
   const given = giveSource(history, source, until);
@@ -199,7 +199,7 @@ async function save(asked: Asking, useTheirs: boolean): Promise<typeof step> {
   const { added, filled, different, mine, theirs } = asked.changes;
   const changes = useTheirs ? theirs : mine;
   try {
-    await saveDays(changes);
+    await saveDays(changes, saved.renamed_scales);
   } catch {
     return { ...asked, says: "This couldn't be saved, so nothing has changed." };
   }

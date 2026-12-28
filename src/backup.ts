@@ -22,6 +22,7 @@ import {
   type BodyFat,
   type Calendar,
   type DayType,
+  GARMENTS,
   isEmpty,
   isSameSource,
   type Lean,
@@ -32,9 +33,12 @@ import {
   NO_CALENDAR,
   type Now,
   type Records,
+  type Rename,
   type Settings,
+  type Sizes,
   type Source,
   type Span,
+  SYSTEMS,
   UNTOUCHED,
   type Week,
   withChange,
@@ -48,8 +52,10 @@ import {
  * In 5, settings have goals and what macros are worked out with, and a week can have its
  * macros, fibre, and the trend it was given with.
  * In 6, there are day types, dates and breaks, and a week can have its days' types.
+ * In 7, settings have a size system for each garment, and there are the scales they've
+ * renamed.
  */
-const FORMAT = 6;
+const FORMAT = 7;
 /** The most trendline-core takes for a target. */
 const MOST_TARGET = 1_000_000_000;
 
@@ -59,7 +65,7 @@ export interface Backup {
 }
 
 export function makeBackup(
-  { settings, days, weeks, calendar }: Records,
+  { settings, days, weeks, calendar, renamed_scales }: Records,
   made: Day,
 ): File {
   const file = {
@@ -70,6 +76,7 @@ export function makeBackup(
     days: [...days].map(([date, logged]) => ({ date, ...logged })),
     weeks,
     calendar,
+    renamed_scales,
   };
   // Nothing about them is in the name, as it can be seen in places the file can't.
   return new File([JSON.stringify(file)], `trendline-backup-${made}.json`, {
@@ -229,11 +236,24 @@ function readExtras(
   };
 }
 
+/** A garment has one of its own systems, or null. */
+function readSizes(value: unknown, what: string): Sizes {
+  const found = fields(value, what, GARMENTS);
+  for (const garment of GARMENTS) {
+    const systems: readonly unknown[] = [null, ...SYSTEMS[garment]];
+    if (!systems.includes(found[garment])) {
+      throw new Problem(`${what} have a system this app doesn't know, for ${garment}.`);
+    }
+  }
+  return found as Sizes;
+}
+
 function readSettings(value: unknown, format: number): Settings {
   const what = "Settings";
   const names = ["unit", "guess_kcal", "plan"];
   if (format >= 4) names.unshift("length_unit");
   if (format >= 5) names.push("height_cm", "goals", "macros");
+  if (format >= 7) names.push("sizes");
   const found = fields(value, what, names);
   const { unit, length_unit = "cm", guess_kcal, plan } = found;
   if (
@@ -245,7 +265,10 @@ function readSettings(value: unknown, format: number): Settings {
   const guess =
     guess_kcal === null ? null : kcal(guess_kcal, `${what}: what you burn a day`, 1);
   const common = { unit, length_unit, guess_kcal: guess } as const;
-  const extras = format < 5 ? UNTOUCHED : readExtras(found, what);
+  const extras = {
+    ...(format < 5 ? UNTOUCHED : readExtras(found, what)),
+    sizes: format < 7 ? UNTOUCHED.sizes : readSizes(found.sizes, `${what}: sizes`),
+  };
   if (isObject(plan) && plan.kind === "supervised") {
     const target = kcal(
       fields(plan, what, ["kind", "kcal"]).kcal,
@@ -480,6 +503,14 @@ function readCalendar(value: unknown): Calendar {
   };
 }
 
+function readRenamed(value: unknown): Rename[] {
+  return list(value, "The list of renamed scales").map((each) => {
+    const what = "A renamed scale";
+    const { from, to } = fields(each, what, ["from", "to"]);
+    return { from: text(from, what), to: text(to, what) };
+  });
+}
+
 /** A map in date order, refusing any date that's there twice. */
 function byDate<Item>(items: [Day, Item][], twice: (day: Day) => string) {
   const found = new Map<Day, Item>();
@@ -510,6 +541,7 @@ function check(text: string): Backup {
   const format = Number(file.format);
   const names = ["app", "format", "made", "settings", "days", "weeks"];
   if (format >= 6) names.push("calendar");
+  if (format >= 7) names.push("renamed_scales");
   const found = fields(file, "The file", names);
   const made = date(found.made, "The file");
   const settings = readSettings(found.settings, format);
@@ -527,7 +559,11 @@ function check(text: string): Backup {
     (day) => `The week from ${named(day)} is there twice.`,
   );
   const calendar = format < 6 ? NO_CALENDAR : readCalendar(found.calendar);
-  return { made, records: { settings, days, weeks: [...weeks.values()], calendar } };
+  const renamed_scales = format < 7 ? [] : readRenamed(found.renamed_scales);
+  return {
+    made,
+    records: { settings, days, weeks: [...weeks.values()], calendar, renamed_scales },
+  };
 }
 
 /** Everything in a file, or what's wrong with it. */

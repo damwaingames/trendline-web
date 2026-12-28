@@ -1,11 +1,12 @@
 <script lang="ts">
-import CalendarDialog, { type CalendarChange } from "./CalendarDialog.svelte";
+import ChangeDialog, { type Change } from "./ChangeDialog.svelte";
 import Choices from "./Choices.svelte";
 import { typeOn, usualType, weekdayOf, withDate } from "./calendar";
 import { type Day, FIRST_DAY, isDay, LAST_DAY, showDay, today } from "./days";
 import Field from "./Field.svelte";
 import { showKcal } from "./numbers";
 import type { Calendar } from "./records";
+import { saveCalendar } from "./storage";
 
 type Props = {
   /** The date to change, or null to choose one. */
@@ -49,7 +50,7 @@ let chosen = $derived.by(() => {
   );
 });
 
-function read(): CalendarChange | null {
+function read(): Change | null {
   if (!isPossible) {
     problem = "Choose a date from 1950 to 2099.";
     return null;
@@ -57,13 +58,13 @@ function read(): CalendarChange | null {
   const { type } = options[Number(chosen)];
   const [day, what] = [on, type ?? usualType(calendar, on)];
   return {
-    change: (calendar) => withDate(calendar, day, type),
+    save: () => saveCalendar((calendar) => withDate(calendar, day, type)),
     says: `${showDay(day, now)} is ${what ? `now ${what}` : "now a plain day"}.`,
   };
 }
 </script>
 
-<CalendarDialog
+<ChangeDialog
   title={date ? showDay(date, now) : "Change another date"}
   {read}
   {onchanged}
@@ -86,4 +87,4 @@ function read(): CalendarChange | null {
       bind:value={chosen}
     />
   {/if}
-</CalendarDialog>
+</ChangeDialog>

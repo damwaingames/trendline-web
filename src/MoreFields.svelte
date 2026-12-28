@@ -8,7 +8,6 @@ import {
   type Problems,
   type Sheet,
   savedIn,
-  scalesIn,
   sourcesIn,
   type Typed,
   textIn,
@@ -16,6 +15,7 @@ import {
 import { inTitle, labelOf, showSource } from "./describe";
 import Field from "./Field.svelte";
 import { type Amount, LENGTHS, NUTRIENTS, type Source } from "./records";
+import { scalesIn } from "./scales";
 
 const WHOLE = LENGTHS.filter((name) => !/^(left|right)_/.test(name));
 const SIDES = LENGTHS.filter((name) => name.startsWith("left_")).map((left) => [
@@ -54,7 +54,7 @@ let lengths = $state<HTMLElement>();
 let scale = $state<HTMLElement>();
 
 const text = (box: Box) => textIn(sheet, typed, box);
-const scales = $derived(scalesIn(sheet.days));
+const scales = $derived(scalesIn(sheet.days, sheet.renamed_scales));
 /** The box for a scale with no name goes once they're naming their first one. */
 const isNaming = $derived(adding && !scales.length);
 const sources = $derived(

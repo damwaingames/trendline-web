@@ -11,9 +11,10 @@ import Graph from "./Graph.svelte";
 import Install from "./Install.svelte";
 import { wayToInstall } from "./install.svelte";
 import MacroList from "./MacroList.svelte";
+import { hasBody } from "./measured";
 import type { Model } from "./model";
 import { KG_PER, showKcal, showNumber } from "./numbers";
-import type { Calendar, Days, Settings, Week } from "./records";
+import type { Calendar, Days, Rename, Settings, Week } from "./records";
 import { saveCalendar, saveWeek, stopSuggestingInstall } from "./storage";
 import {
   breakNews,
@@ -29,6 +30,7 @@ type Props = {
   settings: Settings;
   weeks: readonly Week[];
   calendar: Calendar;
+  renamed_scales: readonly Rename[];
   last_backup: Day | null;
   suggest_install: boolean;
   model: Model;
@@ -42,6 +44,7 @@ let {
   settings,
   weeks,
   calendar,
+  renamed_scales,
   last_backup,
   suggest_install,
   model,
@@ -84,7 +87,7 @@ const trend = $derived(model.trend(days, settings.guess_kcal));
 const latest = $derived(trend.at(-1));
 const tdee = $derived(model.tdee(trend, days, settings.guess_kcal));
 const wait = $derived(findWait(settings, days, now));
-const records = $derived({ settings, days, weeks, calendar });
+const records = $derived({ settings, days, weeks, calendar, renamed_scales });
 const targets = $derived(findTargets(model, records, trend, now));
 const rest = $derived(breakNews(model, records, trend, now));
 const offer = $derived(targets.kind === "ready" ? targets.offer : null);
@@ -189,6 +192,7 @@ async function pressAccept(seen: Week, what: Offered) {
     weighed=" today"
     eaten=" yesterday"
     {days}
+    {renamed_scales}
     {settings}
     {model}
     {movedOn}
@@ -208,6 +212,9 @@ async function pressAccept(seen: Week, what: Offered) {
       Another day
     </button>
     <a href="#days">Logged days</a>
+    {#if hasBody(days)}
+      <a href="#body">Body</a>
+    {/if}
   </div>
   <p class="status" role="status">{status}</p>
 </section>
@@ -382,6 +389,7 @@ async function pressAccept(seen: Week, what: Offered) {
   <DayDialog
     day={null}
     {days}
+    {renamed_scales}
     {settings}
     {model}
     {onchanged}

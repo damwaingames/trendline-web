@@ -147,7 +147,8 @@ legend {
   gap: 0.5rem;
 }
 
-.box input {
+.box input,
+.box select {
   flex: 1;
   min-width: 0;
   min-height: 3rem;
@@ -377,6 +378,20 @@ button,
   color: var(--muted);
   font-size: 0.9375rem;
   text-align: left;
+}
+
+.titled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.scale {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
 }
 
 h3 {

@@ -1,4 +1,4 @@
-/** What's in the boxes for goals and macros in settings, before it's been checked. */
+/** What's in the boxes for everything else in settings, before it's been checked. */
 import {
   type Read,
   readAbove,
@@ -8,9 +8,17 @@ import {
   typedAmount,
   typedNumber,
 } from "./numbers";
-import { type Settings, type Span, UNTOUCHED, type Units } from "./records";
+import {
+  GARMENTS,
+  type Garment,
+  type Settings,
+  type Sizes,
+  type Span,
+  UNTOUCHED,
+  type Units,
+} from "./records";
 
-export type Extras = Pick<Settings, "height_cm" | "goals" | "macros">;
+export type Extras = Pick<Settings, "height_cm" | "goals" | "macros" | "sizes">;
 
 /** These have a unit. `is` is what `text` stands for, down to every decimal. */
 type Measured = "goal_weight" | "height";
@@ -23,6 +31,8 @@ export type ExtraBox =
   Measured | "bmi" | "fat_floor" | "fibre" | `${Range}_low` | `${Range}_high`;
 export type TypedExtras = Record<ExtraBox, string> & {
   use_scale: boolean;
+  /** "" for off. */
+  sizes: Record<Garment, string>;
   exact: Record<Measured, Exact>;
 };
 export type ExtraProblems = Partial<Record<ExtraBox, string>>;
@@ -34,7 +44,7 @@ const exactly = (name: Measured, is: number | null, units: Units): Exact => ({
 });
 
 export function typedExtras(
-  { height_cm, goals, macros }: Extras,
+  { height_cm, goals, macros, sizes }: Extras,
   units: Units,
 ): TypedExtras {
   const exact = {
@@ -57,6 +67,9 @@ export function typedExtras(
     lean_loss_low: typedNumber(macros.lean_loss.low),
     lean_loss_high: high(macros.lean_loss),
     use_scale: macros.use_scale,
+    sizes: Object.fromEntries(
+      GARMENTS.map((garment) => [garment, sizes[garment] ?? ""]),
+    ) as Record<Garment, string>,
   };
 }
 
@@ -86,10 +99,14 @@ export function changeExtraUnits(typed: TypedExtras, from: Units, to: Units) {
   }
 }
 
-/** Everything in the boxes. A blank one is what it was before anyone touched it. */
+/**
+ * Everything in the boxes. A blank one is what it was before anyone touched it. `kept` has
+ * the goals and macros to keep if those have no boxes.
+ */
 export function readExtras(
   typed: TypedExtras,
   units: Units,
+  kept: Pick<Extras, "goals" | "macros"> | null,
 ): { extras: Extras } | { problems: ExtraProblems } {
   const problems: ExtraProblems = {};
   function found<Value>(box: ExtraBox, read: Found<Value>, otherwise: Value): Value {
@@ -115,9 +132,20 @@ export function readExtras(
     }
     return { low, high: high ?? low };
   }
+  const body = {
+    height_cm: found("height", readMeasured(typed, "height", units), null),
+    // Every option in the boxes is one of these or "".
+    sizes: Object.fromEntries(
+      GARMENTS.map((garment) => [garment, typed.sizes[garment] || null]),
+    ) as unknown as Sizes,
+  };
+  if (kept) {
+    const { goals, macros } = kept;
+    return problems.height ? { problems } : { extras: { ...body, goals, macros } };
+  }
   const start = UNTOUCHED.macros;
   const extras: Extras = {
-    height_cm: found("height", readMeasured(typed, "height", units), null),
+    ...body,
     goals: {
       weight_kg: found("goal_weight", readMeasured(typed, "goal_weight", units), null),
       bmi: one("bmi", readAbove, null),

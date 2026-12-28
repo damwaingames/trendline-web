@@ -11,7 +11,7 @@ import type { Break, DayType, Records } from "./records";
 import { findTargets, thisWeek } from "./targets";
 
 type Props = Records & { model: Model; onchanged: () => Promise<void> };
-let { settings, days, weeks, calendar, model, onchanged }: Props = $props();
+let { calendar, model, onchanged, ...records }: Props = $props();
 const id = $props.id();
 const now = today();
 
@@ -28,8 +28,8 @@ let adding = $state<Partial<Record<Open["is"], HTMLButtonElement>>>({});
 const targets = $derived(
   findTargets(
     model,
-    { settings, days, weeks, calendar },
-    model.trend(days, settings.guess_kcal),
+    { ...records, calendar },
+    model.trend(records.days, records.settings.guess_kcal),
     now,
   ),
 );

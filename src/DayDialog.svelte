@@ -4,20 +4,22 @@ const EVERYTHING = "everything";
 
 <script lang="ts">
 import { onMount, tick, untrack } from "svelte";
-import { boxesFor, changeUnits, type Typed } from "./boxes";
+import { boxesFor, changeUnits, renameBoxes, type Typed } from "./boxes";
 import { hold } from "./busy";
 import Choices from "./Choices.svelte";
 import { addDays, type Day, FIRST_DAY, showDay, today } from "./days";
 import { detailsOf, inTitle, partsOf } from "./describe";
 import EntryForm from "./EntryForm.svelte";
 import type { Model } from "./model";
-import { type Days, NOTHING, type Settings } from "./records";
+import { type Days, NOTHING, type Rename, type Settings } from "./records";
+import { renamesSince } from "./scales";
 import { removeDay, saveDays } from "./storage";
 
 type Props = {
   /** The day to open, or null to choose one. */
   day: Day | null;
   days: Days;
+  renamed_scales: readonly Rename[];
   settings: Settings;
   model: Model;
   /** Resolves once `days` has what was saved. */
@@ -25,7 +27,8 @@ type Props = {
   /** What was done, if anything. It's only announced if it's shown after this closes. */
   onclose: (done: string) => void;
 };
-let { day, days, settings, model, onchanged, onclose }: Props = $props();
+let { day, days, renamed_scales, settings, model, onchanged, onclose }: Props =
+  $props();
 const id = $props.id();
 const now = today();
 
@@ -52,12 +55,15 @@ const parts = $derived(partsOf(logged));
 const possible = $derived(day !== null || (on >= FIRST_DAY && on <= now));
 
 // svelte-ignore state_referenced_locally
-let units = settings;
-// Another tab can change the units while this is open.
+let [units, renamed] = [settings, renamed_scales];
+// Another tab can change the units, or a scale's name, while this is open.
 $effect.pre(() => {
-  const next = settings;
-  untrack(() => changeUnits(typed, units, next));
-  units = next;
+  const [next, names] = [settings, renamed_scales];
+  untrack(() => {
+    changeUnits(typed, units, next);
+    renameBoxes(typed, renamesSince(renamed, names));
+  });
+  [units, renamed] = [next, names];
 });
 
 onMount(() => {
@@ -93,7 +99,9 @@ async function keepIt() {
 async function remove() {
   const chosen = parts.find(({ name }) => name === part);
   try {
-    await (chosen ? saveDays(new Map([[on, chosen.change]])) : removeDay(on));
+    await (chosen
+      ? saveDays(new Map([[on, chosen.change]]), renamed_scales)
+      : removeDay(on));
   } catch {
     problem = "This couldn't be removed.";
     return;
@@ -165,6 +173,7 @@ async function remove() {
       kcalLabel="Calories"
       kcalOn={on}
       {days}
+      {renamed_scales}
       {settings}
       {model}
       bind:typed

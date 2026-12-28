@@ -1,4 +1,5 @@
 /** The boxes for logging a day: what each one shows, and reading what's typed in them. */
+import { isSameName } from "./calendar";
 import type { Day } from "./days";
 import {
   isSpan,
@@ -19,9 +20,11 @@ import {
   type Days,
   FOOD,
   isSameSource,
+  type Rename,
   type Source,
   type Units,
 } from "./records";
+import { nameAfter, scalesIn } from "./scales";
 
 /** One end of a body fat reading. They're the same unless it's a range. */
 type End = "low" | "high";
@@ -67,11 +70,33 @@ export function changeUnits(typed: Typed, from: Units, to: Units) {
   }
 }
 
+/** So that what they've typed for a scale stays with it when another tab renames it. */
+export function renameBoxes(typed: Typed, renames: readonly Rename[]) {
+  const moved: Typed = {};
+  for (const box of boxesIn(typed)) {
+    const draft = typed[box];
+    if (draft?.source?.method !== "scale") continue;
+    const device = nameAfter(renames, draft.source.device);
+    if (device === null || device === draft.source.device) continue;
+    const source: Source = { method: "scale", device };
+    const end = box === fatBox("high", draft.source) ? "high" : "low";
+    moved[fatBox(end, source)] = { ...draft, source };
+    delete typed[box];
+  }
+  Object.assign(typed, moved);
+  // They can also have typed its name, as another scale's.
+  const name = typed[NEW_SCALE];
+  for (const { from, to } of renames) {
+    if (name && isSameName(name.text.trim(), from)) name.text = to;
+  }
+}
+
 /** What the boxes are about. */
 export interface Sheet {
   weightOn: Day;
   kcalOn: Day;
   days: Days;
+  renamed_scales: readonly Rename[];
   units: Units;
 }
 
@@ -100,21 +125,15 @@ export function isChanged(sheet: Sheet, typed: Typed, box: Box): boolean {
   return text !== undefined && text !== savedIn(sheet, box);
 }
 
-/** The names of the scales they've used, most recent first. */
-export const scalesIn = (days: Days): string[] => {
-  const readings = [...days]
-    .sort(([a], [b]) => (a < b ? 1 : -1))
-    .flatMap(([, { body_fat = [] }]) => body_fat);
-  const scales = readings.filter(({ method }) => method === "scale");
-  return [...new Set(scales.map(({ device }) => device))];
-};
-
 const DEXA: Source = { method: "dexa", device: "" };
 const EYE: Source = { method: "eye", device: "" };
 
 /** Everything body fat has a box for: their scale, and any others that this day has. */
 export function sourcesIn(sheet: Sheet, typed: Typed): Source[] {
-  const usual: Source = { method: "scale", device: scalesIn(sheet.days)[0] ?? "" };
+  const usual: Source = {
+    method: "scale",
+    device: scalesIn(sheet.days, sheet.renamed_scales)[0] ?? "",
+  };
   const known = [usual, ...readingsIn(sheet), DEXA, EYE];
   // What's typed keeps its box, even if another tab has just used a newer scale.
   for (const box of boxesIn(typed)) {
@@ -177,7 +196,7 @@ function readNewScale(sheet: Sheet, typed: Typed, sources: Source[]): FatRead {
   const name = typed[NEW_SCALE]?.text.trim() ?? "";
   const source: Source = {
     method: "scale",
-    device: spelled(name, scalesIn(sheet.days)),
+    device: spelled(name, scalesIn(sheet.days, sheet.renamed_scales)),
   };
   const problems: Problems = {};
   if (sources.some((other) => isSameSource(source, other))) {

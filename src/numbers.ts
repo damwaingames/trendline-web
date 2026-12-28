@@ -35,8 +35,8 @@ export function sizeOf(name: Measure, { unit, length_unit }: Units): number {
 }
 export const isRate = (percent: number) => percent > 0 && percent <= 100;
 
-/** Exact halves go to the even number, as macros and goals do in the terminal app. */
-function round(value: number, places: number): number {
+/** Exact halves go to the even number, as they do in the terminal app. */
+export function round(value: number, places: number): number {
   const size = 10 ** places;
   // Only these are exactly halfway. 1.15 is saved as slightly less than that.
   const isHalf =
@@ -44,6 +44,17 @@ function round(value: number, places: number): number {
   if (!isHalf) return Number(value.toFixed(places));
   const below = Math.floor(value * size);
   return (below % 2 === 0 ? below : below + 1) / size;
+}
+
+/** Keeps what a plain sum loses to rounding, which can tip an average either way. */
+export function mean(values: readonly number[]): number {
+  let [sum, lost] = [0, 0];
+  for (const value of values) {
+    const next = sum + value;
+    lost += Math.abs(sum) >= Math.abs(value) ? sum - next + value : value - next + sum;
+    sum = next;
+  }
+  return (sum + lost) / values.length;
 }
 
 const format = (value: number, least: number, most: number) =>

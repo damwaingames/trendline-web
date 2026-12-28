@@ -49,18 +49,34 @@ export interface MacroSettings {
   use_scale: boolean;
 }
 
+/** The systems each garment's size can be in. A shirt in inches goes by its collar. */
+export const SYSTEMS = {
+  dress: ["UK", "US", "DE/NL"],
+  bra: ["UK", "EU", "US", "AU/NZ"],
+  trousers: ["in", "EU"],
+  shirt: ["in", "cm"],
+  jacket: ["UK/US", "EU"],
+} as const;
+export type Garment = keyof typeof SYSTEMS;
+export const GARMENTS = Object.keys(SYSTEMS) as Garment[];
+/** null for any that they haven't chosen a system for, which is all of them at first. */
+export type Sizes = {
+  readonly [Each in Garment]: (typeof SYSTEMS)[Each][number] | null;
+};
+
 export interface Settings extends Units {
   /** Roughly what they burn a day, if they said. */
   guess_kcal: number | null;
   plan: OwnPlan | SupervisedPlan;
-  /** Only for a goal BMI. */
+  /** For BMI, a goal BMI, and waist to height. */
   height_cm: number | null;
   goals: Goals;
   macros: MacroSettings;
+  sizes: Sizes;
 }
 
 /** What these are until someone changes them, the same as in the terminal app. */
-export const UNTOUCHED: Pick<Settings, "height_cm" | "goals" | "macros"> = {
+export const UNTOUCHED: Pick<Settings, "height_cm" | "goals" | "macros" | "sizes"> = {
   height_cm: null,
   goals: { weight_kg: null, bmi: null, body_fat: null },
   macros: {
@@ -70,6 +86,7 @@ export const UNTOUCHED: Pick<Settings, "height_cm" | "goals" | "macros"> = {
     lean_loss: { low: 15, high: 25 },
     use_scale: true,
   },
+  sizes: { dress: null, bra: null, trousers: null, shirt: null, jacket: null },
 };
 
 export const FOOD = ["kcal", "protein_g", "fat_g", "carbs_g", "fibre_g"] as const;
@@ -246,6 +263,14 @@ export interface Records {
   /** Each week they've accepted a target for, oldest first. */
   weeks: readonly Week[];
   calendar: Calendar;
+  /** Every time they've renamed a scale, in order. */
+  renamed_scales: readonly Rename[];
+}
+
+/** A scale's name, and what they changed it to. */
+export interface Rename {
+  from: string;
+  to: string;
 }
 
 export type Days = ReadonlyMap<Day, Logged>;

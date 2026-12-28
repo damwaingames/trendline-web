@@ -13,10 +13,10 @@ import { saveWeek } from "./storage";
 import { explain } from "./targets";
 
 type Props = Records & { model: Model; onchanged: () => Promise<void> };
-let { settings, days, weeks, calendar, model, onchanged }: Props = $props();
+let { model, onchanged, ...records }: Props = $props();
 const id = $props.id();
 const now = today();
-const records = $derived({ settings, days, weeks, calendar });
+const { settings, days } = $derived(records);
 const first_weighed = $derived(model.trend(days, settings.guess_kcal)[0]?.date ?? now);
 
 let start = $state("");

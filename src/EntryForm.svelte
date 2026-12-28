@@ -16,7 +16,7 @@ import Field from "./Field.svelte";
 import MoreFields from "./MoreFields.svelte";
 import type { Model } from "./model";
 import { showKcal, showWeight } from "./numbers";
-import type { Days, Settings, Source } from "./records";
+import type { Days, Rename, Settings, Source } from "./records";
 import { saveDays } from "./storage";
 
 type Props = {
@@ -28,6 +28,7 @@ type Props = {
   weighed?: string;
   eaten?: string;
   days: Days;
+  renamed_scales: readonly Rename[];
   settings: Settings;
   model: Model;
   /** Puts the days right if they're out of date, and says whether they were. */
@@ -54,6 +55,7 @@ let {
   weighed,
   eaten,
   days,
+  renamed_scales,
   settings,
   model,
   movedOn,
@@ -83,7 +85,13 @@ let question = $state<HTMLElement>();
 
 const weight_kg = $derived(days.get(weightOn)?.weight_kg ?? null);
 const kcal = $derived(days.get(kcalOn)?.kcal ?? null);
-const sheet = $derived<Sheet>({ weightOn, kcalOn, days, units: settings });
+const sheet = $derived<Sheet>({
+  weightOn,
+  kcalOn,
+  days,
+  renamed_scales,
+  units: settings,
+});
 const text = (box: Box) => textIn(sheet, typed, box);
 const hasChanged = $derived(boxesIn(typed).some((box) => isChanged(sheet, typed, box)));
 const needsMore = () =>
@@ -169,7 +177,7 @@ async function save({ sure = false, next = false } = {}) {
   // They can carry on typing while it saves.
   const sent = { ...typed };
   try {
-    await saveDays(changes);
+    await saveDays(changes, renamed_scales);
   } catch {
     say("This couldn't be saved. What you typed is still here.");
     return;

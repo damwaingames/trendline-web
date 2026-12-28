@@ -18,12 +18,11 @@ const id = $props.id();
     Any of these shows on the main screen as a weight. They don't change your calories.
   </p>
   {@render field("goal_weight", "Goal weight", units.unit)}
-  {@render field("bmi", "Goal BMI", undefined, "This needs your height too.")}
   {@render field(
-    "height",
-    "Height",
-    units.length_unit,
-    `Only for a goal BMI.${units.length_unit === "in" ? " 5 feet is 60 inches." : ""}`,
+    "bmi",
+    "Goal BMI",
+    undefined,
+    "This needs your height, from Height and clothing sizes below.",
   )}
   <fieldset class="group" aria-describedby="{id}-fat">
     <legend>Goal body fat</legend>

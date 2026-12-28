@@ -173,7 +173,16 @@ test("has a different title in the browser for each page", async ({ page }) => {
   await setUp(page);
   await expect(page).toHaveTitle("trendline");
   const titles = new Set<string>();
-  for (const name of ["days", "settings", "backup", "import", "past", "plan", "week"]) {
+  for (const name of [
+    "days",
+    "settings",
+    "backup",
+    "import",
+    "past",
+    "plan",
+    "week",
+    "body",
+  ]) {
     await page.goto(`/#${name}`);
     // The page before can still be there at first.
     await expect(async () => {
@@ -183,7 +192,7 @@ test("has a different title in the browser for each page", async ({ page }) => {
       titles.add(heading);
     }).toPass({ timeout: 5000 });
   }
-  expect(titles.size).toBe(7);
+  expect(titles.size).toBe(8);
 });
 
 test("asks about body fat with only a keyboard, and announces what's wrong", async ({

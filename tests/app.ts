@@ -23,7 +23,7 @@ export const dialog = (page: Page) => page.getByRole("dialog");
 export const on = (day: number) => new Date(Date.UTC(2026, 0, 5 + day, 12));
 export const date = (day: number) => on(day).toISOString().slice(0, 10);
 
-/** The settings for goals and macros that nobody has to touch. */
+/** The settings for goals, macros and sizes that nobody has to touch. */
 export const untouched = {
   height_cm: null,
   goals: { weight_kg: null, bmi: null, body_fat: null },
@@ -34,6 +34,7 @@ export const untouched = {
     lean_loss: { low: 15, high: 25 },
     use_scale: true,
   },
+  sizes: { dress: null, bra: null, trousers: null, shirt: null, jacket: null },
 };
 
 /** Someone who's never set a day type, a date or a break. */
@@ -141,6 +142,7 @@ export const database = (page: Page) =>
         weeks: unknown[];
         /** Only there once it's been changed, or something's been restored. */
         calendar?: { day_types: unknown[] };
+        renamed_scales?: unknown[];
       }>((resolve, reject) => {
         const request = indexedDB.open("trendline");
         request.onerror = () => reject(request.error);
@@ -153,14 +155,17 @@ export const database = (page: Page) =>
           const weeks = transaction.objectStore("weeks").getAll();
           transaction.oncomplete = () => {
             result.close();
+            const at = (name: string) => settings.result[names.result.indexOf(name)];
             resolve({
               version: result.version,
               days: days.result,
               settings: settings.result.filter(
-                (_, n) => names.result[n] !== "calendar",
+                (_, n) =>
+                  !["calendar", "renamed scales"].includes(String(names.result[n])),
               ),
               weeks: weeks.result,
-              calendar: settings.result[names.result.indexOf("calendar")],
+              calendar: at("calendar"),
+              renamed_scales: at("renamed scales"),
             });
           };
         };
