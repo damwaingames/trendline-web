@@ -192,6 +192,12 @@ export interface DayType {
   extra_kcal: number;
 }
 
+/** Time at their TDEE. It counts both of these days. */
+export interface Break {
+  first: Day;
+  last: Day;
+}
+
 /** Everything about which days are different. Types are by name, or "" for a plain day. */
 export interface Calendar {
   day_types: readonly DayType[];
@@ -199,12 +205,18 @@ export interface Calendar {
   usual_week: readonly string[];
   /** Dates that aren't what they usually would be, in order. */
   changed: readonly { date: Day; type: string }[];
+  /** In order. None of them overlap. */
+  breaks: readonly Break[];
+  /** When they last turned down a suggestion to take one. */
+  turned_down: Day | null;
 }
 
 export const NO_CALENDAR: Calendar = {
   day_types: [],
   usual_week: ["", "", "", "", "", "", ""],
   changed: [],
+  breaks: [],
+  turned_down: null,
 };
 
 /**
@@ -214,6 +226,14 @@ export const NO_CALENDAR: Calendar = {
  */
 export const isPossible = ({ start, since }: Week, today: Day) =>
   since <= addDays(today, MOST_AHEAD) && start <= addDays(since, MOST_AHEAD);
+
+/**
+ * Whether saving a week removes another. Any that start during it go, so that it lasts
+ * all seven days. So do any that can't have been given yet, or they'd count again once
+ * their date comes. That goes by today, as the week can be a past one.
+ */
+export const isReplacedBy = (old: Week, { start }: Week, today: Day) =>
+  (start <= old.start && old.start <= addDays(start, 6)) || !isPossible(old, today);
 
 /** Everything they'd lose without a backup. */
 export interface Records {

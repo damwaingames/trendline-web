@@ -1,11 +1,11 @@
 /** Everything the app saves, in IndexedDB. */
 import { hold } from "./busy";
-import { addDays, type Day } from "./days";
+import type { Day } from "./days";
 import {
   type Calendar,
   type Changes,
   isEmpty,
-  isPossible,
+  isReplacedBy,
   type Logged,
   NO_CALENDAR,
   type Records,
@@ -181,18 +181,12 @@ export const saveCalendar = (change: (calendar: Calendar) => Calendar): Promise<
     return () => undefined;
   });
 
-/**
- * Any that start during it go, so that it lasts all seven days. So do any that can't have
- * been given yet, or they'd count again once their date comes.
- */
-export const saveWeek = (week: Week): Promise<void> =>
+export const saveWeek = (week: Week, today: Day): Promise<void> =>
   transact("readwrite", (stores) => {
-    const last = addDays(week.start, 6);
     const saved: IDBRequest<Week[]> = stores.weeks.getAll();
     saved.onsuccess = () => {
       for (const old of saved.result) {
-        const isDuring = week.start <= old.start && old.start <= last;
-        if (isDuring || !isPossible(old, week.since)) stores.weeks.delete(old.start);
+        if (isReplacedBy(old, week, today)) stores.weeks.delete(old.start);
       }
       stores.weeks.put(week);
     };

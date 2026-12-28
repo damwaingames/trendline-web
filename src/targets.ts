@@ -8,7 +8,7 @@ import {
   macrosFrom,
   withNewMacros,
 } from "./basis";
-import { daysFrom } from "./calendar";
+import { breakBy, daysFrom, planOn } from "./calendar";
 import { addDays, type Day, daysBetween } from "./days";
 import type { Model, TrendDay } from "./model";
 import { LOWEST_FLOOR, showKcal, showWeight } from "./numbers";
@@ -17,6 +17,7 @@ import {
   type Days,
   isPossible,
   type Limit,
+  type OwnPlan,
   type Records,
   type Settings,
   type Unit,
@@ -88,7 +89,7 @@ export function findTargets(
     return { kind: "waiting", ...wait, basis };
   }
   if (!trend.length) return { kind: "no weight" };
-  const own = { ...plan, floor_kcal: safeFloor(plan) };
+  const own = planOn(calendar, { ...plan, floor_kcal: safeFloor(plan) }, today);
   const due = model.week(trend, days, guess_kcal, own, weeks, today, calendar);
   const accepted = weeks.findLast(({ start }) => start <= today) ?? null;
   const week = due ?? accepted;
@@ -118,6 +119,46 @@ export function tryTrend(
   } catch {
     return null;
   }
+}
+
+/** How many weeks of losing weight come before the app suggests a break. */
+const BREAK_DUE = 12;
+
+/** The break they're on, the next one planned, or how long it's been if one's due. */
+export type BreakNews =
+  { is: "on" | "planned"; first: Day; last: Day } | { is: "due"; weeks: number };
+
+export function breakNews(
+  model: Model,
+  { settings: { plan }, weeks, calendar }: Records,
+  trend: readonly TrendDay[],
+  today: Day,
+): BreakNews | null {
+  if (plan.kind === "supervised") return null;
+  const rest = breakBy(calendar, today);
+  if (rest) return { is: rest.first <= today ? "on" : "planned", ...rest };
+  if (plan.goal !== "lose" || !trend.length) return null;
+  const given = weeks.filter((week) => isPossible(week, today));
+  const losing = model.weeksLosing(trend[0].date, calendar, given, today);
+  if (losing < BREAK_DUE) return null;
+  // Once is enough, until they've had a break and it's time for another.
+  const { turned_down } = calendar;
+  if (turned_down && turned_down >= addDays(today, -7 * losing)) return null;
+  return { is: "due", weeks: losing };
+}
+
+/** When an accepted week's target is next replaced: early if a break starts or ends. */
+export function nextDue(
+  calendar: Calendar,
+  plan: OwnPlan,
+  { start, goal }: Week,
+  today: Day,
+) {
+  for (let n = 1; n < 7; n++) {
+    const day = addDays(start, n);
+    if (day > today && planOn(calendar, plan, day).goal !== goal) return day;
+  }
+  return addDays(start, 7);
 }
 
 export interface PlannedDay {

@@ -1,6 +1,6 @@
 /** What kind of day each one is, and changing that. Nothing here changes a saved week. */
 import { addDays, type Day, daysBetween } from "./days";
-import type { Calendar } from "./records";
+import type { Break, Calendar, OwnPlan } from "./records";
 
 export const WEEKDAYS = [
   "Monday",
@@ -90,6 +90,43 @@ export function withDate(calendar: Calendar, date: Day, type: string | null): Ca
         : [...others, { date, type }].sort((a, b) => (a.date < b.date ? -1 : 1)),
   };
 }
+
+/** The break that has a day in it, or the next one after that. */
+export const breakBy = ({ breaks }: Calendar, day: Day) =>
+  breaks.find(({ last }) => last >= day);
+
+/** What they're aiming for on a day. A break is time at their TDEE, whatever the goal. */
+export function planOn(calendar: Calendar, plan: OwnPlan, day: Day): OwnPlan {
+  const rest = breakBy(calendar, day);
+  return rest && rest.first <= day
+    ? { kind: "own", goal: "stay", floor_kcal: plan.floor_kcal }
+    : plan;
+}
+
+/** Any other break that this one shares a day with. `old` is the one it replaces. */
+export const overlapping = (
+  { breaks }: Calendar,
+  { first, last }: Break,
+  old: Break | null,
+) =>
+  breaks.find(
+    (other) => other.first !== old?.first && other.first <= last && first <= other.last,
+  );
+
+/** Adds a break, or changes `old`. Core refuses any that overlap, so this does too. */
+export function withBreak(calendar: Calendar, next: Break, old: Break | null) {
+  if (next.last < next.first || overlapping(calendar, next, old)) {
+    throw new Error("It overlaps another break, or ends before it starts");
+  }
+  const others = calendar.breaks.filter(({ first }) => first !== old?.first);
+  const breaks = [...others, next].sort((a, b) => (a.first < b.first ? -1 : 1));
+  return { ...calendar, breaks };
+}
+
+export const withoutBreak = (calendar: Calendar, { first }: Break): Calendar => ({
+  ...calendar,
+  breaks: calendar.breaks.filter((each) => each.first !== first),
+});
 
 export interface DayTypeChange {
   name: string;

@@ -1,12 +1,13 @@
 <script lang="ts">
 import { tick } from "svelte";
-import { WEEKDAYS } from "./calendar";
+import BreakDialog from "./BreakDialog.svelte";
+import { breakBy, WEEKDAYS } from "./calendar";
 import DateDialog from "./DateDialog.svelte";
 import DayTypeDialog from "./DayTypeDialog.svelte";
-import { type Day, showDay, today } from "./days";
+import { type Day, daysBetween, showDay, today } from "./days";
 import type { Model } from "./model";
-import { showKcal, showList } from "./numbers";
-import type { DayType, Records } from "./records";
+import { showCount, showKcal, showList } from "./numbers";
+import type { Break, DayType, Records } from "./records";
 import { findTargets, thisWeek } from "./targets";
 
 type Props = Records & { model: Model; onchanged: () => Promise<void> };
@@ -14,12 +15,15 @@ let { settings, days, weeks, calendar, model, onchanged }: Props = $props();
 const id = $props.id();
 const now = today();
 
-type Open = { is: "type"; type: DayType | null } | { is: "date"; date: Day | null };
+type Open =
+  | { is: "type"; type: DayType | null }
+  | { is: "date"; date: Day | null }
+  | { is: "break"; rest: Break | null };
 let open = $state.raw<Open | null>(null);
 /** What was done, next to where they did it. */
 let status = $state<Partial<Record<Open["is"], string>>>({});
-let add = $state<HTMLButtonElement>();
-let another = $state<HTMLButtonElement>();
+/** The button for adding one of each. */
+let adding = $state<Partial<Record<Open["is"], HTMLButtonElement>>>({});
 
 const targets = $derived(
   findTargets(
@@ -39,18 +43,23 @@ function about({ name, extra_kcal }: DayType): string {
   return `${showKcal(extra_kcal)} extra${usual.length ? `, usually on ${showList(usual)}` : ""}`;
 }
 
+const next = $derived(breakBy(calendar, now));
+const last = $derived(calendar.breaks.findLast(({ last }) => last < now)?.last);
+const weeks_since = $derived(last ? Math.floor(daysBetween(last, now) / 7) : null);
+
 function edit(what: Open) {
   status = {};
   open = what;
 }
 
 async function closed(done: string) {
-  const isDate = open?.is === "date";
-  if (open) status = { [open.is]: done };
+  if (!open) return;
+  const { is } = open;
+  status = { [is]: done };
   open = null;
   await tick();
   // The button they pressed has gone if they removed something.
-  if (document.activeElement === document.body) (isDate ? another : add)?.focus();
+  if (document.activeElement === document.body) adding[is]?.focus();
 }
 </script>
 
@@ -99,7 +108,7 @@ async function closed(done: string) {
     <button
       type="button"
       class="quiet"
-      bind:this={another}
+      bind:this={adding.date}
       onclick={() => edit({ is: "date", date: null })}
     >
       Change another date
@@ -129,7 +138,7 @@ async function closed(done: string) {
   <button
     type="button"
     class="quiet"
-    bind:this={add}
+    bind:this={adding.type}
     onclick={() => edit({ is: "type", type: null })}
   >
     Add a day type
@@ -137,8 +146,49 @@ async function closed(done: string) {
   <p class="status" role="status">{status.type}</p>
 </section>
 
+<section class="card" aria-labelledby="{id}-breaks">
+  <h2 id="{id}-breaks">Breaks</h2>
+  <p>
+    A break is time at your TDEE, to stay about the same weight. Some people take two
+    weeks after 12 to 16 weeks of losing weight. You can plan one, or add one you've
+    had.
+  </p>
+  {#if weeks_since !== null}
+    <p>It's been {showCount(weeks_since, "week")} since your last break.</p>
+  {/if}
+  {#if calendar.breaks.length}
+    <ul class="days">
+      {#each calendar.breaks.toReversed() as rest (rest.first)}
+        <li>
+          <button type="button" onclick={() => edit({ is: "break", rest })}>
+            <span class="day">
+              {showDay(rest.first, now)}
+              to {showDay(rest.last, now)}
+            </span>
+            <span>{showCount(daysBetween(rest.first, rest.last) + 1, "day")}</span>
+            {#if rest === next}
+              <span class="more">{rest.first <= now ? "On now" : "Next"}</span>
+            {/if}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  <button
+    type="button"
+    class="quiet"
+    bind:this={adding.break}
+    onclick={() => edit({ is: "break", rest: null })}
+  >
+    Add a break
+  </button>
+  <p class="status" role="status">{status.break}</p>
+</section>
+
 {#if open?.is === "type"}
   <DayTypeDialog type={open.type} {calendar} {onchanged} onclose={closed} />
 {:else if open?.is === "date"}
   <DateDialog date={open.date} {calendar} {onchanged} onclose={closed} />
+{:else if open?.is === "break"}
+  <BreakDialog rest={open.rest} {calendar} {onchanged} onclose={closed} />
 {/if}

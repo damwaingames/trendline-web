@@ -306,6 +306,22 @@ export async function loadModel() {
     split: (kcal: number, start: Day, calendar: Calendar): number[] =>
       core.tl_split({ kcal, extra: extrasFrom(calendar, start) }),
 
+    /** Full weeks of losing weight since the last break, or since the first weigh-in. */
+    weeksLosing: (
+      first: Day,
+      { breaks }: Calendar,
+      weeks: readonly Week[],
+      today: Day,
+    ): number =>
+      core.tl_weeks_cutting({
+        first_weigh_in: toNumber(first),
+        break_first: breaks.map(({ first }) => toNumber(first)),
+        break_last: breaks.map(({ last }) => toNumber(last)),
+        given_start: weeks.map(({ start }) => toNumber(start)),
+        given_phase: weeks.map(({ goal }) => PHASES[goal]),
+        today: toNumber(today),
+      }),
+
     /** Whether to mention, with a week's target, that they seem to eat more then. */
     eatsMoreUnlogged(
       trend: readonly TrendDay[],

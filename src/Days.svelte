@@ -110,7 +110,12 @@ async function closed(done: string) {
   </div>
   <p class="status" role="status">{status}</p>
   {#if days.size}
-    <a class="alone" href="#past">What trendline would have said</a>
+    <div class="links">
+      <a href="#past">What trendline would have said</a>
+      {#if settings.plan.kind === "own"}
+        <a href="#week">Work out a past week</a>
+      {/if}
+    </div>
   {/if}
   <form class="find" bind:this={find} onsubmit={goTo} novalidate>
     <Field

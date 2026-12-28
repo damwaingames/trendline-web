@@ -5,6 +5,7 @@ import { changeUnits, type Typed } from "./boxes";
 import { hold } from "./busy";
 import Days from "./Days.svelte";
 import { today } from "./days";
+import EarlierWeek from "./EarlierWeek.svelte";
 import Home from "./Home.svelte";
 import Import from "./Import.svelte";
 import { wayToInstall } from "./install.svelte";
@@ -39,6 +40,7 @@ const TITLES = {
   import: "Import",
   past: "What trendline would have said",
   plan: "Day types and breaks",
+  week: "Work out a past week",
 };
 const way = $derived(wayToInstall());
 const isTyping = $derived(Object.keys(typed).length > 0);
@@ -51,6 +53,7 @@ const page = $derived.by(() => {
   if (hash === "#days") return "days";
   if (hash === "#past") return "past";
   if (hash === "#plan") return "plan";
+  if (hash === "#week") return "week";
   return hash === "#import" ? "import" : "home";
 });
 const latest_kg = $derived(
@@ -129,7 +132,7 @@ start();
     page === "import" ||
     page === "plan"}
     <a class="button quiet" href="#home">Back</a>
-  {:else if page === "past"}
+  {:else if page === "past" || page === "week"}
     <a class="button quiet" href="#days">Back</a>
   {/if}
 </header>
@@ -176,6 +179,14 @@ start();
       {model}
       bind:confirming
     />
+  {:else if (page === "plan" || page === "week") &&
+    saved.settings?.plan.kind === "supervised"}
+    <p>
+      Your care team sets your targets, so there's nothing to plan here. Any day types
+      and breaks you had are kept, in case you need them again.
+    </p>
+  {:else if page === "week" && saved.settings}
+    <EarlierWeek {...saved} settings={saved.settings} {model} onchanged={refresh} />
   {:else if page === "plan" && saved.settings}
     <Plan {...saved} settings={saved.settings} {model} onchanged={refresh} />
   {:else if page === "backup"}
