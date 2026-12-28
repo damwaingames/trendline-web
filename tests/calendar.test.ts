@@ -175,10 +175,13 @@ test("says what today was accepted as, until they accept a change to it", async 
   page,
 }) => {
   // Mon 2 March, which is usually Gym.
-  await open(page, 56, { calendar: { ...planned, breaks: [] } });
-  const today = card(page, "This week's target").locator("p", { hasText: "Today:" });
+  await open(page, 56, { calendar: planned });
+  const target = card(page, "This week's target");
+  const today = target.locator("p", { hasText: "Today:" });
   await press(page, "Accept");
   await expect(today).toContainText("Gym");
+  // When the break starts, not in a week.
+  await expect(target).toContainText("The next one is due on Fri 6 March.");
   const gym = await today.innerText();
   await goTo(page, "plan");
   await press(page, /^Mon 2 March/);
@@ -252,6 +255,41 @@ test("keeps what two tabs change at once, and refuses what no longer fits", asyn
   await press(other, "Save");
   await expect(announced(other)).toContainText("couldn't be saved");
   expect(await kept(page)).toMatchObject({ breaks: { length: 3 } });
+});
+
+test("asks again if another tab moves a day type before they accept", async ({
+  page,
+  context,
+}) => {
+  await open(page, 56, { calendar: { ...planned, breaks: [] } });
+  await expect(offer(page)).toContainText("Gym");
+  const other = await context.newPage();
+  await other.clock.setFixedTime(on(56));
+  await other.goto("/#plan");
+  await press(other, /^Gym/);
+  // The average and each kind of day stay the same.
+  await dialog(other).getByRole("checkbox", { name: "Wednesday" }).uncheck();
+  await dialog(other).getByRole("checkbox", { name: "Friday" }).check();
+  await press(other, "Save");
+  await expect(dialog(other)).toBeHidden();
+  await press(page, "Accept");
+  await expect(page.getByText(/^This has changed since/)).toBeFocused();
+  expect((await database(page)).weeks).toEqual([]);
+});
+
+test("keeps the days a type is on when it's renamed", async ({ page }) => {
+  await open(page, 30, { calendar: planned });
+  await goTo(page, "plan");
+  await press(page, /^Gym/);
+  await page.getByLabel("Name").fill("Lifting");
+  await press(page, "Save");
+  await expect(dialog(page)).toBeHidden();
+  expect(await kept(page)).toEqual({
+    ...planned,
+    day_types: [{ name: "Lifting", extra_kcal: 350 }],
+    usual_week: ["Lifting", "", "Lifting", "", "", "", ""],
+    changed: [{ date: date(50), type: "Lifting" }],
+  });
 });
 
 test("gives nobody a past week from before the three-week wait is over", async ({

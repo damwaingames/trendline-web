@@ -1,6 +1,6 @@
 /** What kind of day each one is, and changing that. Nothing here changes a saved week. */
 import { addDays, type Day, daysBetween } from "./days";
-import type { Break, Calendar, OwnPlan } from "./records";
+import { type Break, type Calendar, type OwnPlan, safeFloor } from "./records";
 
 export const WEEKDAYS = [
   "Monday",
@@ -96,12 +96,16 @@ export function withDate(calendar: Calendar, date: Day, type: string | null): Ca
 export const breakBy = ({ breaks }: Calendar, day: Day) =>
   breaks.find(({ last }) => last >= day);
 
-/** What they're aiming for on a day. A break is time at their TDEE, whatever the goal. */
+/**
+ * What they're aiming for on a day, with a safe floor. A break is time at their TDEE,
+ * whatever the goal.
+ */
 export function planOn(calendar: Calendar, plan: OwnPlan, day: Day): OwnPlan {
+  const floor_kcal = safeFloor(plan);
   const rest = breakBy(calendar, day);
   return rest && rest.first <= day
-    ? { kind: "own", goal: "stay", floor_kcal: plan.floor_kcal }
-    : plan;
+    ? { kind: "own", goal: "stay", floor_kcal }
+    : { ...plan, floor_kcal };
 }
 
 /** Any other break that this one shares a day with. `old` is the one it replaces. */

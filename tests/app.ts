@@ -140,7 +140,7 @@ export const database = (page: Page) =>
         settings: unknown[];
         weeks: unknown[];
         /** Only there once it's been changed, or something's been restored. */
-        calendar?: unknown;
+        calendar?: { day_types: unknown[] };
       }>((resolve, reject) => {
         const request = indexedDB.open("trendline");
         request.onerror = () => reject(request.error);

@@ -234,10 +234,10 @@ async function pressAccept(seen: Week, what: Offered) {
         : `This is from ${showDay(offer.start, now)} to ${showDay(addDays(offer.start, 6), now)}.`}
     </p>
     {@render macros(offer)}
+    <button type="button" onclick={() => pressAccept(offer, "offer")}>Accept</button>
     {#if !accepted}
       {@render breaks()}
     {/if}
-    <button type="button" onclick={() => pressAccept(offer, "offer")}>Accept</button>
   </section>
 {/if}
 {@render says("offer")}

@@ -7,9 +7,10 @@ import {
   isPossible,
   type OwnPlan,
   type Settings,
+  safeFloor,
   type Week,
 } from "./records";
-import { safeFloor, waitEnds } from "./targets";
+import { waitEnds } from "./targets";
 
 /** What they were aiming for until the next stretch starts. */
 export interface Stretch {

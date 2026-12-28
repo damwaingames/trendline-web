@@ -293,8 +293,11 @@ async function check(
     );
   }
   const week = card(page, "Each day this week").getByRole("listitem");
+  const { calendar } = await database(page);
+  // With no target and nothing to change, there's nothing to say about a day.
+  const hasDays = seen.accepted || calendar?.day_types.length;
   await expect(week).toContainText(
-    seen.week.map(({ date, type, kcal: each }) =>
+    (hasDays ? seen.week : []).map(({ date, type, kcal: each }) =>
       [day(date), each && kcal(each), type].filter(Boolean).join(" "),
     ),
   );

@@ -1,4 +1,5 @@
 import { addDays, type Day, MOST_AHEAD } from "./days";
+import { LOWEST_FLOOR } from "./numbers";
 
 export type Unit = "kg" | "lb";
 export type LengthUnit = "cm" | "in";
@@ -17,6 +18,9 @@ export const aimOf = (from: Aim): Aim =>
 
 /** The app works out targets. */
 export type OwnPlan = Aim & { kind: "own"; floor_kcal: number };
+/** Setup refuses a lower one than this allows, but it could come from anywhere it's saved. */
+export const safeFloor = ({ floor_kcal }: { floor_kcal: number }) =>
+  Math.max(LOWEST_FLOOR, floor_kcal);
 
 /** A care team gives the target, so there's nothing here to work one out from. */
 export interface SupervisedPlan {

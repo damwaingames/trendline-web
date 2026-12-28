@@ -9,7 +9,7 @@ import type { Model } from "./model";
 import { showCount, showKcal } from "./numbers";
 import { loggedBy } from "./past";
 import { isPossible, isReplacedBy, type Records, type Week } from "./records";
-import { breakNews, findTargets, findWait, looksSame, safeFloor } from "./targets";
+import { breakNews, findTargets, findWait, looksSame } from "./targets";
 
 /** How many days before it need food. */
 const DAYS_BEFORE = 28;
@@ -45,8 +45,7 @@ export function weekFor(
   if (settings.plan.kind === "supervised") return null;
   const known = loggedBy(days, start);
   const trend = model.trend(known, settings.guess_kcal);
-  const floor_kcal = safeFloor(settings.plan);
-  const plan = planOn(calendar, { ...settings.plan, floor_kcal }, start);
+  const plan = planOn(calendar, settings.plan, start);
   const given = weeks.filter((week) => isPossible(week, today));
   const week = model.weekFrom(trend, known, plan, given, start, start, calendar);
   const basis = findBasis(model, settings, days, trend, week, start);
@@ -54,20 +53,19 @@ export function weekFor(
 }
 
 /** Everything that saving it would change, to say before they do. */
-export function changesFrom(
+export const changesFrom = (
   model: Model,
   records: Records,
   week: Week,
   today: Day,
-): string[] {
-  const { weeks, settings } = records;
+): string[] => [
+  ...savedChanges(records.weeks, week, today),
+  ...homeChanges(model, records, week, today),
+];
+
+/** The saved weeks that it ends early or replaces. */
+function savedChanges(weeks: readonly Week[], week: Week, today: Day): string[] {
   const show = (day: Day) => showDay(day, today);
-  const next: Records = {
-    ...records,
-    weeks: [...weeks.filter((old) => !isReplacedBy(old, week, today)), week].sort(
-      (a, b) => (a.start < b.start ? -1 : 1),
-    ),
-  };
   const possible = weeks.filter((old) => isPossible(old, today));
   const says: string[] = [];
   const cut = possible.findLast(({ start }) => start < week.start);
@@ -81,16 +79,35 @@ export function changesFrom(
       `This replaces your week from ${show(old.start)}, at ${showKcal(old.kcal)} a day.`,
     );
   }
+  return says;
+}
 
-  const trend = model.trend(records.days, settings.guess_kcal);
-  const [before, after] = [records, next].map((each) => ({
-    targets: findTargets(model, each, trend, today),
-    news: breakNews(model, each, trend, today),
-  }));
-  if (before.targets.kind !== "ready" || after.targets.kind !== "ready") return says;
+/** What the main screen shows differently afterwards. */
+function homeChanges(model: Model, records: Records, week: Week, today: Day): string[] {
+  const { settings, days } = records;
+  const trend = model.trend(days, settings.guess_kcal);
+  const homeWith = (weeks: readonly Week[]) => {
+    const each = { ...records, weeks };
+    const news = breakNews(model, each, trend, today);
+    return {
+      targets: findTargets(model, each, trend, today),
+      // A week can't change the breaks they've planned.
+      weeks_losing: news?.is === "due" ? news.weeks : null,
+    };
+  };
+  const others = records.weeks.filter((old) => !isReplacedBy(old, week, today));
+  const before = homeWith(records.weeks);
+  const after = homeWith(
+    [...others, week].sort((a, b) => (a.start < b.start ? -1 : 1)),
+  );
+  if (before.targets.kind !== "ready" || after.targets.kind !== "ready") return [];
+
+  const says: string[] = [];
+  const looksTheSame = (one: Week, other: Week) =>
+    looksSame(model, one, other, settings.unit);
   const was = before.targets.accepted;
   const isNow = after.targets.accepted === week;
-  if (isNow && !(was && looksSame(model, was, week, settings.unit))) {
+  if (isNow && !(was && looksTheSame(was, week))) {
     says.push(
       `It becomes the target you're on now, at ${showKcal(week.kcal)} a day${was ? ` instead of ${showKcal(was.kcal)}` : ""}.`,
     );
@@ -101,7 +118,7 @@ export function changesFrom(
     says.push(
       `There's then a new target on the main screen, at ${showKcal(changed.kcal)} a day.`,
     );
-  } else if (offer && changed && !looksSame(model, offer, changed, settings.unit)) {
+  } else if (offer && changed && !looksTheSame(offer, changed)) {
     says.push(
       offer.kcal === changed.kcal
         ? `The new target on the main screen is still ${showKcal(offer.kcal)} a day, but for a different reason.`
@@ -113,11 +130,11 @@ export function changesFrom(
       `The main screen ${after.targets.eats_more_unlogged ? "then has a" : "loses its"} note about days you don't log.`,
     );
   }
-  if (JSON.stringify(before.news) !== JSON.stringify(after.news)) {
+  if (before.weeks_losing !== after.weeks_losing) {
     says.push(
-      after.news?.is === "due"
-        ? `The main screen then suggests a break, after ${showCount(after.news.weeks, "week")} of losing weight.`
-        : "The main screen stops suggesting a break.",
+      after.weeks_losing === null
+        ? "The main screen stops suggesting a break."
+        : `The main screen then suggests a break, after ${showCount(after.weeks_losing, "week")} of losing weight.`,
     );
   }
   return says;

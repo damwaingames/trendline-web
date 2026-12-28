@@ -10,7 +10,7 @@ import {
 import { breakBy, daysFrom, planOn } from "./calendar";
 import { addDays, type Day, daysBetween } from "./days";
 import type { Model, TrendDay } from "./model";
-import { LOWEST_FLOOR, showKcal, showWeight } from "./numbers";
+import { showKcal, showWeight } from "./numbers";
 import {
   type Calendar,
   type Days,
@@ -52,10 +52,6 @@ export type Targets =
       basis: Basis;
     };
 
-/** Setup refuses a lower one than this allows, but it could come from anywhere it's saved. */
-export const safeFloor = ({ floor_kcal }: { floor_kcal: number }) =>
-  Math.max(LOWEST_FLOOR, floor_kcal);
-
 /** How much longer it takes, or null if they've given a first guess or it's over. */
 export function findWait(
   { guess_kcal }: Settings,
@@ -90,7 +86,7 @@ export function findTargets(
     return { kind: "waiting", ...wait, basis };
   }
   if (!trend.length) return { kind: "no weight" };
-  const own = planOn(calendar, { ...plan, floor_kcal: safeFloor(plan) }, today);
+  const own = planOn(calendar, plan, today);
   const due = model.week(trend, days, guess_kcal, own, weeks, today, calendar);
   const accepted = weeks.findLast(({ start }) => start <= today) ?? null;
   const week = due ?? accepted;

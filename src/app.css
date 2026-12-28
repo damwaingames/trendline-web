@@ -529,6 +529,7 @@ li + li {
   margin-top: 1.25rem;
 }
 
+button + .question,
 .question .buttons + .buttons,
 .question .status:not(:empty) {
   margin-top: 1rem;

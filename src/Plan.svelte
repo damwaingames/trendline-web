@@ -83,19 +83,21 @@ async function closed(done: string) {
       do, these are the ones you're on.
     </p>
   {/if}
-  <ul class="days">
-    {#each week as { date, type, kcal } (date)}
-      <li>
-        {#if calendar.day_types.length}
-          <button type="button" onclick={() => edit({ is: "date", date })}>
-            {@render row(date, type, kcal)}
-          </button>
-        {:else}
-          <div class="row">{@render row(date, type, kcal)}</div>
-        {/if}
-      </li>
-    {/each}
-  </ul>
+  {#if accepted || calendar.day_types.length}
+    <ul class="days">
+      {#each week as { date, type, kcal } (date)}
+        <li>
+          {#if calendar.day_types.length}
+            <button type="button" onclick={() => edit({ is: "date", date })}>
+              {@render row(date, type, kcal)}
+            </button>
+          {:else}
+            <div class="row">{@render row(date, type, kcal)}</div>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
   {#if calendar.day_types.length}
     {#if upcoming.length}
       <h3 id="{id}-later">Changed dates after this week</h3>
