@@ -12,6 +12,7 @@ import Goals from "./Goals.svelte";
 import { isExtra } from "./home";
 import Install from "./Install.svelte";
 import { wayToInstall } from "./install.svelte";
+import { breaksToAsk } from "./likely";
 import MacroList from "./MacroList.svelte";
 import { hasBody } from "./measured";
 import type { Model } from "./model";
@@ -93,6 +94,13 @@ const records = $derived({ settings, days, weeks, calendar, renamed_scales, home
 const about = $derived({ records, trend, model, now });
 const targets = $derived(findTargets(model, records, trend, now));
 const rest = $derived(breakNews(model, records, trend, now));
+/** Only the newest can change when one's suggested. */
+const mayHaveHad = $derived.by(() => {
+  if (rest?.is !== "due") return false;
+  const newest = breaksToAsk(records, trend, now).at(-1);
+  const last = calendar.breaks.at(-1);
+  return Boolean(newest && (!last || newest.last > last.last));
+});
 const offer = $derived(targets.kind === "ready" ? targets.offer : null);
 const eats_more = $derived(targets.kind === "ready" && targets.eats_more_unlogged);
 const accepted = $derived(targets.kind === "ready" ? targets.accepted : null);
@@ -169,6 +177,12 @@ async function pressAccept(seen: Week, what: Offered) {
         That's {rest.weeks} weeks of losing weight without a break, as far as trendline
         knows. You could take two weeks at your TDEE.
       </p>
+      {#if mayHaveHad}
+        <p>
+          You may have had one already.
+          <a href="#plan">Check the dates</a>
+        </p>
+      {/if}
       <div class="buttons">
         <a class="button quiet" href="#plan">Plan a break</a>
         <button type="button" class="quiet" onclick={turnDown}>No break for now</button>

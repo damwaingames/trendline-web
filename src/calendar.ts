@@ -122,18 +122,20 @@ export function planOn(calendar: Calendar, plan: OwnPlan, day: Day): OwnPlan {
     : { ...plan, floor_kcal };
 }
 
+/** How many weeks of losing weight come before the app suggests a break. */
+export const BREAK_DUE = 12;
+
 /** Any other break that this one shares a day with. `old` is the one it replaces. */
-export const overlapping = (
-  { breaks }: Calendar,
-  { first, last }: Break,
-  old: Break | null,
-) =>
-  breaks.find(
-    (other) => other.first !== old?.first && other.first <= last && first <= other.last,
-  );
+export const overlapping = ({ breaks }: Calendar, next: Break, old: Break | null) =>
+  breaks.find((other) => other.first !== old?.first && isShared(other, next));
 
 /** Adds a break, or changes `old`. Core refuses any that overlap, so this does too. */
-export function withBreak(calendar: Calendar, next: Break, old: Break | null) {
+export function withBreak(
+  calendar: Calendar,
+  next: Break,
+  old: Break | null,
+  today: Day,
+): Calendar {
   if (next.last < next.first) throw new Error("It ends before it starts");
   if (overlapping(calendar, next, old)) {
     throw new Refused(
@@ -141,15 +143,56 @@ export function withBreak(calendar: Calendar, next: Break, old: Break | null) {
     );
   }
   const others = calendar.breaks.filter(({ first }) => first !== old?.first);
+  // It wasn't one then if they've moved it, so there's no need to ask about that time.
+  if (old && !isShared(next, old)) calendar = withoutAsking(calendar, [old]);
   const breaks = [...others, next].sort((a, b) => (a.first < b.first ? -1 : 1));
-  // They've had or planned the one that was suggested, so the next can be too.
-  return { ...calendar, breaks, turned_down: old && calendar.turned_down };
+  // They've had or planned the one that was suggested, so the next can be too. After one
+  // from long before, another would be due by now, and it's the one they turned down.
+  const is_old = daysBetween(next.last, today) >= 7 * BREAK_DUE;
+  return {
+    ...calendar,
+    breaks,
+    turned_down: old || is_old ? calendar.turned_down : null,
+  };
 }
 
-export const withoutBreak = (calendar: Calendar, { first }: Break): Calendar => ({
-  ...calendar,
-  breaks: calendar.breaks.filter((each) => each.first !== first),
+export const withoutBreak = (calendar: Calendar, rest: Break): Calendar => ({
+  ...withoutAsking(calendar, [rest]),
+  breaks: calendar.breaks.filter(({ first }) => first !== rest.first),
 });
+
+/** Whether they have a day in common. */
+export const isShared = (one: Break, other: Break) =>
+  one.first <= other.last && other.first <= one.last;
+const isSame = (one: Break, other: Break) =>
+  one.first === other.first && one.last === other.last;
+
+/** Adds times that weren't breaks, so that it never asks about them. */
+export function withoutAsking(calendar: Calendar, times: readonly Break[]): Calendar {
+  const old = calendar.not_breaks;
+  const added = times.filter((time) => !old.some((each) => isSame(each, time)));
+  const not_breaks = [...old, ...added].sort((a, b) => (a.first < b.first ? -1 : 1));
+  return { ...calendar, not_breaks };
+}
+
+/**
+ * Adds breaks they've said yes to, and the times that weren't. A time that they gave other
+ * dates for is in both, as it may not share any days with the break.
+ */
+export const withAnswers = (
+  calendar: Calendar,
+  yes: readonly Break[],
+  no: readonly Break[],
+  today: Day,
+): Calendar =>
+  withoutAsking(
+    yes.reduce((all, rest) => withBreak(all, rest, null, today), calendar),
+    no,
+  );
+
+/** Whether it can ask if a time was a break: it's not one already, and they've not said no. */
+export const canAsk = ({ breaks, not_breaks }: Calendar, time: Break) =>
+  ![...breaks, ...not_breaks].some((each) => isShared(each, time));
 
 export interface DayTypeChange {
   name: string;

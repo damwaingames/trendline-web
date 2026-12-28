@@ -1,5 +1,6 @@
 /** Everything the app saves, in IndexedDB. */
 import { hold } from "./busy";
+import { withoutAsking } from "./calendar";
 import type { Day } from "./days";
 import {
   type Calendar,
@@ -29,7 +30,7 @@ import {
 } from "./scales";
 
 const NAME = "trendline";
-const VERSION = 8;
+const VERSION = 9;
 // These are all kept in the settings store. The last two are about this browser, so they
 // aren't in backups.
 const SETTINGS = "settings";
@@ -64,6 +65,14 @@ function upgrade(database: IDBDatabase, saved: IDBTransaction, from: number) {
     old.onsuccess = () => {
       if (!old.result) return;
       store.put({ length_unit: "cm", ...UNTOUCHED, ...old.result }, SETTINGS);
+    };
+  }
+  // Before 9, it never asked whether they'd had a break, so nobody had said no.
+  if (from < 9) {
+    const store = saved.objectStore("settings");
+    const old: IDBRequest<Partial<Calendar> | undefined> = store.get(CALENDAR);
+    old.onsuccess = () => {
+      if (old.result) store.put({ ...NO_CALENDAR, ...old.result }, CALENDAR);
     };
   }
 }
@@ -282,13 +291,19 @@ export const stopSuggestingInstall = (): Promise<void> =>
     return () => undefined;
   });
 
-/** Swaps everything for what's in a backup, or changes nothing if any of it fails. */
+/**
+ * Swaps everything for what's in a backup, or changes nothing if any of it fails. It keeps
+ * what they've said wasn't a break since, so that it doesn't ask again.
+ */
 export const replaceAll = (records: Records, made: Day): Promise<void> =>
   transact("readwrite", (stores) => {
     stores.days.clear();
     stores.weeks.clear();
     stores.settings.put(records.settings, SETTINGS);
-    stores.settings.put(records.calendar, CALENDAR);
+    const old: IDBRequest<Calendar | undefined> = stores.settings.get(CALENDAR);
+    stores.once(old, (old = NO_CALENDAR) => {
+      stores.settings.put(withoutAsking(records.calendar, old.not_breaks), CALENDAR);
+    });
     stores.settings.put(records.renamed_scales, RENAMED);
     stores.settings.put(records.home, HOME);
     stores.settings.put(made, LAST_BACKUP);

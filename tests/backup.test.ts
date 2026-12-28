@@ -27,7 +27,7 @@ import {
  * One in each format. Never change or delete them, as people will still have files like
  * them. If the format changes, add another.
  */
-const samples = [1, 2, 3, 4, 5, 6, 7, 8].map((format) =>
+const samples = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((format) =>
   readFileSync(new URL(`backup-${format}.json`, import.meta.url), "utf8").trim(),
 );
 const MADE = 48;
@@ -165,6 +165,8 @@ for (const [n, sample] of samples.entries()) {
       ...parsed,
       settings: { ...untouched, ...parsed.settings },
     };
+    // Before format 9, it never asked about these.
+    now.calendar = { not_breaks: [], ...now.calendar };
     const { settings, days, weeks, calendar, renamed_scales, home } = now;
     expect(await records(page)).toEqual({
       settings: [settings],
@@ -286,6 +288,7 @@ test("restores everything the app can save", async ({ page }) => {
           { first: "2026-01-22", last: "2099-12-31" },
         ],
         turned_down: date(3),
+        not_breaks: [],
       },
     },
     {
@@ -301,6 +304,16 @@ test("restores everything the app can save", async ({ page }) => {
     // Everything there is.
     { home: Object.keys(charts).concat("rate", "changes", "breaks", "unlogged") },
     { days: [] },
+    // This goes last, as the ones after it would keep these.
+    {
+      calendar: {
+        ...noCalendar,
+        not_breaks: [
+          { first: "1950-01-01", last: "2026-01-20" },
+          { first: "2026-01-20", last: "2099-12-31" },
+        ],
+      },
+    },
   ]) {
     const changed = { ...file, ...change };
     await restore(page, changed);
@@ -463,7 +476,9 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
   const { sizes, ...unsized } = settings;
   const { height_cm, goals: _goals, macros: _macros, ...inFormat4 } = unsized;
   const { home: _home, renamed_scales: _renamed, ...before7 } = file;
-  const inFormat6 = { ...before7, settings: unsized, format: 6 };
+  const { not_breaks: _not, ...older } = noCalendar;
+  const inFormat8 = { ...file, format: 8, calendar: older };
+  const inFormat6 = { ...before7, calendar: older, settings: unsized, format: 6 };
   const { calendar, ...inFormat5 } = inFormat6;
   const oldWeek = {
     ...inFormat5,
@@ -473,7 +488,7 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
   };
   const planned = (changes: object) => ({
     ...file,
-    calendar: { ...calendar, ...changes },
+    calendar: { ...noCalendar, ...changes },
   });
   const sized = (changes: object) => ({
     ...file,
@@ -645,7 +660,7 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
     ["another garment's system", sized({ jacket: "AU/NZ" }), "a system this app"],
     ["a garment missing", sized({ bra: undefined }), 'no "bra"'],
     ["extra in sizes", sized({ sex: 1 }), '"sex"'],
-    ["a chosen screen in an old file", { ...file, format: 7 }, '"home"'],
+    ["a chosen screen in an old file", { ...inFormat8, format: 7 }, '"home"'],
     [
       "something to show it can't",
       { ...file, home: ["weight", "sex"] },
@@ -693,6 +708,14 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
       "breaks that overlap",
       planned({ breaks: [{ first: date(9), last: date(12) }, rest] }),
       "overlaps another",
+    ],
+    ["times in an old file", { ...file, format: 8 }, '"not_breaks"'],
+    ["no times", planned({ not_breaks: undefined }), 'no "not_breaks"'],
+    ["a time", planned({ not_breaks: [{ first: date(3) }] }), 'no "last"'],
+    [
+      "a backwards time",
+      planned({ not_breaks: [{ ...rest, last: date(2) }] }),
+      "ends before",
     ],
   ];
   for (const [name, content, says] of wrong) {

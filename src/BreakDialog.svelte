@@ -1,6 +1,6 @@
 <script lang="ts">
 import ChangeDialog, { type Change } from "./ChangeDialog.svelte";
-import { overlapping, withBreak, withoutBreak } from "./calendar";
+import { overlapping, withBreak, withoutAsking, withoutBreak } from "./calendar";
 import { addDays, type Day, FIRST_DAY, isDay, LAST_DAY, showDay, today } from "./days";
 import Field from "./Field.svelte";
 import type { Break, Calendar } from "./records";
@@ -9,19 +9,23 @@ import { saveCalendar } from "./storage";
 type Props = {
   /** The one to change, or null to add one. */
   rest: Break | null;
+  /** The dates it asked about, if they're choosing others. It won't ask about them again. */
+  likely?: Break;
   calendar: Calendar;
   onchanged: () => Promise<void>;
   onclose: (done: string) => void;
 };
-let { rest, calendar, onchanged, onclose }: Props = $props();
+let { rest, likely, calendar, onchanged, onclose }: Props = $props();
 const now = today();
 const USUAL_DAYS = 14;
 
 // It's made again each time it's opened, so it keeps what's typed.
 // svelte-ignore state_referenced_locally
 const old = rest;
-let first = $state(old?.first ?? "");
-let last = $state(old?.last ?? "");
+// svelte-ignore state_referenced_locally
+const { first: from = "", last: to = "" } = old ?? likely ?? {};
+let first = $state(from);
+let last = $state(to);
 let problems = $state<{ first?: string; last?: string }>({});
 
 const show = ({ first, last }: Break) =>
@@ -44,7 +48,15 @@ function read(): Change | null {
     return null;
   }
   return {
-    save: () => saveCalendar((calendar) => withBreak(calendar, next, old)),
+    save: () =>
+      saveCalendar((calendar) =>
+        withBreak(
+          likely ? withoutAsking(calendar, [likely]) : calendar,
+          next,
+          old,
+          now,
+        ),
+      ),
     says: `Saved your break from ${show(next)}.`,
   };
 }

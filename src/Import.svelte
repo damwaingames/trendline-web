@@ -6,6 +6,7 @@ import { kindsIn } from "./describe";
 import FilePicker from "./FilePicker.svelte";
 import { named } from "./files";
 import { readHistory } from "./history";
+import LikelyBreaks from "./LikelyBreaks.svelte";
 import { type Merge, merge } from "./merge";
 import type { Model, TrendDay } from "./model";
 import { showCount, showList } from "./numbers";
@@ -369,5 +370,6 @@ async function cancel() {
       <a href="#home">See your entries</a>
       or <a href="#past">what trendline would have said</a>.
     </p>
+    <LikelyBreaks records={{ ...saved, settings }} {model} on_import {onchanged} />
   {/if}
 </section>
