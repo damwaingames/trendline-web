@@ -117,7 +117,7 @@ function ask(history: History, says = ""): typeof step {
   const tryWith = (some: Changes) =>
     tryTrend(
       model,
-      { settings, days: withChanges(saved.days, some), weeks: saved.weeks },
+      { ...saved, settings, days: withChanges(saved.days, some) },
       today(),
     );
   const trend = tryWith(changes.theirs);

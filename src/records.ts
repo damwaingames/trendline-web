@@ -1,4 +1,5 @@
 import { addDays, type Day, MOST_AHEAD } from "./days";
+import { LOWEST_FLOOR } from "./numbers";
 
 export type Unit = "kg" | "lb";
 export type LengthUnit = "cm" | "in";
@@ -17,6 +18,9 @@ export const aimOf = (from: Aim): Aim =>
 
 /** The app works out targets. */
 export type OwnPlan = Aim & { kind: "own"; floor_kcal: number };
+/** Setup refuses a lower one than this allows, but it could come from anywhere it's saved. */
+export const safeFloor = ({ floor_kcal }: { floor_kcal: number }) =>
+  Math.max(LOWEST_FLOOR, floor_kcal);
 
 /** A care team gives the target, so there's nothing here to work one out from. */
 export interface SupervisedPlan {
@@ -170,6 +174,8 @@ export type Week = Aim & {
   kcal: number;
   /** Each day's calories. Any from before it was given are what they were then. */
   days: number[];
+  /** What kind of day each was. Only there if any had a type. */
+  types?: string[];
   floor_kcal: number;
   limit: Limit | null;
   /** What it would have been without that limit, but with the others. */
@@ -184,6 +190,39 @@ export type Week = Aim & {
   fibre_g?: number;
 };
 
+/** A kind of day that gets more calories than a plain one, such as a training day. */
+export interface DayType {
+  name: string;
+  extra_kcal: number;
+}
+
+/** Time at their TDEE. It counts both of these days. */
+export interface Break {
+  first: Day;
+  last: Day;
+}
+
+/** Everything about which days are different. Types are by name, or "" for a plain day. */
+export interface Calendar {
+  day_types: readonly DayType[];
+  /** Each weekday's type, from Monday. */
+  usual_week: readonly string[];
+  /** Dates that aren't what they usually would be, in order. */
+  changed: readonly { date: Day; type: string }[];
+  /** In order. None of them overlap. */
+  breaks: readonly Break[];
+  /** When they last turned down a suggestion to take one. */
+  turned_down: Day | null;
+}
+
+export const NO_CALENDAR: Calendar = {
+  day_types: [],
+  usual_week: ["", "", "", "", "", "", ""],
+  changed: [],
+  breaks: [],
+  turned_down: null,
+};
+
 /**
  * Whether a week could have been given by today. If their device's date was ahead when they
  * accepted one, it starts too late, or was given too late. Before that was noticed here,
@@ -192,12 +231,21 @@ export type Week = Aim & {
 export const isPossible = ({ start, since }: Week, today: Day) =>
   since <= addDays(today, MOST_AHEAD) && start <= addDays(since, MOST_AHEAD);
 
+/**
+ * Whether saving a week removes another. Any that start during it go, so that it lasts
+ * all seven days. So do any that can't have been given yet, or they'd count again once
+ * their date comes. That goes by today, as the week can be a past one.
+ */
+export const isReplacedBy = (old: Week, { start }: Week, today: Day) =>
+  (start <= old.start && old.start <= addDays(start, 6)) || !isPossible(old, today);
+
 /** Everything they'd lose without a backup. */
 export interface Records {
   settings: Settings;
   days: Days;
   /** Each week they've accepted a target for, oldest first. */
   weeks: readonly Week[];
+  calendar: Calendar;
 }
 
 export type Days = ReadonlyMap<Day, Logged>;

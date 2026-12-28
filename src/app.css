@@ -338,7 +338,8 @@ button,
   list-style: none;
 }
 
-.days button {
+.days button,
+.days .row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -528,6 +529,7 @@ li + li {
   margin-top: 1.25rem;
 }
 
+button + .question,
 .question .buttons + .buttons,
 .question .status:not(:empty) {
   margin-top: 1rem;

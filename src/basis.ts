@@ -1,6 +1,6 @@
 /** What a week's macros and their goals are worked out from, as in the terminal app. */
 import { scalesIn } from "./boxes";
-import type { Day } from "./days";
+import { addDays, type Day } from "./days";
 import {
   type GoalWeight,
   KCAL_PER_KG,
@@ -8,7 +8,7 @@ import {
   type Model,
   type TrendDay,
 } from "./model";
-import { showRange } from "./numbers";
+import { showKcal, showRange } from "./numbers";
 import type { Days, Macros, Now, Settings, Week } from "./records";
 
 export interface Basis {
@@ -72,22 +72,58 @@ export function macrosFrom(
   return { macros, ...fibre };
 }
 
-/** What a week's calories come to in grams, as it's shown. */
-export function macroRows(
-  model: Model,
-  { kcal, macros, fibre_g }: Week,
-): { name: string; value: string }[] {
-  const rows: { name: string; value: string }[] = [];
+type Row = { name: string; value: string };
+
+/** The calories and type of each day a week's target is for, from the day it was given. */
+function daysAhead({ start, since, days, types }: Week) {
+  return days
+    .map((kcal, n) => ({ kcal, type: types?.[n] ?? "" }))
+    .filter((_, n) => addDays(start, n) >= since);
+}
+/** Whether any of those days get more or less than the week's average. */
+export const isVaried = (week: Week) =>
+  daysAhead(week).some(({ kcal }) => kcal !== week.kcal);
+export const aDay = (week: Week) =>
+  `${showKcal(week.kcal)} a day${isVaried(week) ? " on average" : ""}`;
+
+/** How many ends of the range for carbs come to nothing, on the days with the least. */
+export function endsWithoutCarbs(model: Model, week: Week): number {
+  const { macros } = week;
+  if (!macros) return 0;
+  const least = Math.min(...daysAhead(week).map(({ kcal }) => kcal));
+  return model.grams(least, macros).carbs.filter((grams) => grams === 0).length;
+}
+
+/** What each kind of day gets, from the most calories to the least, if they differ. */
+function kindRows(model: Model, week: Week): Row[] {
+  if (!isVaried(week)) return [];
+  const { macros } = week;
+  const kinds = new Map(daysAhead(week).map(({ kcal, type }) => [type, kcal]));
+  return [...kinds]
+    .sort(([, one], [, other]) => other - one)
+    .map(([type, kcal]) => {
+      const carbs = macros && showRange(model.grams(kcal, macros).carbs);
+      return {
+        name: type || "Plain days",
+        value: `${showKcal(kcal)}${macros ? `, ${carbs} g of carbs` : ""}`,
+      };
+    });
+}
+
+/** What a week's calories come to in grams, and on each kind of day, as it's shown. */
+export function macroRows(model: Model, week: Week): Row[] {
+  const { kcal, macros, fibre_g } = week;
+  const rows: Row[] = [];
   if (macros) {
     const { protein, fat, carbs } = model.grams(kcal, macros);
     rows.push(
       { name: "Protein", value: `${showRange(protein)} g` },
       { name: "Fat", value: `${showRange([fat])} g or more` },
-      { name: "Carbs", value: `${showRange(carbs)} g` },
     );
+    if (!isVaried(week)) rows.push({ name: "Carbs", value: `${showRange(carbs)} g` });
   }
   if (fibre_g) rows.push(fibreRow(fibre_g));
-  return rows;
+  return [...rows, ...kindRows(model, week)];
 }
 export const fibreRow = (grams: number) => ({
   name: "Fibre",
@@ -106,8 +142,8 @@ export function withNewMacros(
 ): Week | null {
   const { macros: _, fibre_g: __, ...rest } = week;
   const next: Week = { ...rest, now: basis.now, ...macrosFrom(basis, settings) };
-  const rows = macroRows(model, next);
-  if (!rows.length || isDeepEqual(rows, macroRows(model, week))) return null;
+  if (!next.macros && !next.fibre_g) return null;
+  if (isDeepEqual(macroRows(model, next), macroRows(model, week))) return null;
   return onlyScaleMoved(week, next) ? null : next;
 }
 

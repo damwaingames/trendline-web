@@ -11,8 +11,10 @@
       "!tests/backup-3.json",
       "!tests/backup-4.json",
       "!tests/backup-5.json",
+      "!tests/backup-6.json",
       "!tests/history.json",
-      "!tests/past.json"
+      "!tests/past.json",
+      "!tests/plan.json"
     ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 88 },

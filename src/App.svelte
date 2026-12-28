@@ -5,11 +5,13 @@ import { changeUnits, type Typed } from "./boxes";
 import { hold } from "./busy";
 import Days from "./Days.svelte";
 import { today } from "./days";
+import EarlierWeek from "./EarlierWeek.svelte";
 import Home from "./Home.svelte";
 import Import from "./Import.svelte";
 import { wayToInstall } from "./install.svelte";
 import { loadModel, type Model } from "./model";
 import Past from "./Past.svelte";
+import Plan from "./Plan.svelte";
 import type { Confirming } from "./past";
 import Setup from "./Setup.svelte";
 import { askToKeep, deletePlaceholder, readAll, type Saved } from "./storage";
@@ -37,6 +39,8 @@ const TITLES = {
   backup: "Backup",
   import: "Import",
   past: "What trendline would have said",
+  plan: "Day types and breaks",
+  week: "Work out a past week",
 };
 const way = $derived(wayToInstall());
 const isTyping = $derived(Object.keys(typed).length > 0);
@@ -48,6 +52,8 @@ const page = $derived.by(() => {
   if (hash === "#settings") return "settings";
   if (hash === "#days") return "days";
   if (hash === "#past") return "past";
+  if (hash === "#plan") return "plan";
+  if (hash === "#week") return "week";
   return hash === "#import" ? "import" : "home";
 });
 const latest_kg = $derived(
@@ -121,9 +127,12 @@ start();
   </h1>
   {#if page === "home"}
     <a class="button quiet" href="#settings">Settings</a>
-  {:else if page === "days" || page === "backup" || page === "import"}
+  {:else if page === "days" ||
+    page === "backup" ||
+    page === "import" ||
+    page === "plan"}
     <a class="button quiet" href="#home">Back</a>
-  {:else if page === "past"}
+  {:else if page === "past" || page === "week"}
     <a class="button quiet" href="#days">Back</a>
   {/if}
 </header>
@@ -170,6 +179,16 @@ start();
       {model}
       bind:confirming
     />
+  {:else if (page === "plan" || page === "week") &&
+    saved.settings?.plan.kind === "supervised"}
+    <p>
+      Your care team sets your targets, so there's nothing to plan here. Any day types
+      and breaks you had are kept, in case you need them again.
+    </p>
+  {:else if page === "week" && saved.settings}
+    <EarlierWeek {...saved} settings={saved.settings} {model} onchanged={refresh} />
+  {:else if page === "plan" && saved.settings}
+    <Plan {...saved} settings={saved.settings} {model} onchanged={refresh} />
   {:else if page === "backup"}
     <Backup
       {saved}
@@ -202,6 +221,9 @@ start();
     <Setup settings={saved.settings} {latest_kg} onsaved={settingsSaved} />
     {#if page === "settings"}
       <p class="buttons">
+        {#if saved.settings?.plan.kind === "own"}
+          <a class="button quiet" href="#plan">Day types and breaks</a>
+        {/if}
         <a class="button quiet" href="#backup">Back up or restore</a>
         <a class="button quiet" href="#import">Import entries</a>
       </p>

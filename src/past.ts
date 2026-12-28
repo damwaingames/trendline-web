@@ -7,9 +7,10 @@ import {
   isPossible,
   type OwnPlan,
   type Settings,
+  safeFloor,
   type Week,
 } from "./records";
-import { safeFloor, waitEnds } from "./targets";
+import { waitEnds } from "./targets";
 
 /** What they were aiming for until the next stretch starts. */
 export interface Stretch {
@@ -80,7 +81,7 @@ function hasEnough(days: Days, start: Day): boolean {
 }
 
 /** What was logged by the morning of a day: that day's weight, but not its food. */
-const loggedBy = (days: Days, morning: Day): Days =>
+export const loggedBy = (days: Days, morning: Day): Days =>
   new Map(
     [...days]
       .filter(([day]) => day <= morning)

@@ -8,7 +8,7 @@ import FilePicker from "./FilePicker.svelte";
 import Install from "./Install.svelte";
 import { isPhoneOrPad, wayToInstall } from "./install.svelte";
 import type { Model } from "./model";
-import { showCount } from "./numbers";
+import { showCount, showList } from "./numbers";
 import type { Records } from "./records";
 import { askToKeep, asText, replaceAll, type Saved } from "./storage";
 import { tryTrend } from "./targets";
@@ -34,8 +34,17 @@ let done = $state<HTMLElement>();
 let picker: FilePicker;
 let csv = $state<Export>();
 
-const contents = ({ days, weeks }: Pick<Records, "days" | "weeks">) =>
-  `${showCount(days.size, "day")}${weeks.length ? ` and ${showCount(weeks.length, "weekly target")}` : ""}`;
+function contents({ days, weeks, calendar }: Omit<Records, "settings">): string {
+  const counts = [
+    { many: weeks.length, what: "weekly target" },
+    { many: calendar.day_types.length, what: "day type" },
+    { many: calendar.breaks.length, what: "break" },
+  ].filter(({ many }) => many);
+  return showList([
+    showCount(days.size, "day"),
+    ...counts.map(({ many, what }) => showCount(many, what)),
+  ]);
+}
 
 const missing = $derived(
   [...saved.days.keys()].filter((day) => !chosen?.backup.records.days.has(day)).length,
@@ -103,8 +112,8 @@ async function cancel() {
   <section class="card" aria-labelledby="{id}-save">
     <h2 id="{id}-save">Save a backup</h2>
     <p>
-      It's one file with your settings, every day you've logged and every weekly target
-      you've accepted.
+      It's one file with your settings, day types and breaks, every day you've logged
+      and every weekly target you've accepted.
     </p>
     <p>
       <strong>It isn't encrypted.</strong> Anyone who can open the file can see your

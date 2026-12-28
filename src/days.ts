@@ -5,6 +5,11 @@
 export type Day = string;
 
 export const FIRST_DAY: Day = "1950-01-01";
+/**
+ * People can plan ahead, and a day can be saved while a device has the wrong date. This
+ * only stops there being millions of days.
+ */
+export const LAST_DAY: Day = "2099-12-31";
 /** How far after today a saved day can be, as people can fly west over the date line. */
 export const MOST_AHEAD = 2;
 const MS = 24 * 60 * 60 * 1000;

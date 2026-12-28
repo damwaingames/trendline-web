@@ -115,7 +115,12 @@ async function show() {
   Each one only uses what you'd logged by then. If you'd eaten what it said, later weeks
   would have been different too.
 </p>
-<p>It's only to look at. Nothing here is saved, and it doesn't change your targets.</p>
+<p>
+  It's only to look at. Nothing here is saved, and it doesn't change your targets.
+  {#if settings.plan.kind === "own"}
+    To save one week's target, use <a href="#week">Work out a past week</a>.
+  {/if}
+</p>
 
 {#if !isReady}
   <p>
