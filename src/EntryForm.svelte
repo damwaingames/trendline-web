@@ -194,6 +194,8 @@ async function save({ sure = false, next = false } = {}) {
       return;
     }
     if (ondone) {
+      // It can still be there, and what it said was about what's now saved.
+      say("");
       ondone();
       return;
     }

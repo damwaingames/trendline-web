@@ -194,7 +194,14 @@ const breaks = $derived.by(() => {
 
 /** Dates to put between the first and the last. A phone only has room for those. */
 const between = $derived.by(() => {
-  const parts = wide.current ? Math.floor(room / 160) : 1;
+  if (!wide.current) return [];
+  // A date from another year has the year too. The first starts at the edge, and the rest
+  // are around their day, so each needs one and a half times its width.
+  const widest = showDay(days[0], now).length > 16 ? 10.5 : 8;
+  const { fontSize } = getComputedStyle(document.documentElement);
+  const parts = Math.floor(
+    room / ((widest * 1.5 + 0.75) * Number.parseFloat(fontSize)),
+  );
   if (parts < 3 || days.length <= parts * 2) return [];
   return Array.from({ length: parts - 1 }, (_, n) =>
     Math.round(((n + 1) / parts) * (days.length - 1)),

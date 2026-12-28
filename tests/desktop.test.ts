@@ -57,7 +57,6 @@ const goals = { weight_kg: 70, bmi: null, body_fat: null };
 const based = { kg: 70, protein: { low: 1.8, high: 2.4 }, fat_floor: 0.6, lean: null };
 const macros = { ...untouched.macros, fibre_g: 30 };
 
-const MAIN = ["Log", "Trend weight", "This week's target", "TDEE"];
 const dayTypes = {
   day_types: [
     { name: "Training", extra_kcal: 300 },
@@ -66,9 +65,11 @@ const dayTypes = {
   usual_week: ["Training", "", "Training", "", "", "Long run", ""],
 };
 // As much as there can be at once. Each kind of day has its own calories and carbs.
-for (const [what, start, protein, shown] of [
-  ["a target to accept", date(-7), 1.8, "New weekly target"],
-  ["newer macros", date(0), 1.6, "Use these this week"],
+for (const [what, start, protein, first, shown] of [
+  ["a target to accept", date(-7), 1.8, "weight", "New weekly target"],
+  ["newer macros", date(0), 1.6, "weight", "Use these this week"],
+  ["TDEE first, a target to accept", date(-7), 1.8, "tdee", "New weekly target"],
+  ["a target just accepted", date(-7), 1.8, "weight", "Accepted"],
 ] as const) {
   test(`fits the main things on one screen, with ${what} and a break due`, async ({
     page,
@@ -85,13 +86,16 @@ for (const [what, start, protein, shown] of [
         ...{ ...untouched, goals, macros },
       },
       ...{ weeks: [accepted], calendar: { ...noCalendar, ...dayTypes } },
-      ...{ renamed_scales: [], home: ["weight"] },
+      ...{ renamed_scales: [], home: [first] },
     });
+    if (shown === "Accepted")
+      await page.getByRole("button", { name: "Accept" }).click();
+    const large = first === "weight" ? "Trend weight" : "TDEE";
     for (const each of [
       page.getByText("This app isn't finished yet."),
       page.getByText(shown),
       page.getByRole("button", { name: "No break for now" }),
-      ...MAIN.map((name) => card(page, name)),
+      ...["Log", large, "This week's target", "TDEE"].map((name) => card(page, name)),
     ]) {
       await expect(each).toBeInViewport({ ratio: 1 });
     }
@@ -165,6 +169,14 @@ test("has a way past the menu for the keyboard", async ({ page, browserName }) =
 const panel = (page: Page) => page.getByRole("dialog");
 const row = (page: Page, name: string) =>
   page.getByRole("table", { name: "Logged days" }).getByRole("row", { name });
+
+test("gives the graph the room that's left on the main screen", async ({ page }) => {
+  await begin(page, entries(60));
+  const height = async () => (await page.locator(".plot").boundingBox())?.height;
+  await expect.poll(height).toBeGreaterThan(200);
+  await page.setViewportSize({ width: 1440, height: 760 });
+  await expect.poll(height).toBeLessThan(200);
+});
 
 test("changes a day beside the table, with the same questions", async ({ page }) => {
   await begin(page, entries(10));
@@ -248,6 +260,7 @@ test("keeps what's typed for a day when the window changes size", async ({ page 
   await panel(page).getByRole("button", { name: "Go back" }).click();
   await page.keyboard.type("0.6");
   await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(menu(page)).toBeVisible();
   await expect(page.locator("dialog:modal")).toHaveCount(0);
   await expect(panel(page).getByLabel("Weight")).toHaveValue(/0\.6/);
   await expect(panel(page).getByLabel("Weight")).toBeFocused();
@@ -312,6 +325,7 @@ test("keeps what's typed on the main screen and in settings when the window chan
   await begin(page, entries(3));
   await weight(page).fill("79.5");
   await page.setViewportSize({ width: 390, height: 800 });
+  await expect(menu(page)).toBeHidden();
   await expect(weight(page)).toHaveValue("79.5");
   await expect(weight(page)).toBeFocused();
   await page.goto("/#settings");
@@ -321,4 +335,62 @@ test("keeps what's typed on the main screen and in settings when the window chan
   await expect(page.getByLabel("Goal weight", { exact: true })).toHaveValue("70");
   await menu(page).getByRole("link", { name: "Home" }).click();
   await expect(weight(page)).toHaveValue("79.5");
+});
+
+test("only opens days that can have something logged, whatever's in the date box", async ({
+  page,
+}) => {
+  await begin(page, entries(10));
+  for (const typed of ["", "0202-01-01"]) {
+    await page.setViewportSize({ width: 800, height: 1200 });
+    await expect(menu(page)).toBeHidden();
+    await page.goto("/#days");
+    await page.getByRole("button", { name: "Another day" }).click();
+    await panel(page).getByLabel("Weight").fill("80.6");
+    await panel(page).getByLabel("Another day").fill(typed);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(panel(page)).toHaveAccessibleName("Mon 5 January");
+    await expect(panel(page).getByLabel("Weight")).toHaveValue("80.6");
+    await row(page, "Sat 3 January").click();
+    await panel(page)
+      .getByRole("button", { name: /^Open Sat/ })
+      .click();
+    await expect(panel(page)).toHaveAccessibleName("Sat 3 January");
+  }
+});
+
+test("doesn't ask again about something they've saved anyway", async ({ page }) => {
+  await begin(page, entries(10));
+  await page.goto("/#days");
+  await row(page, "Sat 3 January").click();
+  await panel(page).getByLabel("Weight").fill("8");
+  await save(page);
+  await panel(page).getByRole("button", { name: "Save anyway" }).click();
+  await expect(row(page, "Sat 3 January")).toContainText("8.0");
+  await expect(panel(page).getByRole("button", { name: "Save anyway" })).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: "Remove" })).toBeVisible();
+});
+
+test("keeps the dates under a graph apart", async ({ page }) => {
+  // It goes back into last year, so they're as long as they get.
+  await begin(page, entries(200));
+  for (const [hash, width] of [
+    ["#charts", 1440],
+    ["#home", 1200],
+    ["#home", 1920],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/${hash}`);
+    const dates = page.locator(".ends").first().locator("span");
+    await expect(dates.first()).toBeVisible();
+    const boxes = await dates.evaluateAll((all) =>
+      all
+        .map((each) => each.getBoundingClientRect())
+        .map(({ left, right }) => ({ left, right }))
+        .sort((a, b) => a.left - b.left),
+    );
+    for (const [n, { left }] of boxes.entries()) {
+      if (n) expect(left, `${hash} ${width}`).toBeGreaterThan(boxes[n - 1].right + 4);
+    }
+  }
 });

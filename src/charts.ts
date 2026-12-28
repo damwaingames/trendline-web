@@ -2,7 +2,13 @@
 import { isVaried } from "./basis";
 import { addDays, type Day, daysBetween, monthsBefore, showDay } from "./days";
 import { inTitle, labelOf } from "./describe";
-import { type Measured, measuredLengths, measuredRatios, rowFor } from "./measured";
+import {
+  changesIn,
+  type Measured,
+  measuredLengths,
+  measuredRatios,
+  rowFor,
+} from "./measured";
 import { type LeanNow, type Model, type TrendDay, tdeeOn } from "./model";
 import { KG_PER, mean, round, showCount, showNumber, showRange } from "./numbers";
 import {
@@ -599,7 +605,7 @@ function measured(
   const stops = stopsIn(days, (n) => points[n] !== null);
   const notes = [
     `${name === "bmi" ? "Your last weigh-in was" : "Measured"} on ${row.day}.`,
-    ...row.changes.map((change) => `${change}.`),
+    ...changesIn(row).map((change) => `${change}.`),
   ].map((says) => ({ says }));
   if (!stops.length) {
     return {

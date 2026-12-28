@@ -63,11 +63,14 @@ let keep = $state<HTMLButtonElement>();
 let ask = $state<HTMLButtonElement>();
 
 const on = $derived(editing.on);
+/** What's in the date box, which can be half typed. Only a day it can open is `on`. */
+let picked = $derived(editing.on);
 const logged = $derived(days.get(on) ?? NOTHING);
 const details = $derived(more ? [] : detailsOf(logged, settings));
 const parts = $derived(partsOf(logged));
 // A saved day can be after today, if they've flown west since.
-const possible = $derived(!choose || (on >= FIRST_DAY && on <= now));
+const isPossible = (day: string) => day >= FIRST_DAY && day <= now;
+const possible = $derived(!choose || isPossible(picked));
 
 // svelte-ignore state_referenced_locally
 let renamed = renamed_scales;
@@ -140,6 +143,11 @@ async function stay() {
   leaving = null;
   await tick();
   focus();
+}
+
+function pick(day: string) {
+  picked = day;
+  if (isPossible(day)) editing.on = day;
 }
 
 async function changed(what: string) {
@@ -222,7 +230,7 @@ function finish() {
           min={FIRST_DAY}
           max={now}
           disabled={removing}
-          bind:value={editing.on}
+          bind:value={() => picked, pick}
           oninput={() => {
             status = "";
           }}

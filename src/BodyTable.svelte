@@ -57,8 +57,8 @@ const first = $derived(
           {:else}
             <td>{row.latest}</td>
             <td>{row.day}</td>
-            <td>{row.changes[0]}</td>
-            <td>{row.changes.at(-1)}</td>
+            <td>{row.since_before}</td>
+            <td>{row.since_first}</td>
           {/if}
         </tr>
       {/each}

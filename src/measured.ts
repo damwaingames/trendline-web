@@ -40,9 +40,14 @@ export interface Row {
   key?: ChartName;
   latest: string;
   day: string;
-  /** How it's changed since the time before, and since the first time. */
-  changes: string[];
+  /** How it's changed since the time before, if there's something to say about that. */
+  since_before?: string;
+  since_first?: string;
 }
+/** With only two times, both are the same. */
+export const changesIn = ({ since_before, since_first }: Row): string[] => [
+  ...new Set([since_before, since_first].filter((change) => change !== undefined)),
+];
 
 export const GARMENT_NAMES: Readonly<Record<Garment, string>> = {
   dress: "Dress",
@@ -126,9 +131,14 @@ export function measuredRatios(
   ];
 }
 
-/** The time before the latest, and the first. With only two, they're the same one. */
-const earlier = <Value>(values: Values<Value>): Values<Value> =>
-  [...new Set([values[values.length - 2], values[0]])].slice(0, values.length - 1);
+/** Compares the latest with the time before, and with the first. */
+function compare<Value>(
+  values: Values<Value>,
+  say: (then: Values<Value>[number]) => string | undefined,
+): Pick<Row, "since_before" | "since_first"> {
+  const [before, first] = [values.at(-2), values[0]];
+  return before ? { since_before: say(before), since_first: say(first) } : {};
+}
 
 /** What to show for the latest, and for the ones before. */
 export function rowFor(
@@ -143,7 +153,7 @@ export function rowFor(
     name,
     latest: show(latest.value) + unit,
     day: showDay(latest.day, now),
-    changes: earlier(values).map(({ day, value }) => {
+    ...compare(values, ({ day, value }) => {
       const moved = round(latest.value - value, places);
       const how = moved
         ? `${moved > 0 ? "Up" : "Down"} ${show(Math.abs(moved))}`
@@ -171,13 +181,12 @@ export function sizeRows(days: Days, { sizes }: Settings, now: Day): (Row | Miss
         latest: inTitle(latest.value),
         day: showDay(latest.day, now),
         // The charts don't say anything about sizes past their ends.
-        changes: earlier(values)
-          .filter(({ value }) => value !== NO_SIZE)
-          .map(({ day, value }) =>
-            value === latest.value
-              ? `No change since ${showDay(day, now)}`
-              : `Was ${value} on ${showDay(day, now)}`,
-          ),
+        ...compare(values, ({ day, value }) => {
+          if (value === NO_SIZE) return undefined;
+          return value === latest.value
+            ? `No change since ${showDay(day, now)}`
+            : `Was ${value} on ${showDay(day, now)}`;
+        }),
       },
     ];
   });

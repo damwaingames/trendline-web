@@ -118,8 +118,10 @@ const eats_more = $derived(targets.kind === "ready" && targets.eats_more_unlogge
 const accepted = $derived(targets.kind === "ready" ? targets.accepted : null);
 const update = $derived(targets.kind === "ready" ? targets.update : null);
 
-/** What's to accept is above the graph there, so there's less room beside it. */
-const crowded = $derived(wide.current && Boolean(offer || update));
+/** What it asks is above the graph there, so there's less room beside it. */
+const crowded = $derived(
+  wide.current && Boolean(offer || update || rest?.is === "due"),
+);
 
 function movedOn(): boolean {
   const before = now;
@@ -422,7 +424,7 @@ async function pressAccept(seen: Week, what: Offered) {
       {/if}
 
       {#if !home.includes("tdee") || (wide.current && home[0] !== "tdee")}
-        <section class="card" aria-labelledby="{id}-tdee">
+        <section class="card tdee" aria-labelledby="{id}-tdee">
           <h2 id="{id}-tdee">TDEE</h2>
           <Tdee {about} {eats_more} large={false} />
         </section>

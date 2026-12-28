@@ -3,6 +3,7 @@ import BodyTable from "./BodyTable.svelte";
 import { today } from "./days";
 import { labelOf } from "./describe";
 import {
+  changesIn,
   type Missing,
   measuredLengths,
   measuredRatios,
@@ -51,7 +52,7 @@ const scales = $derived(scalesIn(days, renamed_scales));
             {:else}
               <span>{row.latest}</span>
               <span class="more">
-                {#each [row.day, ...row.changes] as part}
+                {#each [row.day, ...changesIn(row)] as part}
                   <span class="part">{part}</span>
                 {/each}
               </span>

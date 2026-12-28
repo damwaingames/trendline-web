@@ -142,6 +142,31 @@
   gap: 1rem;
 }
 
+.first {
+  container-type: inline-size;
+}
+
+/* With room for both, the times are beside the number and any words go under them. */
+@container (min-width: 42rem) {
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .head > div {
+    display: contents;
+  }
+
+  .head p:not(.figure) {
+    grid-column: 1 / -1;
+  }
+
+  .head .spans {
+    grid-area: 1 / 2 / 3;
+    align-self: end;
+  }
+}
+
 .first,
 .first > .card,
 .first .graph {
@@ -203,7 +228,7 @@
       width: 23rem;
     }
 
-    .beside > :last-child {
+    .beside > .tdee {
       width: 14rem;
     }
   }
