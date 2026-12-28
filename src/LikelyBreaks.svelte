@@ -32,7 +32,11 @@ const only = $derived(asking.length === 1 ? asking[0] : null);
 let ticked = $state<string[]>([]);
 const chosen = $derived(asking.filter(({ first }) => ticked.includes(first)));
 $effect(() => (chosen.length ? hold() : undefined));
-const changes = $derived(whatChanges(about, only ? [only] : chosen));
+const changes = $derived(
+  only
+    ? whatChanges(about, [only], "If you say yes")
+    : whatChanges(about, chosen, "If you save what you've ticked"),
+);
 
 /** The one they're choosing other dates for. */
 let changing = $state.raw<Break | null>(null);
@@ -90,7 +94,7 @@ const saveOther = (likely: Break) => (next: Break) =>
 </script>
 
 {#if said.what && said.over === over}
-  <p tabindex="-1" class="said" bind:this={saying}>{said.what}</p>
+  <p tabindex="-1" class="done" bind:this={saying}>{said.what}</p>
 {/if}
 {#if asking.length}
   <section class="question" aria-labelledby="{id}-question">

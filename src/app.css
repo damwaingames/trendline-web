@@ -812,3 +812,34 @@ dialog h2 {
 .close {
   margin-top: 0.75rem;
 }
+
+.likely {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.likely li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.likely .tick {
+  flex: 1 1 15rem;
+  flex-wrap: wrap;
+  margin: 0;
+  min-width: 0;
+}
+
+/* Under the box if there isn't room for the dates beside it. */
+.likely .tick span {
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+
+.question + button {
+  margin-top: 0.75rem;
+}

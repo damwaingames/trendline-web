@@ -190,7 +190,7 @@ test("points to a likely break when it suggests one, and says what a yes changes
   await expect(suggestion(page)).toContainText("That's 17 weeks");
   const { weeks, days } = await database(page);
   await page.getByRole("link", { name: "Check the dates" }).click();
-  await expect(question(page)).toContainText("The main screen suggests a break now.");
+  await expect(question(page)).toContainText("after 17 weeks");
   await expect(question(page)).toContainText("Mon 8 June");
   await press(page, "Yes");
   await expect(page.getByText("Saved your break")).toBeFocused();
@@ -211,7 +211,7 @@ test("points to a likely break when it suggests one, and says what a yes changes
 });
 
 const settings = { unit: "kg", length_unit: "cm", guess_kcal: null, ...untouched };
-const nobody: Record<string, object> = {
+const nobody: Record<string, { day?: number; [changes: string]: unknown }> = {
   "on a supervised diet": {
     settings: { ...settings, plan: { kind: "supervised", kcal: 800 } },
   },
@@ -223,10 +223,11 @@ const nobody: Record<string, object> = {
     calendar: { ...noCalendar, breaks: [{ first: date(69), last: date(80) }] },
   },
   "who had a target to stay the same then": { weeks: [week(56, 2500, "stay")] },
+  "about more than a year ago": { day: 440 },
 };
-for (const [who, changes] of Object.entries(nobody)) {
+for (const [who, { day = 120, ...changes }] of Object.entries(nobody)) {
   test(`doesn't ask someone ${who}`, async ({ page }) => {
-    await open(page, 120, changes);
+    await open(page, day, changes);
     await bringIn(page, eating(120, rest(56, 69)));
     await expect(question(page)).toBeHidden();
     await page.goto("/#plan");
@@ -279,4 +280,82 @@ test("doesn't ask about a break they've removed or moved", async ({ page }) => {
   await expect(page.getByText("Saved your break from Sun 25 January")).toBeVisible();
   await expect(question(page)).toBeHidden();
   await expect(page.getByText("Saved your break from Mon 2 March")).toBeHidden();
+});
+
+test("doesn't suggest one again that they turned down, if the break was long before", async ({
+  page,
+}) => {
+  await open(page, 160, {
+    days: eating(160, rest(56, 69)),
+    calendar: { ...noCalendar, turned_down: date(150) },
+  });
+  await expect(suggestion(page)).toBeHidden();
+  await page.goto("/#plan");
+  await press(page, "Yes");
+  await expect(page.getByText("Saved your break")).toBeFocused();
+  await page.goto("/#home");
+  await expect(card(page, "Trend weight")).toBeVisible();
+  await expect(suggestion(page)).toBeHidden();
+});
+
+test("can be answered by keyboard, and says what was done", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName === "webkit",
+    "Tab skips links and buttons in Safari by default",
+  );
+  await open(page, 200, { days: three() });
+  await page.goto("/#plan");
+  const keys = async (...all: string[]) => {
+    for (const key of all) await page.keyboard.press(key);
+  };
+  const says = page.getByRole("status").filter({ hasText: /\S/ });
+  const button = (name: string) => question(page).getByRole("button", { name });
+  await button("Other dates").first().focus();
+  await keys("Enter");
+  await expect(dialog(page).getByLabel("First day")).toBeFocused();
+  await keys("Escape");
+  await expect(button("Other dates").first()).toBeFocused();
+  await button("Save").focus();
+  await keys("Enter");
+  await expect(says.filter({ hasText: "Tick any" })).toBeVisible();
+  await question(page).getByRole("checkbox").first().focus();
+  await keys("Space");
+  await expect(says.filter({ hasText: "Tick any" })).toBeHidden();
+  await expect(says).toContainText("Mon 7 September");
+  await keys("Tab", "Tab", "Tab", "Tab", "Tab", "Tab");
+  await expect(button("Save")).toBeFocused();
+  await keys("Enter");
+  await expect(page.getByText("Saved your break from Thu 4 June")).toBeFocused();
+});
+
+test("fits a narrow phone with text at 200%, in light and dark", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const fits = async () => {
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+      // Some phones have wider letters than the font here.
+      document.body.style.letterSpacing = "0.08em";
+    });
+    const wide = await page.evaluate(() =>
+      [document.documentElement, ...document.querySelectorAll("main *")]
+        .filter((one) => one.scrollWidth > one.clientWidth + 1 && one.clientWidth)
+        .map((one) => one.className || one.tagName),
+    );
+    expect(wide).toEqual([]);
+  };
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await open(page, 200, { days: three() });
+    await expect(page.getByRole("link", { name: "Check the dates" })).toBeVisible();
+    await page.goto("/#plan");
+    await expect(question(page)).toBeVisible();
+    await fits();
+    await open(page, 120, { days: eating(120, rest(56, 69)) });
+    await page.goto("/#plan");
+    await expect(question(page).getByRole("button")).toHaveCount(3);
+    await fits();
+  }
 });

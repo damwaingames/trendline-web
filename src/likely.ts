@@ -5,8 +5,9 @@
 import { canAsk, isShared, withAnswers } from "./calendar";
 import { addDays, type Day, daysBetween, showDay } from "./days";
 import type { Model, TrendDay } from "./model";
+import { showCount } from "./numbers";
 import type { Break, Calendar, Days, Records } from "./records";
-import { nextSuggestion } from "./targets";
+import { breakNews, findWait, nextSuggestion } from "./targets";
 
 /** scripts/breaks.ts measures how well these do on made-up people. */
 const RULES = {
@@ -140,6 +141,9 @@ export function likelyBreaks(
     }));
 }
 
+/** Older ones than this only change what's on charts, so they aren't worth a question. */
+const ASK_ABOUT_DAYS = 365;
+
 /** The likely breaks to ask about. There are none unless they're losing weight. */
 export function breaksToAsk(
   { settings, days, weeks, calendar }: Records,
@@ -147,12 +151,17 @@ export function breaksToAsk(
   today: Day,
 ): Break[] {
   if (settings.plan.kind !== "own" || settings.plan.goal !== "lose") return [];
+  // There isn't a TDEE to compare with yet.
+  if (findWait(settings, days, today)) return [];
   // They weren't losing weight in any week with another goal.
   const others = weeks
     .filter(({ goal }) => goal !== "lose")
     .map(({ start }) => ({ first: start, last: addDays(start, 6) }));
   return likelyBreaks(days, trend, today).filter(
-    (rest) => canAsk(calendar, rest) && !others.some((week) => isShared(week, rest)),
+    (rest) =>
+      rest.last >= addDays(today, -ASK_ABOUT_DAYS) &&
+      canAsk(calendar, rest) &&
+      !others.some((week) => isShared(week, rest)),
   );
 }
 
@@ -177,27 +186,38 @@ export function answered(
   return due === today ? { ...next, turned_down: calendar.turned_down } : next;
 }
 
-/** What saying yes to these does, to say before they do. */
-export function whatChanges(now: Now, yes: readonly Break[]): string {
-  const { model, records, trend, today } = now;
-  const [before, after] = [
-    records.calendar,
-    answered(now, records.calendar, yes, []),
-  ].map((calendar) => nextSuggestion(model, { ...records, calendar }, trend, today));
-  const show = (day: Day) => showDay(day, today);
-  if (!yes.length) {
-    if (!before) return "";
-    return before === today
-      ? "The main screen suggests a break now."
-      : `The main screen would next suggest a break on ${show(before)}.`;
+/**
+ * What saving these as breaks does, to say before they do. `if_so` is how they'd do it. It
+ * only changes suggestions, as nothing before today changes a target.
+ */
+export function whatChanges(
+  { model, records, trend, today }: Now,
+  yes: readonly Break[],
+  if_so: string,
+): string {
+  const suggested = (calendar: Calendar) => {
+    const all = { ...records, calendar };
+    const news = breakNews(model, all, trend, today);
+    return {
+      weeks: news?.is === "due" ? showCount(news.weeks, "week") : null,
+      day: nextSuggestion(model, all, trend, today),
+    };
+  };
+  const before = suggested(records.calendar);
+  let says = "";
+  if (before.weeks) {
+    says = `The main screen suggests a break now, after ${before.weeks} of losing weight.`;
+  } else if (before.day) {
+    says = `The main screen would next suggest a break on ${showDay(before.day, today)}.`;
   }
-  const same = "Your targets and TDEE stay the same.";
-  if (before === after || !after) {
-    return `If you say yes, it doesn't change when the app next suggests a break. ${same}`;
+  if (!yes.length) return says;
+  const now = { model, records, trend, today };
+  const after = suggested(answered(now, records.calendar, yes, []));
+  let then = "that doesn't change when it next suggests a break";
+  if (after.weeks && after.weeks !== before.weeks) {
+    then = `it still does, but after ${after.weeks}`;
+  } else if (after.day && after.day !== before.day) {
+    then = `the next one is on ${showDay(after.day, today)}, if you're still losing weight`;
   }
-  const next = `the next one it suggests is on ${show(after)}, if you're still losing weight`;
-  if (!before) return `If you say yes, ${next.replace("one", "break")}. ${same}`;
-  return before === today
-    ? `The main screen suggests a break now. If you say yes, ${next}. ${same}`
-    : `The main screen would suggest a break on ${show(before)}. If you say yes, ${next}. ${same}`;
+  return `${says} ${if_so}, ${then}. Your targets and TDEE stay the same.`.trim();
 }
