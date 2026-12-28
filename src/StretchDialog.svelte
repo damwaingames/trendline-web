@@ -91,24 +91,14 @@ async function submit(event: SubmitEvent) {
   <h2 id="{id}-title">{old ? "Change this" : "Add a change"}</h2>
   <form bind:this={form} onsubmit={submit} novalidate>
     {#if !isFirst}
-      <div class={["field", { wrong: problems.from }]}>
-        <label for="{id}-from">From</label>
-        <div class="box">
-          <input
-            id="{id}-from"
-            type="date"
-            min={first}
-            max={last}
-            bind:value={from}
-            oninput={() => {
-              problems.from = undefined;
-            }}
-            aria-invalid={problems.from ? "true" : undefined}
-            aria-describedby={problems.from ? `${id}-problem` : undefined}
-          >
-        </div>
-        <p class="problem" id="{id}-problem" role="status">{problems.from}</p>
-      </div>
+      <Field
+        label="From"
+        type="date"
+        min={first}
+        max={last}
+        bind:problem={problems.from}
+        bind:value={from}
+      />
     {/if}
     {#if !supervised}
       <AimFields bind:typed bind:problems kg={weightOn(isFirst ? null : from)} {unit} />

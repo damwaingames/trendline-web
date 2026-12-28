@@ -187,11 +187,9 @@ function readBiometrics(titles: string[], rows: Rows, today: Day): History {
     );
   const unsided = PARTS.flatMap((part) => {
     const { days } = readTables(tables(all.filter((one) => one.unsided === part)));
-    return [...days].map(([day, size]) => ({
-      day,
-      part,
-      cm: size[`left_${part}_cm`] ?? 0,
-    }));
+    return [...days].flatMap(([day, { [`left_${part}_cm` as const]: cm }]) =>
+      cm === undefined ? [] : [{ day, part, cm }],
+    );
   });
   const sided = readTables(tables(all.filter((one) => !one.unsided)));
   return { ...sided, unsided, hasBust, leftOut };

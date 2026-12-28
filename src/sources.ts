@@ -130,13 +130,21 @@ export function countLeftOut(
   return [...leftOut.filter((one) => !isSame(one)), { what, many: before + many, why }];
 }
 
+/** Everything in the file that isn't added, and why. */
+export const leftOutOf = ({ foodLeftOut, leftOut }: History): string[] => [
+  ...foodLeftOut,
+  ...leftOut.map(
+    ({ what, many, why }) =>
+      `${showCount(many, what)} ${many === 1 ? "is" : "are"} left out, as ${why}.`,
+  ),
+];
+
 /** What they might not expect. */
-export const notesOn = ({ leftOut, hasBust }: History): string[] => [
-  ...leftOut.map(({ what, many, why }) => {
-    const all = many === null ? what : showCount(many, what);
-    return `${all} ${many === null || many === 1 ? "is" : "are"} left out, as ${why}.`;
-  }),
-  ...(hasBust ? ["Its Bust is saved as chest, and its Chest as underbust."] : []),
+export const notesOn = (history: History): string[] => [
+  ...leftOutOf(history),
+  ...(history.hasBust
+    ? ["Its Bust is saved as chest, and its Chest as underbust."]
+    : []),
 ];
 
 /** "2 sizes, from Mon 5 January 2026 to Tue 6 January 2026, for upper arm and thigh". */

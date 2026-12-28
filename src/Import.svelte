@@ -17,6 +17,7 @@ import {
   giveSide,
   giveSource,
   leaveKnown,
+  leftOutOf,
   notesOn,
   showReadings,
   showSizes,
@@ -102,7 +103,7 @@ function ask(history: History, says = ""): typeof step {
   const changes = merge(saved.days, history.days);
   if (!changes.theirs.size) {
     let known = "Everything in this file is already here.";
-    if (history.leftOut.length) {
+    if (leftOutOf(history).length) {
       known = history.days.size
         ? "Everything else in this file is already here."
         : "There's nothing else in it to add.";

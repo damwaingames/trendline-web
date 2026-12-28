@@ -25,6 +25,11 @@ let {
   max,
 }: Props = $props();
 const id = $props.id();
+const described = $derived(
+  [suffix && `${id}-suffix`, hint && `${id}-hint`, problem && `${id}-problem`]
+    .filter(Boolean)
+    .join(" "),
+);
 </script>
 
 <div class={["field", { wrong: problem }]}>
@@ -45,9 +50,7 @@ const id = $props.id();
         problem = undefined;
       }}
       aria-invalid={problem ? "true" : undefined}
-      aria-describedby="{suffix ? `${id}-suffix` : ""} {hint
-        ? `${id}-hint`
-        : ""} {problem ? `${id}-problem` : ""}"
+      aria-describedby={described || undefined}
     >
     {#if suffix}
       <span id="{id}-suffix">{suffix}</span>

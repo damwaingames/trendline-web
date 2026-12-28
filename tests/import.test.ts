@@ -429,24 +429,27 @@ test("refuses a file with anything wrong, says where, and changes nothing", asyn
   expect(await database(page)).toEqual(before);
 });
 
+const reading = (low: number) => [
+  { method: "scale", device: "Bathroom", low, high: low },
+];
 /** One day that's the same, two to fill in, two that differ, and one not in the file. */
 const here: Entry[] = [
   first,
   { date: date(1), weight_kg: 81, kcal: null },
-  { date: date(2), weight_kg: 81.1, kcal: 1900 },
+  { date: date(2), weight_kg: 81.1, kcal: 1900, body_fat: reading(31) },
   { date: date(3), weight_kg: null, kcal: 1800 },
   { date: date(9), weight_kg: 80.9, kcal: 1700 },
 ];
-const clash = `date,weight_kg,kcal
-${date(4)},80.6,
-${date(0)},80.4,2100
-${date(1)},,2050
-${date(2)},81.1,1950.5
-${date(3)},80.7,1850`;
+const clash = `date,weight_kg,kcal,body_fat,body_fat_method,body_fat_device
+${date(4)},80.6,,,,
+${date(0)},80.4,2100,,,
+${date(1)},,2050,,,
+${date(2)},81.1,1950.5,31.5,scale,Bathroom
+${date(3)},80.7,1850,,,`;
 const kept: Entry[] = [
   first,
   { date: date(1), weight_kg: 81, kcal: 2050 },
-  { date: date(2), weight_kg: 81.1, kcal: 1900 },
+  { date: date(2), weight_kg: 81.1, kcal: 1900, body_fat: reading(31) },
   { date: date(3), weight_kg: 80.7, kcal: 1800 },
   { date: date(4), weight_kg: 80.6, kcal: null },
   { date: date(9), weight_kg: 80.9, kcal: 1700 },
@@ -463,10 +466,10 @@ test("fills in what's missing, and asks once about what's different", async ({
   await choose(page, clash);
   await expect(question(page).getByRole("paragraph")).toHaveText([
     "Import this file?",
-    "It has weights and calories for 5 days, from Mon 5 January 2026 to Fri 9 January 2026.",
+    "It has weights, calories and body fat for 5 days, from Mon 5 January 2026 to Fri 9 January 2026.",
     "1 day is new.",
     "2 days here would get weights and calories that they don't have.",
-    "2 days here have different calories. You can keep yours or use the file's. The rest is added either way.",
+    "2 days here have different calories and body fat. You can keep yours or use the file's. The rest is added either way.",
   ]);
   // The safe one comes first, and is the only one that's filled in.
   const buttons = question(page).getByRole("button");
@@ -504,7 +507,11 @@ test("fills in what's missing, and asks once about what's different", async ({
   await press(page, "Use the file's");
   await done(page, "Used the file's numbers for 2 days.");
   const theirs = kept.map((day, n) =>
-    n === 2 ? { ...day, kcal: 1950.5 } : n === 3 ? { ...day, kcal: 1850 } : day,
+    n === 2
+      ? { ...day, kcal: 1950.5, body_fat: reading(31.5) }
+      : n === 3
+        ? { ...day, kcal: 1850 }
+        : day,
   );
   expect(await database(page)).toEqual({ ...before, days: theirs });
   await choose(page, clash);

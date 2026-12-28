@@ -354,7 +354,9 @@ const byEye = (low: number) => [{ method: "eye", device: "", low, high: low }];
 test("reads a file with only body metrics, and asks before adding estimates", async ({
   page,
 }) => {
-  await begin(page);
+  // A scale said the same as one of the estimates, which is still another reading.
+  const scale = { method: "scale", device: "", low: 30, high: 30 };
+  await begin(page, [{ date: "2026-01-05", ...nothing, body_fat: [scale] }]);
   await openImport(page);
   const file = spreadsheet({
     "Body Metrics": [BODY, [46027, 40, 35, 12, 30], [46028, null, 34.5, null, 29.5]],
@@ -371,11 +373,12 @@ test("reads a file with only body metrics, and asks before adding estimates", as
     await expect(question(page)).toContainText(says);
   }
   await press(page, "Import");
-  await expect(page.getByText("Added 2 days.")).toBeVisible();
+  await expect(page.getByText("Added 1 day and filled in 1 day.")).toBeVisible();
   const days: Entry[] = [
     {
       ...{ date: "2026-01-05", ...nothing },
       ...{ chest_cm: 40 * 2.54, underbust_cm: 35 * 2.54, left_upper_arm_cm: 12 * 2.54 },
+      body_fat: [scale],
     },
     { date: "2026-01-06", ...nothing, underbust_cm: 34.5 * 2.54 },
   ];
@@ -388,7 +391,7 @@ test("reads a file with only body metrics, and asks before adding estimates", as
   await press(page, "Import");
   await expect(page.getByText("Filled in 2 days.")).toBeVisible();
   expect((await database(page)).days).toEqual([
-    { ...days[0], body_fat: byEye(30) },
+    { ...days[0], body_fat: [...byEye(30), scale] },
     { ...days[1], body_fat: byEye(29.5) },
   ]);
   await choose(page, file);

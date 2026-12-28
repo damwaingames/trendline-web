@@ -29,6 +29,9 @@ export interface History {
   unsided: readonly Unsided[];
   /** Whether its bust is saved as chest, and its chest as underbust. */
   hasBust: boolean;
+  /** Whole sentences about food that isn't added. */
+  foodLeftOut: readonly string[];
+  /** Everything else that isn't. */
   leftOut: readonly LeftOut[];
 }
 export interface Unsided {
@@ -36,11 +39,10 @@ export interface Unsided {
   part: Part;
   cm: number;
 }
-/** Something in the file that isn't added. */
+/** Things in the file that aren't added, such as 2 sizes. */
 export interface LeftOut {
   what: string;
-  /** null if `what` says it all. */
-  many: number | null;
+  many: number;
   why: string;
 }
 
@@ -207,86 +209,108 @@ function readSource(
   return { method, device: fat.body_fat_device ?? "" };
 }
 
-/** Adds what's in a table to what's been found in the others. */
-function readTable(
-  table: Table,
-  days: Map<Day, Logged>,
-  unsourced: Map<Day, Span>,
-  estimates: Map<Day, Span>,
-) {
-  const { sheet, rows, last, toDay = (cell) => cell, isByEye } = table;
-  const columns = readHeader(table);
+/** One row, whatever the others have. */
+interface Row {
+  /** What to call it in a message. */
+  row: string;
+  day: Day;
+  amounts: Map<Amount, number>;
+  /** The source is null if the row doesn't say. */
+  fat: { source: Source | null; span: Span } | null;
+}
+
+function readRow(
+  { sheet, last, toDay = (cell) => cell }: Table,
+  columns: Column[],
+  { number, cells }: Table["rows"][number],
+): Row {
+  const row = `Row ${number}${sheet ? ` of ${quoted(sheet)}` : ""}`;
   const dated = columns.findIndex(({ is }) => is === "date");
-  // Another sheet can have the same thing for a day, but this one can't have it twice.
-  const seen = new Set<string>();
-  for (const { number, cells } of rows.slice(1)) {
-    if (cells.every((cell) => !cell.trim())) continue;
-    const row = `Row ${number}${sheet ? ` of ${quoted(sheet)}` : ""}`;
-    const day = readDate(toDay((cells[dated] ?? "").trim()), row, last);
-    const old = days.get(day);
-    const check = (key: string, what: string, isDifferent: boolean) => {
-      if (seen.has(`${day} ${key}`)) {
-        throw new Problem(`${row} has a second ${what} for ${named(day)}.`);
-      }
-      seen.add(`${day} ${key}`);
-      if (isDifferent) {
-        throw new Problem(
-          `${row} has a different ${what} for ${named(day)} than another sheet does.`,
-        );
-      }
-    };
-
-    const change: Partial<Logged> = {};
-    const fat: Partial<Record<FatColumn, string>> = {};
-    for (const [at, whole] of cells.entries()) {
-      const cell = whole.trim();
-      if (!cell) continue;
-      const column = columns[at] ?? { is: "unnamed" };
-      if (column.is === "unnamed") {
-        throw new Problem(
-          `${row} has ${quoted(cell)} in a column with no name. If it has decimals, write them with a full stop, like 74.6.`,
-        );
-      }
-      if (column.is === "body fat") {
-        // A scale's name is kept as it is, or it would be another scale.
-        fat[column.name] = column.name === "body_fat_device" ? whole : cell;
-      }
-      if (column.is === "amount") {
-        const { name } = column;
-        const value = readAmount(cell, column, row);
-        const before = old?.[name] ?? null;
-        const what = name === "kcal" ? "number of calories" : labelOf(name);
-        check(name, what, before !== null && before !== value);
-        change[name] = value;
-      }
-    }
-
-    const source = readSource(fat, row);
-    if (source && !fat.body_fat) {
-      throw new Problem(`${row} says where body fat came from, but not what it was.`);
-    }
-    if (fat.body_fat) {
-      const span = readSpan(fat.body_fat, row);
-      const others = isByEye ? estimates : unsourced;
-      const before = source
-        ? old?.body_fat?.find((reading) => isSameSource(reading, source))
-        : others.get(day);
-      check(
-        `body fat ${JSON.stringify(source)}`,
-        "body fat reading from the same source",
-        before !== undefined && !isSameSpan(before, span),
+  const day = readDate(toDay((cells[dated] ?? "").trim()), row, last);
+  const amounts: Row["amounts"] = new Map();
+  const fat: Partial<Record<FatColumn, string>> = {};
+  for (const [at, whole] of cells.entries()) {
+    const cell = whole.trim();
+    if (!cell) continue;
+    const column = columns[at] ?? { is: "unnamed" };
+    if (column.is === "unnamed") {
+      throw new Problem(
+        `${row} has ${quoted(cell)} in a column with no name. If it has decimals, write them with a full stop, like 74.6.`,
       );
-      if (source) change.body_fat = [{ ...source, ...span }];
-      else others.set(day, span);
     }
-    if (!isEmpty(change)) days.set(day, withChange(old, change));
+    if (column.is === "amount") amounts.set(column.name, readAmount(cell, column, row));
+    if (column.is === "body fat") {
+      // A scale's name is kept as it is, or it would be another scale.
+      fat[column.name] = column.name === "body_fat_device" ? whole : cell;
+    }
   }
+  const source = readSource(fat, row);
+  if (!fat.body_fat) {
+    if (!source) return { row, day, amounts, fat: null };
+    throw new Problem(`${row} says where body fat came from, but not what it was.`);
+  }
+  return { row, day, amounts, fat: { source, span: readSpan(fat.body_fat, row) } };
+}
+
+type Found = Record<"unsourced" | "estimates", Map<Day, Span>> & {
+  days: Map<Day, Logged>;
+};
+
+/**
+ * Adds a row to what's been found. `seen` is what its own table has had so far. Another
+ * sheet can have the same thing for a day, but one can't have it twice.
+ */
+function addRow(
+  { row, day, amounts, fat }: Row,
+  { days, unsourced, estimates }: Found,
+  seen: Set<string>,
+  isByEye: boolean,
+) {
+  const old = days.get(day);
+  const check = (key: string, what: string, isDifferent: boolean) => {
+    if (seen.has(`${day} ${key}`)) {
+      throw new Problem(`${row} has a second ${what} for ${named(day)}.`);
+    }
+    seen.add(`${day} ${key}`);
+    if (isDifferent) {
+      throw new Problem(
+        `${row} has a different ${what} for ${named(day)} than another sheet does.`,
+      );
+    }
+  };
+
+  for (const [name, value] of amounts) {
+    const before = old?.[name] ?? null;
+    const what = name === "kcal" ? "number of calories" : labelOf(name);
+    check(name, what, before !== null && before !== value);
+  }
+  const change: Partial<Logged> = Object.fromEntries(amounts);
+  if (fat) {
+    const { source, span } = fat;
+    const others = isByEye ? estimates : unsourced;
+    const before = source
+      ? old?.body_fat?.find((reading) => isSameSource(reading, source))
+      : others.get(day);
+    check(
+      `body fat ${JSON.stringify(source)}`,
+      "body fat reading from the same source",
+      before !== undefined && !isSameSpan(before, span),
+    );
+    if (source) change.body_fat = [{ ...source, ...span }];
+    else others.set(day, span);
+  }
+  if (!isEmpty(change)) days.set(day, withChange(old, change));
 }
 
 export function readTables(tables: Table[]): History {
-  const days = new Map<Day, Logged>();
-  const unsourced = new Map<Day, Span>();
-  const estimates = new Map<Day, Span>();
-  for (const table of tables) readTable(table, days, unsourced, estimates);
-  return { days, unsourced, estimates, unsided: [], hasBust: false, leftOut: [] };
+  const found: Found = { days: new Map(), unsourced: new Map(), estimates: new Map() };
+  for (const table of tables) {
+    const columns = readHeader(table);
+    const seen = new Set<string>();
+    for (const row of table.rows.slice(1)) {
+      if (row.cells.every((cell) => !cell.trim())) continue;
+      addRow(readRow(table, columns, row), found, seen, table.isByEye ?? false);
+    }
+  }
+  return { ...found, unsided: [], hasBust: false, foodLeftOut: [], leftOut: [] };
 }
