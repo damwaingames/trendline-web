@@ -1,5 +1,5 @@
 /** Whether there can be weekly targets yet, what they are, and how to explain one. */
-import { type Basis, findBasis, macrosFrom, withNewMacros } from "./basis";
+import { type Basis, findBasis, macroRows, macrosFrom, withNewMacros } from "./basis";
 import { addDays, type Day } from "./days";
 import type { Model, TrendDay } from "./model";
 import { LOWEST_FLOOR, showKcal, showWeight } from "./numbers";
@@ -151,6 +151,19 @@ const THEN = (without: string): Record<Reason, string> => ({
   stay: "This was your TDEE, to stay about the same.",
   pace: "This came from your TDEE and the rate you chose.",
 });
+
+/** Whether two weeks are the same on screen. What isn't shown can move with each weigh-in. */
+export function looksSame(model: Model, one: Week, other: Week, unit: Unit): boolean {
+  const shown = (week: Week) =>
+    JSON.stringify([
+      week.start,
+      week.since,
+      week.kcal,
+      explain(week, unit),
+      macroRows(model, week),
+    ]);
+  return shown(one) === shown(other);
+}
 
 /** Which rule set a week's target, and what to expect from it. */
 export function explain(week: Week, unit: Unit, isOver = false): string[] {

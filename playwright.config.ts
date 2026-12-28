@@ -11,7 +11,6 @@ export default defineConfig({
     timezoneId: "Europe/London",
     // So that every test gets the files as they are now. The offline ones allow them.
     serviceWorkers: "block",
-    trace: process.env.CI ? "retain-on-failure" : "off",
   },
   projects: [
     { name: "chromium", use: devices["Pixel 7"] },

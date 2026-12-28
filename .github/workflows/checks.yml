@@ -29,6 +29,36 @@ jobs:
           git fetch --no-tags --unshallow --filter=tree:0 origin main:refs/remotes/origin/main
           node scripts/check-version.ts
 
+  # Temporary: to find out why this fails here and nowhere else.
+  old-tab:
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['tests/offline.test.ts:501 --repeat-each 80', 'tests/offline.test.ts --repeat-each 6']
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Has the browsers and their packages, so a slow Ubuntu server can't stop a deploy. The
+    # digest is what's used, and scripts/check-image.ts checks the version beside it.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      options: --ipc=host --init
+    env:
+      # Firefox only starts if the user it runs as owns this.
+      HOME: /root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          runtime: node@26
+          require-lockfile: true
+      - run: pnpm vite build && pnpm playwright test ${{ matrix.run }} --project firefox --trace retain-on-failure
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: old-tab-${{ strategy.job-index }}
+          path: test-results
+          retention-days: 7
+
   browsers:
     runs-on: ubuntu-latest
     timeout-minutes: 15

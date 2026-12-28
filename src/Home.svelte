@@ -1,6 +1,6 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
-import { fibreRow, looksSame } from "./basis";
+import { fibreRow } from "./basis";
 import type { Typed } from "./boxes";
 import DayDialog from "./DayDialog.svelte";
 import { addDays, type Day, showDay, today } from "./days";
@@ -15,7 +15,7 @@ import type { Model } from "./model";
 import { KG_PER, showKcal, showNumber } from "./numbers";
 import type { Days, Settings, Week } from "./records";
 import { saveWeek, stopSuggestingInstall } from "./storage";
-import { explain, findTargets, findWait } from "./targets";
+import { explain, findTargets, findWait, looksSame } from "./targets";
 
 type Props = {
   days: Days;
@@ -93,7 +93,7 @@ async function accept(seen: Week, what: Offered): Promise<string> {
   await tick();
   const found = what === "offer" ? offer : update;
   if (!found) return "There's nothing to accept any more.";
-  if (!looksSame(model, found, seen)) {
+  if (!looksSame(model, found, seen, settings.unit)) {
     return "This has changed since you opened it. Check it, then accept it.";
   }
   try {

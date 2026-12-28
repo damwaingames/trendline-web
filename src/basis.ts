@@ -114,15 +114,6 @@ export function withNewMacros(
 const isDeepEqual = (one: unknown, other: unknown) =>
   JSON.stringify(one) === JSON.stringify(other);
 
-/** Whether two weeks look the same. The trend and what macros are from can move unseen. */
-export function looksSame(model: Model, one: Week, other: Week): boolean {
-  const seen = (week: Week) => {
-    const { now, macros, ...rest } = week;
-    return [rest, macroRows(model, week)];
-  };
-  return isDeepEqual(seen(one), seen(other));
-}
-
 /** Whether both are from a scale, with the same settings. */
 function onlyScaleMoved(one: Week, other: Week): boolean {
   const settings = ({ macros, fibre_g }: Week) => [
