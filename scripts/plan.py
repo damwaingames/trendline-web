@@ -27,6 +27,7 @@ from people import KCAL_PER_KG, PHASES, START, Person, profile, written
 from trendline.entries import BodyFat, Food, WeighIn
 from trendline.planning import remove_type, set_break, set_type
 from trendline.profile import WEEKDAYS
+from trendline.report import why
 from trendline.store import Store
 from trendline.summary import macros, span
 from trendline.targets import Week, macro_weight, week_extras, week_of
@@ -372,6 +373,16 @@ def news(found: ThisWeek) -> dict[str, Any] | None:
     return None
 
 
+def changes(found: ThisWeek) -> dict[str, Any] | None:
+    """How far the target moved, and why."""
+    if not found.before or not found.week:
+        return None
+    return {
+        "by": found.week.kcal - found.before.kcal,
+        "why": why(found.before, found.week, found.records.breaks),
+    }
+
+
 def seen(store: Store, today: dt.date) -> dict[str, Any]:
     """What Home and Plan show."""
     records = store.read()
@@ -384,6 +395,7 @@ def seen(store: Store, today: dt.date) -> dict[str, Any]:
     return {
         "accepted": about(found, found.saved) if found.saved else None,
         "offer": about(found, found.offer) if found.offer else None,
+        "changes": changes(found),
         "week": [
             {
                 "date": str(day),

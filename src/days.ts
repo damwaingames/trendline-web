@@ -36,6 +36,15 @@ export const daysBetween = (first: Day, last: Day) =>
 export const addDays = (day: Day, count: number): Day =>
   new Date(Date.parse(day) + count * MS).toISOString().slice(0, 10);
 
+/** The same day some months before, or that month's last day if it's shorter. */
+export function monthsBefore(day: Day, count: number): Day {
+  const [year, month, date] = day.split("-").map(Number);
+  const last = new Date(Date.UTC(year, month - count, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 - count, Math.min(date, last)))
+    .toISOString()
+    .slice(0, 10);
+}
+
 const MOST_MISSED = 366;
 /** These and the days between them, newest first. A gap of over a year stays a gap. */
 export function withMissed(days: Iterable<Day>): Day[] {
@@ -51,15 +60,20 @@ export function withMissed(days: Iterable<Day>): Day[] {
   return all;
 }
 
-/** "Tue 22 December", with the year if it isn't this one. */
-export function showDay(day: Day, now: Day): string {
-  const format = new Intl.DateTimeFormat("en-GB", {
+const formatFor = (year?: "numeric") =>
+  new Intl.DateTimeFormat("en-GB", {
     weekday: "short",
     day: "numeric",
     month: "long",
-    year: day.slice(0, 4) === now.slice(0, 4) ? undefined : "numeric",
+    year,
     timeZone: "UTC",
   });
+// Making one is slow, and a table can have thousands of dates.
+const [short, long] = [formatFor(), formatFor("numeric")];
+
+/** "Tue 22 December", with the year if it isn't this one. */
+export function showDay(day: Day, now: Day): string {
+  const format = day.slice(0, 4) === now.slice(0, 4) ? short : long;
   // Some browsers put a comma after the weekday, but only with a year.
   return format.format(Date.parse(day)).replace(",", "");
 }

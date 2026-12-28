@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   card,
+  chooseHome,
   comeBack,
   database,
   date,
@@ -132,6 +133,16 @@ test("suggests a break once, then not until they've had one and need another", a
   await expect(announced(page)).toContainText("Wed 15 April to Tue 28 April");
   await goTo(page, "home");
   await expect(suggestion).toContainText("That's 12 weeks");
+});
+
+test("stays at the breaks they chose for the main screen after turning one down", async ({
+  page,
+}) => {
+  await open(page, 84);
+  await chooseHome(page, ["weight", "breaks"]);
+  await page.reload();
+  await press(page, "No break for now");
+  await expect(card(page, "Breaks").getByRole("heading")).toBeFocused();
 });
 
 test("suggests the next break if the last one was only added after turning it down", async ({

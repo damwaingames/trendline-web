@@ -57,13 +57,23 @@ export function mean(values: readonly number[]): number {
   return (sum + lost) / values.length;
 }
 
-const format = (value: number, least: number, most: number) =>
-  new Intl.NumberFormat("en-GB", {
-    minimumFractionDigits: least,
-    maximumFractionDigits: most,
-  }).format(value);
+// Making one is slow, and a table can have thousands of numbers.
+const formats = new Map<string, Intl.NumberFormat>();
+function format(value: number, least: number, most: number): string {
+  const key = `${least} ${most}`;
+  let found = formats.get(key);
+  if (!found) {
+    found = new Intl.NumberFormat("en-GB", {
+      minimumFractionDigits: least,
+      maximumFractionDigits: most,
+    });
+    formats.set(key, found);
+  }
+  return found.format(value);
+}
 
-export const showNumber = (value: number, places = 0) => format(value, places, places);
+export const showNumber = (value: number, places = 0, most = places) =>
+  format(value, places, most);
 /** "78 to 112", or one number if both ends look the same. */
 export const showRange = (ends: number[], places = 0) =>
   [...new Set(ends.map((end) => showNumber(round(end, places), places)))].join(" to ");

@@ -4,6 +4,7 @@ import { inTitle, labelOf } from "./describe";
 import type { TrendDay } from "./model";
 import { round, showList, showNumber, sizeOf } from "./numbers";
 import {
+  type ChartName,
   type Days,
   GARMENTS,
   type Garment,
@@ -17,9 +18,12 @@ import { MEASURED_FOR, NO_SIZE, sizeOn } from "./sizes";
 type Values<Value> = { day: Day; value: Value }[];
 
 export interface Measured {
+  key: ChartName;
   name: string;
   values: Values<number>;
   places: number;
+  /** A chart covers at least this much, so small changes look small. */
+  least: number;
   unit: string;
   /** What to log or set if there aren't any. */
   needs: string;
@@ -68,9 +72,11 @@ function each<Value>(days: Days, value: (day: Logged) => Value | null): Values<V
 
 export const measuredLengths = (days: Days, settings: Settings): Measured[] =>
   LENGTHS.map((name) => ({
+    key: name,
     name: inTitle(labelOf(name)),
     values: each(days, (day) => ratio(day[name], sizeOf(name, settings))),
     places: 1,
+    least: 4 / sizeOf(name, settings),
     unit: ` ${settings.length_unit}`,
     needs: "",
   }));
@@ -89,23 +95,29 @@ export function measuredRatios(
   );
   return [
     {
+      key: "waist_to_hip",
       name: "Waist to hip",
       values: each(days, ({ waist_cm, hip_cm }) => ratio(waist_cm, hip_cm)),
       places: 2,
+      least: 0.04,
       unit: "",
       needs: "Needs both on one day",
     },
     {
+      key: "waist_to_height",
       name: "Waist to height",
       values: each(days, ({ waist_cm }) => ratio(waist_cm, height_cm)),
       places: 2,
+      least: 0.04,
       unit: "",
       needs: height_cm ? "Needs a waist" : needsHeight,
     },
     {
+      key: "bmi",
       name: "BMI",
       values: bmi,
       places: 1,
+      least: 1,
       unit: "",
       needs: height_cm ? "Needs a weigh-in" : needsHeight,
     },

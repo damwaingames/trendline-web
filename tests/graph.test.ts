@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { card, comeBack, date, type Entry, graph, on, setUp } from "./app";
+import { card, comeBack, date, type Entry, graph, marks, on, setUp } from "./app";
 
 /** 120 days of losing 0.05 kg a day from 90 kg, with a typo on day 100. */
 const days: Entry[] = Array.from({ length: 120 }, (_, day) => ({
@@ -15,7 +15,6 @@ test.beforeEach(async ({ page }) => {
 });
 
 const readout = (page: Page) => page.locator(".readout");
-const dots = (page: Page) => page.locator(".plot .dot");
 
 test("chooses a day by keyboard", async ({ page }) => {
   await expect(graph(page)).toHaveAttribute(
@@ -31,8 +30,8 @@ test("chooses a day by keyboard", async ({ page }) => {
     ["ArrowDown", "Mon 27 April"],
     ["PageUp", "Mon 4 May"],
     ["ArrowRight", "Mon 4 May"],
-    ["Home", "Tue 3 February"],
-    ["ArrowLeft", "Tue 3 February"],
+    ["Home", "Thu 5 February"],
+    ["ArrowLeft", "Thu 5 February"],
     ["End", "Mon 4 May"],
   ];
   for (const [key, day] of steps) {
@@ -46,7 +45,7 @@ test("chooses a day by keyboard", async ({ page }) => {
 // real range input.
 test("chooses a day when a screen reader changes the value", async ({ page }) => {
   await graph(page).fill("0");
-  await expect(readout(page)).toContainText("Tue 3 February");
+  await expect(readout(page)).toContainText("Thu 5 February");
   await page.getByRole("button", { name: "Everything" }).click();
   await graph(page).fill("119");
   await expect(readout(page)).toContainText("Mon 4 May");
@@ -61,7 +60,7 @@ test("chooses a day by pointing", async ({ page }) => {
   await page.mouse.click(box.x + box.width - 2, box.y + 50);
   await expect(readout(page)).toContainText("Mon 4 May");
   await page.mouse.move(box.x + 2, box.y + 60, { steps: 4 });
-  await expect(readout(page)).toContainText("Tue 3 February");
+  await expect(readout(page)).toContainText("Thu 5 February");
 });
 
 test.describe("with a touch screen", () => {
@@ -161,17 +160,17 @@ test("lets two fingers zoom in on it, without choosing a day", async ({
 test("opens on 3 months, and shows less or everything", async ({ page }) => {
   const button = (name: string) => page.getByRole("button", { name });
   await expect(button("3 months")).toHaveAttribute("aria-pressed", "true");
-  await expect(dots(page)).toHaveCount(90);
+  await expect.poll(() => marks(page, "dots")).toBe(88);
   await button("1 month").click();
-  await expect(dots(page)).toHaveCount(29);
+  await expect.poll(() => marks(page, "dots")).toBe(29);
   await expect(button("1 month")).toHaveAttribute("aria-pressed", "true");
   await expect(button("3 months")).toHaveAttribute("aria-pressed", "false");
   await button("Everything").click();
-  await expect(dots(page)).toHaveCount(119);
+  await expect.poll(() => marks(page, "dots")).toBe(119);
 });
 
 test("marks weigh-ins the trend left out by shape and in words", async ({ page }) => {
-  await expect(page.locator(".plot .cross")).toHaveCount(1);
+  expect(await marks(page, "cross")).toBe(1);
   await expect(page.locator(".key")).toContainText("Weigh-in left out of the trend");
   // A typo doesn't squash the rest.
   await expect(page.locator(".plot text").first()).toHaveText(/^8\d$/);
@@ -182,7 +181,7 @@ test("marks weigh-ins the trend left out by shape and in words", async ({ page }
 
   await page.getByRole("button", { name: "1 month" }).click();
   await comeBack(page, [{ ...days[100], weight_kg: 85 }]);
-  await expect(page.locator(".plot .cross")).toHaveCount(0);
+  await expect.poll(() => marks(page, "cross")).toBe(0);
   await expect(page.locator(".key")).not.toContainText("left out");
 });
 
@@ -195,7 +194,7 @@ test("has the same numbers as a table, in their unit", async ({ page }) => {
   await expect(card(page, "Trend weight")).toContainText(/18\d\.\d lb/);
   await page.getByText("Show as a table").click();
   const rows = page.getByRole("table").getByRole("row");
-  await expect(rows).toHaveCount(92);
+  await expect(rows).toHaveCount(90);
   await expect(rows.nth(1)).toHaveText(/^\s*Mon 4 May\s*18\d\.\d\s*185\.4\s*$/);
   await expect(rows.nth(2)).toHaveText(/^\s*Sun 3 May\s*18\d\.\d\s*$/);
   await expect(rows.nth(20)).toHaveText(
@@ -241,7 +240,7 @@ test("can be seen in light and dark", async ({ page }) => {
       return (
         [
           [".trend", "stroke"],
-          [".dot", "fill"],
+          [".dots", "stroke"],
           [".cross", "stroke"],
           ["text", "fill"],
         ] as const

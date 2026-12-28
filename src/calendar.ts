@@ -101,6 +101,12 @@ export function withDate(calendar: Calendar, date: Day, type: string | null): Ca
 export const breakBy = ({ breaks }: Calendar, day: Day) =>
   breaks.find(({ last }) => last >= day);
 
+/** Full weeks since the last break that's over, or null if there hasn't been one. */
+export function weeksSinceBreak({ breaks }: Calendar, day: Day): number | null {
+  const rest = breaks.findLast(({ last }) => last < day);
+  return rest ? Math.floor(daysBetween(rest.last, day) / 7) : null;
+}
+
 /**
  * What they're aiming for on a day, with a safe floor. A break is time at their TDEE,
  * whatever the goal.

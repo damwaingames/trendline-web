@@ -4,6 +4,7 @@ import type { Day } from "./days";
 import {
   type Calendar,
   type Changes,
+  type Chosen,
   type Days,
   isEmpty,
   isReplacedBy,
@@ -13,6 +14,7 @@ import {
   type Rename,
   type Settings,
   UNTOUCHED,
+  USUAL_HOME,
   type Week,
   withChange,
 } from "./records";
@@ -27,12 +29,13 @@ import {
 } from "./scales";
 
 const NAME = "trendline";
-const VERSION = 7;
+const VERSION = 8;
 // These are all kept in the settings store. The last two are about this browser, so they
 // aren't in backups.
 const SETTINGS = "settings";
 const CALENDAR = "calendar";
 const RENAMED = "renamed scales";
+const HOME = "home";
 const LAST_BACKUP = "last backup";
 const NO_INSTALL = "don't suggest installing";
 
@@ -51,8 +54,8 @@ function upgrade(database: IDBDatabase, saved: IDBTransaction, from: number) {
   if (from < 2) database.createObjectStore("weeks", { keyPath: "start" });
   // Days can have more in them from 3 on. What was saved before is right as it is, but an
   // older version would lose the rest, so this keeps those out.
-  // Before 6, there were no day types, and before 7 no scale had been renamed, so there's
-  // nothing to add for those.
+  // Before 6, there were no day types, before 7 no scale had been renamed, and before 8
+  // nobody could choose what's on the main screen, so there's nothing to add for those.
   // Before 4, measurements were only shown in cm. Before 5, there were no macros or goals,
   // and before 7 there were no sizes. This only adds the ones that aren't there.
   if (from < 7) {
@@ -148,6 +151,7 @@ export const readAll = (): Promise<Saved> =>
     const weeks: IDBRequest<Week[]> = stores.weeks.getAll();
     const calendar: IDBRequest<Calendar | undefined> = stores.settings.get(CALENDAR);
     const renamed: IDBRequest<Rename[] | undefined> = stores.settings.get(RENAMED);
+    const home: IDBRequest<Chosen | undefined> = stores.settings.get(HOME);
     const last: IDBRequest<Day | undefined> = stores.settings.get(LAST_BACKUP);
     const hidden: IDBRequest<true | undefined> = stores.settings.get(NO_INSTALL);
     return () => ({
@@ -156,14 +160,22 @@ export const readAll = (): Promise<Saved> =>
       weeks: weeks.result,
       calendar: calendar.result ?? NO_CALENDAR,
       renamed_scales: renamed.result ?? [],
+      home: home.result ?? USUAL_HOME,
       last_backup: last.result ?? null,
       suggest_install: !hidden.result,
     });
   });
 
 /** Everything they'd want kept, to notice if another tab changes it. */
-export const asText = ({ settings, days, weeks, calendar, renamed_scales }: Saved) =>
-  JSON.stringify([settings, [...days], weeks, calendar, renamed_scales]);
+export const asText = ({
+  settings,
+  days,
+  weeks,
+  calendar,
+  renamed_scales,
+  home,
+}: Saved) =>
+  JSON.stringify([settings, [...days], weeks, calendar, renamed_scales, home]);
 
 /** Changes only what's given, and removes any day that has nothing left. */
 function change(days: IDBObjectStore, changes: Changes) {
@@ -235,12 +247,16 @@ export const saveSettings = (settings: Settings, changes?: Changes): Promise<voi
  * `change` is given what's saved now, so two tabs can't undo what the other did. If it
  * throws, nothing's saved.
  */
-export const saveCalendar = (change: (calendar: Calendar) => Calendar): Promise<void> =>
-  transact("readwrite", (stores) => {
-    const old: IDBRequest<Calendar | undefined> = stores.settings.get(CALENDAR);
-    stores.once(old, (old = NO_CALENDAR) => stores.settings.put(change(old), CALENDAR));
-    return () => undefined;
-  });
+const saveChange =
+  <Value>(key: string, usual: Value) =>
+  (change: (value: Value) => Value): Promise<void> =>
+    transact("readwrite", (stores) => {
+      const old: IDBRequest<Value | undefined> = stores.settings.get(key);
+      stores.once(old, (old = usual) => stores.settings.put(change(old), key));
+      return () => undefined;
+    });
+export const saveCalendar = saveChange<Calendar>(CALENDAR, NO_CALENDAR);
+export const saveHome = saveChange<Chosen>(HOME, USUAL_HOME);
 
 export const saveWeek = (week: Week, today: Day): Promise<void> =>
   transact("readwrite", (stores) => {
@@ -274,6 +290,7 @@ export const replaceAll = (records: Records, made: Day): Promise<void> =>
     stores.settings.put(records.settings, SETTINGS);
     stores.settings.put(records.calendar, CALENDAR);
     stores.settings.put(records.renamed_scales, RENAMED);
+    stores.settings.put(records.home, HOME);
     stores.settings.put(made, LAST_BACKUP);
     for (const [date, logged] of records.days) stores.days.put({ ...logged, date });
     for (const week of records.weeks) stores.weeks.put(week);

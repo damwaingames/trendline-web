@@ -4,16 +4,21 @@ import Backup from "./Backup.svelte";
 import Body from "./Body.svelte";
 import { changeUnits, renameBoxes, type Typed } from "./boxes";
 import { hold } from "./busy";
+import Charts from "./Charts.svelte";
+import Choose from "./Choose.svelte";
+import type { Time } from "./charts";
 import Days from "./Days.svelte";
 import { today } from "./days";
 import EarlierWeek from "./EarlierWeek.svelte";
 import Home from "./Home.svelte";
+import { isExtra } from "./home";
 import Import from "./Import.svelte";
 import { wayToInstall } from "./install.svelte";
 import { loadModel, type Model } from "./model";
 import Past from "./Past.svelte";
 import Plan from "./Plan.svelte";
 import type { Confirming } from "./past";
+import type { ChartName } from "./records";
 import Setup from "./Setup.svelte";
 import { renamesSince } from "./scales";
 import { askToKeep, deletePlaceholder, readAll, type Saved } from "./storage";
@@ -30,6 +35,9 @@ let now = $state(today());
 let typed = $state<Typed>({});
 // Kept while the app is open, so they can check a date on another page and come back.
 let confirming = $state.raw<Confirming | null>(null);
+// The chart they last chose, and its time.
+let chart = $state<ChartName>();
+let time = $state<Time>("3 months");
 let hash = $state(location.hash);
 let heading: HTMLElement;
 
@@ -43,6 +51,8 @@ const TITLES = {
   past: "What trendline would have said",
   plan: "Day types and breaks",
   body: "Body",
+  charts: "Charts",
+  choose: "Main screen",
   week: "Work out a past week",
 };
 const way = $derived(wayToInstall());
@@ -58,8 +68,14 @@ const page = $derived.by(() => {
   if (hash === "#plan") return "plan";
   if (hash === "#week") return "week";
   if (hash === "#body") return "body";
+  if (hash === "#charts") return "charts";
+  if (hash === "#choose") return "choose";
   return hash === "#import" ? "import" : "home";
 });
+/** It opens on the first of those they've chosen, as in the terminal app. */
+const firstChart = $derived(
+  saved?.home.find((item): item is ChartName => !isExtra(item)) ?? "weight",
+);
 const latest_kg = $derived(
   [...(saved?.days ?? [])]
     .filter(([, { weight_kg }]) => weight_kg !== null)
@@ -138,7 +154,9 @@ start();
     page === "backup" ||
     page === "import" ||
     page === "plan" ||
-    page === "body"}
+    page === "body" ||
+    page === "charts" ||
+    page === "choose"}
     <a class="button quiet" href="#home">Back</a>
   {:else if page === "past" || page === "week"}
     <a class="button quiet" href="#days">Back</a>
@@ -205,6 +223,20 @@ start();
     <Plan {...saved} settings={saved.settings} {model} onchanged={refresh} />
   {:else if page === "body" && saved.settings}
     <Body {...saved} settings={saved.settings} {model} onchanged={refresh} />
+  {:else if page === "charts" && saved.settings}
+    <Charts
+      {...saved}
+      settings={saved.settings}
+      {model}
+      bind:name={() => chart ?? firstChart, (name) => (chart = name)}
+      bind:time
+    />
+  {:else if page === "choose" && saved.settings}
+    <Choose
+      home={saved.home}
+      supervised={saved.settings.plan.kind === "supervised"}
+      onchanged={refresh}
+    />
   {:else if page === "backup"}
     <Backup
       {saved}
@@ -241,6 +273,8 @@ start();
           <a class="button quiet" href="#plan">Day types and breaks</a>
         {/if}
         <a class="button quiet" href="#body">Body</a>
+        <a class="button quiet" href="#charts">Charts</a>
+        <a class="button quiet" href="#choose">Main screen</a>
         <a class="button quiet" href="#backup">Back up or restore</a>
         <a class="button quiet" href="#import">Import entries</a>
       </p>
