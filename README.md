@@ -138,40 +138,41 @@ It never asks again about a time they've said no to, or a break they've removed 
 - about anything that ended more than a year ago, as that can't change when a break is suggested
 - in the first three weeks without a first guess, as there's no TDEE to compare with
 
-It looks for 6 to 42 days when they ate more than in the four weeks on each side. On average, it has to be at least 60% of the way from what they usually ate up to their TDEE, and stand out from how much their food varies anyway. The weeks just before and after have to be clearly lower, so slowly raising calories doesn't count. If what they've logged ends before they go back to eating less, it can be up to 21 days.
+It looks for 6 to 42 days when they ate more than in the four weeks on each side. On average, it has to be at least 60% of the way from what they usually ate up to their TDEE, and stand out from how much their food varies anyway. At least half of the days have to be both logged and clearly higher, so a few big days with nothing logged between them don't count. The weeks just before and after have to be clearly lower, so slowly raising calories doesn't count. If what they've logged ends before they go back to eating less, it can be up to 21 days.
 
 `scripts/breaks.ts` measures this on made-up people. Run it with `node scripts/breaks.ts`. These are from 300 of each kind, none of them used to choose the rules. "Steady" people's food varies by about 80 to 300 kcal from day to day, and they weigh themselves on at least half of days. "Varied" people's food varies by 200 to 450 kcal, and they weigh themselves less often.
 
 | Had a break | Found, steady | Both ends within 3 days | Found, varied | Both ends within 3 days |
 |---|---|---|---|---|
-| 1 week | 57% | 97% | 22% | 95% |
-| 2 weeks | 82% | 91% | 50% | 81% |
-| 3 weeks | 88% | 93% | 62% | 70% |
-| 5 to 8 weeks | 39% | 91% | 28% | 73% |
-| 1 to 3 weeks, a bit under TDEE | 63% | 92% | 28% | 82% |
-| Two or three breaks | 82% | 94% | 48% | 80% |
-| Then lost weight at a different rate | 72% | 93% | 43% | 83% |
-| Food missing on 1 day in 4 | 70% | 92% | 40% | 78% |
-| A whole week missing beside it | 78% | 84% | 45% | 73% |
-| Still on it | 77% | 97% | 46% | 95% |
-| A holiday, eating more than their TDEE | 85% | 95% | 62% | 87% |
+| 1 week | 52% | 98% | 19% | 93% |
+| 2 weeks | 82% | 93% | 48% | 86% |
+| 3 weeks | 90% | 93% | 56% | 80% |
+| 5 to 8 weeks | 48% | 92% | 36% | 74% |
+| 1 to 3 weeks, a bit under TDEE | 56% | 93% | 23% | 75% |
+| Two or three breaks | 79% | 95% | 48% | 85% |
+| Then lost weight at a different rate | 74% | 92% | 37% | 86% |
+| Food missing on 1 day in 4 | 68% | 91% | 38% | 91% |
+| A whole week missing beside it | 85% | 89% | 48% | 78% |
+| Still on it | 82% | 98% | 52% | 91% |
+| A holiday, eating more than their TDEE | 85% | 96% | 62% | 85% |
 
-Between 0% and 5% of these people were also asked about a time that wasn't a break. It doesn't look for anything longer than six weeks, which is why it finds so few of the longest ones.
+Between 0% and 4% of these people were also asked about a time that wasn't a break. It doesn't look for anything longer than six weeks, which is why it finds so few of the longest ones.
 
 | Had no break | Asked, steady | Asked, varied |
 |---|---|---|
-| Some weeks looser than others | 7% | 6% |
-| A few big days | 6% | 8% |
+| A few big days | 9% | 10% |
+| Some weeks looser than others | 7% | 10% |
 | Slowly raises calories | 4% | 2% |
-| Slows down | 2% | 2% |
-| Eats the same all year | 2% | 0% |
-| Whole weeks missing | 1% | 2% |
+| Slows down, with no break | 1% | 3% |
+| Big weekends, some working weeks missing | 1% | 2% |
+| Eats the same all year | 2% | 1% |
 | Loses weight the whole time | 1% | 1% |
-| Finishes losing, then stays the same | 1% | 2% |
-| Big weekends every week | 1% | 1% |
-| Never cuts, slowly gains | 1% | 1% |
-| Illness | 0% | 2% |
-| Bulk between cuts | 0% | 0% |
+| Finishes losing, then stays the same | 0% | 2% |
+| Bulk between cuts | 0% | 1% |
+| Illness | 0% | 0% |
+| Big weekends every week | 0% | 0% |
+| Whole weeks missing | 0% | 0% |
+| Never cuts, slowly gains | 0% | 0% |
 
 The terminal app doesn't do any of this.
 

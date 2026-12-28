@@ -19,6 +19,8 @@ const RULES = {
   /** What they usually eat is from this many days on each side, if enough are logged. */
   beside: 28,
   least_logged: { before: 10, after: 7 },
+  /** How many of its days have to be logged and higher. A few big days can't be a break. */
+  least_more: 0.5,
   /** How far up from that to their TDEE they have to eat, on average. */
   share: 0.6,
   /** How far it has to stand out from how much their food varies anyway. */
@@ -26,7 +28,6 @@ const RULES = {
   /** How far up to their TDEE they can be in the week before it, and the week after. */
   most_beside: 0.3,
 };
-export type Rules = typeof RULES;
 
 const WEEK = 7;
 /** Makes the middle distance from the middle the same as one standard deviation. */
@@ -56,7 +57,6 @@ export function likelyBreaks(
   days: Days,
   trend: readonly TrendDay[],
   today: Day,
-  rules: Rules = RULES,
 ): Break[] {
   if (!trend.length) return [];
   const start = trend[0].date;
@@ -67,7 +67,7 @@ export function likelyBreaks(
   }
   for (let n = 0; n < food.length; n++) food[n] ??= null;
 
-  const { beside, least_logged } = rules;
+  const { beside, least_logged } = RULES;
   const before = food.map((_, n) =>
     usualIn(food.slice(Math.max(0, n - beside), n), least_logged.before),
   );
@@ -83,7 +83,7 @@ export function likelyBreaks(
     // Otherwise, it's only over once there's enough after it to tell.
     const is_unfinished = last === food.length - 1;
     if (!was || !(next || is_unfinished)) return null;
-    if (is_unfinished && length > rules.most_unfinished) return null;
+    if (is_unfinished && length > RULES.most_unfinished) return null;
 
     const usual = Math.max(was.kcal, next?.kcal ?? 0);
     // What's logged during it makes this more certain.
@@ -102,17 +102,19 @@ export function likelyBreaks(
     const mean = (places: number[]) =>
       places.reduce((sum, place) => sum + place, 0) / places.length;
     const during = placesIn(first, last);
-    const not_more = during.filter((place) => place <= 0.5).length;
-    if (length - not_more < rules.least_days) return null;
+    const more = during.filter((place) => place > 0.5).length;
+    const not_more = during.length - more;
+    if (length - not_more < RULES.least_days) return null;
+    if (more < RULES.least_more * length) return null;
     const share = mean(during);
-    if (share < rules.share) return null;
+    if (share < RULES.share) return null;
     const sd = Math.max(was.sd, next?.sd ?? 0);
-    if (share * gap * Math.sqrt(during.length) < rules.stands_out * sd) return null;
+    if (share * gap * Math.sqrt(during.length) < RULES.stands_out * sd) return null;
     for (const week of [
       placesIn(first - WEEK, first - 1),
       placesIn(last + 1, last + WEEK),
     ]) {
-      if (week.length && mean(week) > rules.most_beside) return null;
+      if (week.length && mean(week) > RULES.most_beside) return null;
     }
     return (share - 0.5) * during.length;
   }
@@ -120,8 +122,8 @@ export function likelyBreaks(
   const found: { first: number; last: number; score: number }[] = [];
   for (let first = 1; first < food.length; first++) {
     if (food[first] === null || !before[first]) continue;
-    const end = Math.min(food.length, first + rules.most_days);
-    for (let last = first + rules.least_days - 1; last < end; last++) {
+    const end = Math.min(food.length, first + RULES.most_days);
+    for (let last = first + RULES.least_days - 1; last < end; last++) {
       const score = food[last] === null ? null : scoreOf(first, last);
       if (score !== null) found.push({ first, last, score });
     }
@@ -173,19 +175,6 @@ interface Now {
   today: Day;
 }
 
-/** What to save once they've said which were breaks and which weren't. */
-export function answered(
-  { model, records, trend, today }: Now,
-  calendar: Calendar,
-  yes: readonly Break[],
-  no: readonly Break[],
-): Calendar {
-  const next = withAnswers(calendar, yes, no);
-  const due = nextSuggestion(model, { ...records, calendar: next }, trend, today);
-  // If one's due even so, it's the one they turned down before.
-  return due === today ? { ...next, turned_down: calendar.turned_down } : next;
-}
-
 /**
  * What saving these as breaks does, to say before they do. `if_so` is how they'd do it. It
  * only changes suggestions, as nothing before today changes a target.
@@ -211,13 +200,12 @@ export function whatChanges(
     says = `The main screen would next suggest a break on ${showDay(before.day, today)}.`;
   }
   if (!yes.length) return says;
-  const now = { model, records, trend, today };
-  const after = suggested(answered(now, records.calendar, yes, []));
-  let then = "that doesn't change when it next suggests a break";
-  if (after.weeks && after.weeks !== before.weeks) {
+  const after = suggested(withAnswers(records.calendar, yes, [], today));
+  let then = "that doesn't change when the app next suggests a break";
+  if (before.weeks && after.weeks && after.weeks !== before.weeks) {
     then = `it still does, but after ${after.weeks}`;
   } else if (after.day && after.day !== before.day) {
-    then = `the next one is on ${showDay(after.day, today)}, if you're still losing weight`;
+    then = `the app would next suggest a break on ${showDay(after.day, today)}, if you're still losing weight`;
   }
   return `${says} ${if_so}, ${then}. Your targets and TDEE stay the same.`.trim();
 }

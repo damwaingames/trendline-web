@@ -4,14 +4,14 @@
  *
  * node scripts/breaks.ts [people of each kind] [seed]
  *
- * Its rules were chosen on people from seeds 1 to 9. To try changing them, use one of
+ * Its rules were chosen on people from seeds 1 to 9 and 77. To try changing them, use one of
  * those, and only then check the result on a new one.
  */
 import { readFileSync } from "node:fs";
 import { createServer } from "vite";
 import type { Logged } from "../src/records";
 
-const [COUNT = 300, SEED = 2027] = process.argv.slice(2).map(Number);
+const [COUNT = 300, SEED = 2029] = process.argv.slice(2).map(Number);
 const FIRST = "2020-01-01";
 const KCAL_PER_KG = 7700;
 
@@ -135,6 +135,18 @@ const KINDS: Record<string, Plan> = {
         eats: (n) => ((n + starts) % 7 > 4 ? more - deficit : -deficit - more / 5),
       },
     ];
+  },
+  "big weekends, some working weeks missing": ({ whole, between, deficit }) => {
+    const more = between(600, 1800);
+    const [before, gap, after] = [whole(8, 20), whole(1, 3), whole(6, 16)];
+    return Array.from({ length: before + gap + after }, (_, week) => [
+      {
+        days: 5,
+        eats: () => -deficit - more / 5,
+        misses: Number(week >= before && week < before + gap),
+      },
+      { days: 2, eats: () => more - deficit },
+    ]).flat();
   },
   "bulk between cuts": ({ cut, whole, between }) => {
     const more = between(200, 600);

@@ -213,7 +213,13 @@ test("points to a likely break when it suggests one, and says what a yes changes
 
 const settings = { unit: "kg", length_unit: "cm", guess_kcal: null, ...untouched };
 /** What they ate on some days, if it wasn't a break. */
-type Case = { day?: number; more?: Record<number, number>; [changes: string]: unknown };
+type Case = {
+  day?: number;
+  more?: Record<number, number>;
+  /** The days they didn't log. */
+  missing?: number[];
+  [changes: string]: unknown;
+};
 const nobody: Record<string, Case> = {
   "on a supervised diet": {
     settings: { ...settings, plan: { kind: "supervised", kcal: 800 } },
@@ -230,6 +236,14 @@ const nobody: Record<string, Case> = {
   "after a few big days": {
     more: { 56: 4500, 57: 4500, 59: 4500, 61: 4500 },
   },
+  "with big weekends, who didn't log the week between two": {
+    more: Object.fromEntries(
+      Array.from({ length: 120 }, (_, day) => day)
+        .filter((day) => day % 7 > 4)
+        .map((day) => [day, 2400]),
+    ),
+    missing: [56, 57, 58, 59, 60],
+  },
   "who slowly ate more": {
     more: Object.fromEntries(
       Array.from({ length: 60 }, (_, n) => [60 + n, TDEE - 600 + n * 10]),
@@ -237,12 +251,16 @@ const nobody: Record<string, Case> = {
   },
   "who eats the same all year": { more: rest(0, 119) },
 };
-for (const [who, { day = 120, more = rest(56, 69), ...changes }] of Object.entries(
-  nobody,
-)) {
+for (const [
+  who,
+  { day = 120, more = rest(56, 69), missing = [], ...changes },
+] of Object.entries(nobody)) {
   test(`doesn't ask someone ${who}`, async ({ page }) => {
     await open(page, day, changes);
-    await bringIn(page, eating(120, more));
+    await bringIn(
+      page,
+      eating(120, more).filter((_, day) => !missing.includes(day)),
+    );
     await expect(question(page)).toBeHidden();
     await page.goto("/#plan");
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
@@ -303,21 +321,30 @@ for (const how of ["moved", "removed"]) {
   });
 }
 
-test("doesn't suggest one again that they turned down, if the break was long before", async ({
-  page,
-}) => {
-  await open(page, 160, {
-    days: eating(160, rest(56, 69)),
-    calendar: { ...noCalendar, turned_down: date(150) },
+for (const how of ["said yes to", "added"]) {
+  test(`doesn't suggest one again that they turned down, if they've ${how} one from long before`, async ({
+    page,
+  }) => {
+    await open(page, 160, {
+      days: eating(160, rest(56, 69)),
+      calendar: { ...noCalendar, turned_down: date(150) },
+    });
+    await expect(suggestion(page)).toBeHidden();
+    await page.goto("/#plan");
+    if (how === "added") {
+      await press(page, "Add a break");
+      await dialog(page).getByLabel("First day").fill(date(56));
+      await dialog(page).getByLabel("Last day").fill(date(69));
+      await press(page, "Save");
+    } else {
+      await press(page, "Yes");
+    }
+    await expect(page.getByText("Saved your break")).toBeVisible();
+    await page.goto("/#home");
+    await expect(card(page, "Trend weight")).toBeVisible();
+    await expect(suggestion(page)).toBeHidden();
   });
-  await expect(suggestion(page)).toBeHidden();
-  await page.goto("/#plan");
-  await press(page, "Yes");
-  await expect(page.getByText("Saved your break")).toBeFocused();
-  await page.goto("/#home");
-  await expect(card(page, "Trend weight")).toBeVisible();
-  await expect(suggestion(page)).toBeHidden();
-});
+}
 
 test("can be answered by keyboard, and says what was done", async ({
   page,

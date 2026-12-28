@@ -7,7 +7,7 @@ import {
   macrosFrom,
   withNewMacros,
 } from "./basis";
-import { breakBy, daysFrom, planOn } from "./calendar";
+import { BREAK_DUE, breakBy, daysFrom, planOn } from "./calendar";
 import { addDays, type Day, daysBetween } from "./days";
 import type { Model, TrendDay } from "./model";
 import { showKcal, showWeight } from "./numbers";
@@ -117,9 +117,6 @@ export function tryTrend(
     return null;
   }
 }
-
-/** How many weeks of losing weight come before the app suggests a break. */
-const BREAK_DUE = 12;
 
 /** The break they're on, the next one planned, or how long it's been if one's due. */
 export type BreakNews =

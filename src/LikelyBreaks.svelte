@@ -2,8 +2,9 @@
 import { tick } from "svelte";
 import BreakDialog from "./BreakDialog.svelte";
 import { hold } from "./busy";
+import { withAnswers } from "./calendar";
 import { addDays, daysBetween, showDay, today } from "./days";
-import { answered, breaksToAsk, whatChanges } from "./likely";
+import { breaksToAsk, whatChanges } from "./likely";
 import type { Model } from "./model";
 import { showCount, showList } from "./numbers";
 import type { Break, Records } from "./records";
@@ -65,7 +66,7 @@ async function save(isYes: (rest: Break) => boolean): Promise<string> {
   }
   const [yes, no] = [asking.filter(isYes), asking.filter((rest) => !isYes(rest))];
   try {
-    await saveCalendar((calendar) => answered(about, calendar, yes, no));
+    await saveCalendar((calendar) => withAnswers(calendar, yes, no, now));
   } catch (error) {
     return whyNotSaved(error, "Try again.", onchanged);
   }
@@ -88,9 +89,6 @@ function submit() {
   if (chosen.length) return answer(({ first }) => ticked.includes(first));
   problem = "Tick any that were breaks, or choose None of them.";
 }
-
-const saveOther = (likely: Break) => (next: Break) =>
-  saveCalendar((calendar) => answered(about, calendar, [next], [likely]));
 </script>
 
 {#if said.what && said.over === over}
@@ -112,11 +110,14 @@ const saveOther = (likely: Break) => (next: Break) =>
       A break is time spent eating about as much as you burn, instead of less. A holiday
       can count as one.
     </p>
+    {#if asking[0].last >= addDays(now, -RECENT)}
+      <p>
+        If you're still on {only ? "it" : "the first one"}, choose other dates and give
+        the last day.
+      </p>
+    {/if}
     {#if only}
       <p>{changes}</p>
-      {#if only.last >= addDays(now, -RECENT)}
-        <p>If you're still on it, choose other dates and give the last day.</p>
-      {/if}
       <div class="buttons">
         <button type="button" onclick={() => answer(() => true)}>Yes</button>
         <button type="button" class="quiet" onclick={() => (changing = only)}>
@@ -175,7 +176,6 @@ const saveOther = (likely: Break) => (next: Break) =>
   <BreakDialog
     rest={null}
     likely={changing}
-    save={saveOther(changing)}
     calendar={records.calendar}
     {onchanged}
     onclose={(done) => {

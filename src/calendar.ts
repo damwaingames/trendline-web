@@ -122,18 +122,20 @@ export function planOn(calendar: Calendar, plan: OwnPlan, day: Day): OwnPlan {
     : { ...plan, floor_kcal };
 }
 
+/** How many weeks of losing weight come before the app suggests a break. */
+export const BREAK_DUE = 12;
+
 /** Any other break that this one shares a day with. `old` is the one it replaces. */
-export const overlapping = (
-  { breaks }: Calendar,
-  { first, last }: Break,
-  old: Break | null,
-) =>
-  breaks.find(
-    (other) => other.first !== old?.first && other.first <= last && first <= other.last,
-  );
+export const overlapping = ({ breaks }: Calendar, next: Break, old: Break | null) =>
+  breaks.find((other) => other.first !== old?.first && isShared(other, next));
 
 /** Adds a break, or changes `old`. Core refuses any that overlap, so this does too. */
-export function withBreak(calendar: Calendar, next: Break, old: Break | null) {
+export function withBreak(
+  calendar: Calendar,
+  next: Break,
+  old: Break | null,
+  today: Day,
+): Calendar {
   if (next.last < next.first) throw new Error("It ends before it starts");
   if (overlapping(calendar, next, old)) {
     throw new Refused(
@@ -144,8 +146,14 @@ export function withBreak(calendar: Calendar, next: Break, old: Break | null) {
   // It wasn't one then if they've moved it, so there's no need to ask about that time.
   if (old && !isShared(next, old)) calendar = withoutAsking(calendar, [old]);
   const breaks = [...others, next].sort((a, b) => (a.first < b.first ? -1 : 1));
-  // They've had or planned the one that was suggested, so the next can be too.
-  return { ...calendar, breaks, turned_down: old && calendar.turned_down };
+  // They've had or planned the one that was suggested, so the next can be too. After one
+  // from long before, another would be due by now, and it's the one they turned down.
+  const is_old = daysBetween(next.last, today) >= 7 * BREAK_DUE;
+  return {
+    ...calendar,
+    breaks,
+    turned_down: old || is_old ? calendar.turned_down : null,
+  };
 }
 
 export const withoutBreak = (calendar: Calendar, rest: Break): Calendar => ({
@@ -175,9 +183,10 @@ export const withAnswers = (
   calendar: Calendar,
   yes: readonly Break[],
   no: readonly Break[],
+  today: Day,
 ): Calendar =>
   withoutAsking(
-    yes.reduce((all, rest) => withBreak(all, rest, null), calendar),
+    yes.reduce((all, rest) => withBreak(all, rest, null, today), calendar),
     no,
   );
 

@@ -1,6 +1,6 @@
 <script lang="ts">
 import ChangeDialog, { type Change } from "./ChangeDialog.svelte";
-import { overlapping, withBreak, withoutBreak } from "./calendar";
+import { overlapping, withBreak, withoutAsking, withoutBreak } from "./calendar";
 import { addDays, type Day, FIRST_DAY, isDay, LAST_DAY, showDay, today } from "./days";
 import Field from "./Field.svelte";
 import type { Break, Calendar } from "./records";
@@ -9,22 +9,13 @@ import { saveCalendar } from "./storage";
 type Props = {
   /** The one to change, or null to add one. */
   rest: Break | null;
-  /** The dates to start with for a new one. */
+  /** The dates it asked about, if they're choosing others. It won't ask about them again. */
   likely?: Break;
-  /** Adds a new one, or changes `rest`. */
-  save?: (next: Break) => Promise<void>;
   calendar: Calendar;
   onchanged: () => Promise<void>;
   onclose: (done: string) => void;
 };
-let {
-  rest,
-  likely,
-  save = (next) => saveCalendar((calendar) => withBreak(calendar, next, old)),
-  calendar,
-  onchanged,
-  onclose,
-}: Props = $props();
+let { rest, likely, calendar, onchanged, onclose }: Props = $props();
 const now = today();
 const USUAL_DAYS = 14;
 
@@ -57,7 +48,15 @@ function read(): Change | null {
     return null;
   }
   return {
-    save: () => save(next),
+    save: () =>
+      saveCalendar((calendar) =>
+        withBreak(
+          likely ? withoutAsking(calendar, [likely]) : calendar,
+          next,
+          old,
+          now,
+        ),
+      ),
     says: `Saved your break from ${show(next)}.`,
   };
 }
