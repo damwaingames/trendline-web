@@ -29,49 +29,6 @@ jobs:
           git fetch --no-tags --unshallow --filter=tree:0 origin main:refs/remotes/origin/main
           node scripts/check-version.ts
 
-  # Temporary: to find out why this fails here and nowhere else.
-  old-tab:
-    strategy:
-      fail-fast: false
-      matrix:
-        code: [this branch, closes on leaving, main at other delays, from the real 0.8.0]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # Has the browsers and their packages, so a slow Ubuntu server can't stop a deploy. The
-    # digest is what's used, and scripts/check-image.ts checks the version beside it.
-    container:
-      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
-      options: --ipc=host --init
-    env:
-      # Firefox only starts if the user it runs as owns this.
-      HOME: /root
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-        with:
-          runtime: node@26
-          require-lockfile: true
-      - run: |
-          git config --global --add safe.directory "$PWD"
-          git fetch --depth 1 origin 9531d993281b600e868f4e8a05802403c4442d87
-      - if: matrix.code == 'main at other delays'
-        run: |
-          git checkout FETCH_HEAD -- src tests offline public index.html vite.config.ts package.json
-          echo "SWEEP=1" >> "$GITHUB_ENV"
-      - if: matrix.code == 'from the real 0.8.0'
-        run: |
-          mkdir /tmp/old && git archive FETCH_HEAD | tar -x -C /tmp/old
-          ln -s "$PWD/node_modules" /tmp/old/node_modules
-          (cd /tmp/old && node_modules/.bin/vite build && grep -rlE "0\.8\.0" dist/assets)
-          echo "OLD=/tmp/old/dist" >> "$GITHUB_ENV"
-      - if: matrix.code == 'closes on leaving'
-        run: |
-          sed -i 's|^    const database = await open();|&\n    addEventListener("pagehide", () => database.close());|' src/storage.ts
-          grep -n -A1 "await open()" src/storage.ts
-      - run: pnpm vite build && pnpm playwright test tests/zz-old-tab --project firefox --workers 2
-        env:
-          TIMES: 160
-
   browsers:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -91,11 +48,12 @@ jobs:
           require-lockfile: true
       - run: pnpm test
       # What each page looked like. All the data in the tests is made up.
-      - if: failure()
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: test-results
+          if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/main'

@@ -508,6 +508,8 @@ test("says what to do in an old tab from before there were updates", async ({
   live.deploy("upgraded");
   const other = await context.newPage();
   await other.goto(live.url);
+  // Firefox can take 15 seconds to open it if it's reloaded while it's still opening.
+  await expect(card(other, "Log")).toBeVisible();
   // The browser can keep the page itself for ten minutes, unless it's reloaded.
   await other.reload();
   await shows(other, "upgraded");

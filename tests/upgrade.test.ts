@@ -189,6 +189,10 @@ test("waits for an old tab that's using the database, which then can't write to 
   await updated.clock.setFixedTime(on(30));
   await updated.goto("/");
   await expect(updated.getByText("Opening…")).toBeVisible();
+  // It only explains the wait if it's a long one. In Firefox it can be 15 seconds.
+  const announced = updated.getByRole("status").filter({ hasText: /\S/ });
+  await expect(announced).toHaveCount(0);
+  await expect(announced).toBeVisible();
   await page.evaluate(() =>
     (window as unknown as { database: IDBDatabase }).database.close(),
   );
