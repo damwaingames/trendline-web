@@ -34,8 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [this branch, main before it]
-        half: [1, 2]
+        code: [this branch, closes on leaving, main at other delays, from the real 0.8.0]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Has the browsers and their packages, so a slow Ubuntu server can't stop a deploy. The
@@ -52,15 +51,26 @@ jobs:
         with:
           runtime: node@26
           require-lockfile: true
-      - if: matrix.code == 'main before it'
-        run: |
+      - run: |
           git config --global --add safe.directory "$PWD"
           git fetch --depth 1 origin 9531d993281b600e868f4e8a05802403c4442d87
+      - if: matrix.code == 'main at other delays'
+        run: |
           git checkout FETCH_HEAD -- src tests offline public index.html vite.config.ts package.json
-          grep -n "const VERSION" src/storage.ts
+          echo "SWEEP=1" >> "$GITHUB_ENV"
+      - if: matrix.code == 'from the real 0.8.0'
+        run: |
+          mkdir /tmp/old && git archive FETCH_HEAD | tar -x -C /tmp/old
+          ln -s "$PWD/node_modules" /tmp/old/node_modules
+          (cd /tmp/old && node_modules/.bin/vite build && grep -rlE "0\.8\.0" dist/assets)
+          echo "OLD=/tmp/old/dist" >> "$GITHUB_ENV"
+      - if: matrix.code == 'closes on leaving'
+        run: |
+          sed -i 's|^    const database = await open();|&\n    addEventListener("pagehide", () => database.close());|' src/storage.ts
+          grep -n -A1 "await open()" src/storage.ts
       - run: pnpm vite build && pnpm playwright test tests/zz-old-tab --project firefox --workers 2
         env:
-          TIMES: 80
+          TIMES: 160
 
   browsers:
     runs-on: ubuntu-latest
