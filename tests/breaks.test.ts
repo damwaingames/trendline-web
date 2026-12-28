@@ -211,7 +211,9 @@ test("points to a likely break when it suggests one, and says what a yes changes
 });
 
 const settings = { unit: "kg", length_unit: "cm", guess_kcal: null, ...untouched };
-const nobody: Record<string, { day?: number; [changes: string]: unknown }> = {
+/** What they ate on some days, if it wasn't a break. */
+type Case = { day?: number; more?: Record<number, number>; [changes: string]: unknown };
+const nobody: Record<string, Case> = {
   "on a supervised diet": {
     settings: { ...settings, plan: { kind: "supervised", kcal: 800 } },
   },
@@ -224,11 +226,20 @@ const nobody: Record<string, { day?: number; [changes: string]: unknown }> = {
   },
   "who had a target to stay the same then": { weeks: [week(56, 2500, "stay")] },
   "about more than a year ago": { day: 440 },
+  "after a few big days": { more: rest(56, 58, 4500) },
+  "who slowly ate more": {
+    more: Object.fromEntries(
+      Array.from({ length: 60 }, (_, n) => [60 + n, TDEE - 600 + n * 10]),
+    ),
+  },
+  "who eats the same all year": { more: rest(0, 119) },
 };
-for (const [who, { day = 120, ...changes }] of Object.entries(nobody)) {
+for (const [who, { day = 120, more = rest(56, 69), ...changes }] of Object.entries(
+  nobody,
+)) {
   test(`doesn't ask someone ${who}`, async ({ page }) => {
     await open(page, day, changes);
-    await bringIn(page, eating(120, rest(56, 69)));
+    await bringIn(page, eating(120, more));
     await expect(question(page)).toBeHidden();
     await page.goto("/#plan");
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
@@ -268,19 +279,26 @@ test("only answers what they can see, if another tab changes something first", a
   expect(await breaks(page)).toEqual(saved);
 });
 
-test("doesn't ask about a break they've removed or moved", async ({ page }) => {
-  await open(page, 120, { days: eating(120, rest(56, 69)) });
-  await page.goto("/#plan");
-  await press(page, "Yes");
-  const row = page.getByRole("button", { name: /^Mon 2 March to/ });
-  await row.click();
-  await dialog(page).getByLabel("First day").fill(date(20));
-  await dialog(page).getByLabel("Last day").fill(date(30));
-  await press(page, "Save");
-  await expect(page.getByText("Saved your break from Sun 25 January")).toBeVisible();
-  await expect(question(page)).toBeHidden();
-  await expect(page.getByText("Saved your break from Mon 2 March")).toBeHidden();
-});
+for (const how of ["moved", "removed"]) {
+  test(`doesn't ask about a break they've ${how}`, async ({ page }) => {
+    await open(page, 120, { days: eating(120, rest(56, 69)) });
+    await page.goto("/#plan");
+    await press(page, "Yes");
+    await page.getByRole("button", { name: /^Mon 2 March to/ }).click();
+    if (how === "moved") {
+      await dialog(page).getByLabel("First day").fill(date(20));
+      await dialog(page).getByLabel("Last day").fill(date(30));
+      await press(page, "Save");
+    } else {
+      await press(page, "Remove");
+      await press(page, "Remove");
+    }
+    await expect(dialog(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Mon 2 March to/ })).toBeHidden();
+    await expect(question(page)).toBeHidden();
+    await expect(page.getByText("Saved your break from Mon 2 March")).toBeHidden();
+  });
+}
 
 test("doesn't suggest one again that they turned down, if the break was long before", async ({
   page,
