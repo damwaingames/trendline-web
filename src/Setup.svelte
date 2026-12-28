@@ -142,92 +142,97 @@ async function submit(event: SubmitEvent) {
   }}
   novalidate
 >
-  <Choices
-    label="Unit for weight"
-    inline
-    options={[
-      { value: "kg", label: "kg" },
-      { value: "lb", label: "lb" },
-    ]}
-    bind:value={() => unit, (unit) => changeUnits({ unit })}
-  />
-  {#if old}
+  <div>
     <Choices
-      label="Unit for measurements"
+      label="Unit for weight"
       inline
       options={[
-        { value: "cm", label: "cm" },
-        { value: "in", label: "in" },
+        { value: "kg", label: "kg" },
+        { value: "lb", label: "lb" },
       ]}
-      bind:value={() => length_unit, (length_unit) => changeUnits({ length_unit })}
+      bind:value={() => unit, (unit) => changeUnits({ unit })}
     />
-  {:else}
+    {#if old}
+      <Choices
+        label="Unit for measurements"
+        inline
+        options={[
+          { value: "cm", label: "cm" },
+          { value: "in", label: "in" },
+        ]}
+        bind:value={() => length_unit, (length_unit) => changeUnits({ length_unit })}
+      />
+    {:else}
+      <Field
+        label="Weight today"
+        suffix={unit}
+        bind:problem={problems.weight}
+        bind:value={weight}
+      />
+    {/if}
+
+    {#if !supervised}
+      <AimFields bind:typed bind:problems {kg} {unit} />
+    {/if}
+  </div>
+
+  <div>
     <Field
-      label="Weight today"
-      suffix={unit}
-      bind:problem={problems.weight}
-      bind:value={weight}
-    />
-  {/if}
-
-  {#if !supervised}
-    <AimFields bind:typed bind:problems {kg} {unit} />
-  {/if}
-
-  <Field
-    label="Roughly what you burn a day (optional)"
-    suffix="kcal"
-    whole
-    hint={supervised
-      ? "Only a first guess, which what you log replaces."
-      : "Only a first guess, which what you log replaces. If you leave it blank, targets start after three weeks of logging weight and food."}
-    bind:problem={problems.guess}
-    bind:value={guess}
-  />
-
-  {#if supervised}
-    <Field
-      label="Daily target from your care team"
+      label="Roughly what you burn a day (optional)"
       suffix="kcal"
       whole
-      hint="The app won't set any targets of its own."
-      bind:problem={problems.target}
-      bind:value={target}
+      hint={supervised
+        ? "Only a first guess, which what you log replaces."
+        : "Only a first guess, which what you log replaces. If you leave it blank, targets start after three weeks of logging weight and food."}
+      bind:problem={problems.guess}
+      bind:value={guess}
     />
-  {:else}
-    <Field
-      label="Calorie floor"
-      suffix="kcal"
-      whole
-      hint="Targets never go below this. It can't be under {showKcal(
-        LOWEST_FLOOR,
-      )}, because diets lower than that need specialist support."
-      bind:problem={problems.floor}
-      bind:value={typed.floor}
-    />
-  {/if}
-  <label class="tick">
-    <input type="checkbox" bind:checked={supervised}>
-    <span>I'm on a diet this low with medical supervision.</span>
-  </label>
 
-  {#if old && !supervised}
-    <ExtraFields
-      bind:typed={extras}
-      bind:problems={extraProblems}
-      units={{ unit, length_unit }}
-    />
-  {/if}
+    {#if supervised}
+      <Field
+        label="Daily target from your care team"
+        suffix="kcal"
+        whole
+        hint="The app won't set any targets of its own."
+        bind:problem={problems.target}
+        bind:value={target}
+      />
+    {:else}
+      <Field
+        label="Calorie floor"
+        suffix="kcal"
+        whole
+        hint="Targets never go below this. It can't be under {showKcal(
+          LOWEST_FLOOR,
+        )}, because diets lower than that need specialist support."
+        bind:problem={problems.floor}
+        bind:value={typed.floor}
+      />
+    {/if}
+    <label class="tick">
+      <input type="checkbox" bind:checked={supervised}>
+      <span>I'm on a diet this low with medical supervision.</span>
+    </label>
+  </div>
 
   {#if old}
-    <BodyFields
-      bind:typed={extras}
-      bind:problems={extraProblems}
-      units={{ unit, length_unit }}
-    />
+    <div class="more-parts">
+      {#if !supervised}
+        <ExtraFields
+          bind:typed={extras}
+          bind:problems={extraProblems}
+          units={{ unit, length_unit }}
+        />
+      {/if}
+      <BodyFields
+        bind:typed={extras}
+        bind:problems={extraProblems}
+        units={{ unit, length_unit }}
+      />
+    </div>
   {/if}
 
-  <div class="buttons">
+  <div class="buttons ends">
     <button type="submit">{old ? "Save" : "Start"}</button>
     {#if old}
       <a class="button quiet" href="#home">Cancel</a>

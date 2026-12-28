@@ -1,5 +1,17 @@
 import { expect, type Page, test } from "@playwright/test";
-import { begin, card, chooseHome, comeBack, database, date, graph, on } from "./app";
+import {
+  begin,
+  card,
+  chooseHome,
+  comeBack,
+  database,
+  date,
+  graph,
+  hold,
+  isHeld,
+  on,
+  slowDatabase,
+} from "./app";
 
 const days = Array.from({ length: 41 }, (_, day) => ({
   date: date(day),
@@ -79,6 +91,43 @@ test("can be done with a keyboard, and says what happened", async ({
   await page.keyboard.press("Enter");
   await expect(status).toHaveText("Added Trend weight. It's 2 of 2.");
   expect((await database(page)).home).toEqual(["kcal", "weight"]);
+});
+
+test("does everything they press while something's still saving", async ({ page }) => {
+  await page.clock.setFixedTime(on(40));
+  await slowDatabase(page);
+  await begin(page, days);
+  await chooseHome(page, ["weight", "kcal", "waist_cm"]);
+  await page.goto("/#choose");
+  await page.reload();
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const status = page.getByRole("status").filter({ hasText: /./ });
+  await hold(page, "readwrite");
+  await button("Move Waist up").click();
+  await isHeld(page, "readwrite");
+  await button("Move Waist up").click();
+  await hold(page);
+  await expect(status).toHaveText("Moved Waist up. It's 1 of 3.");
+  await expect(button("Move Waist down")).toBeFocused();
+  expect((await database(page)).home).toEqual(["waist_cm", "weight", "kcal"]);
+});
+
+test("only adds one thing if they press Add twice", async ({ page }) => {
+  await page.clock.setFixedTime(on(40));
+  await slowDatabase(page);
+  await begin(page, days);
+  await page.goto("/#choose");
+  const button = page.getByRole("button", { name: "Add", exact: true });
+  await hold(page, "readwrite");
+  await button.click();
+  await isHeld(page, "readwrite");
+  await button.click();
+  await hold(page);
+  await expect(chosen(page).getByRole("listitem")).toHaveCount(2);
+  await button.dblclick();
+  await expect(chosen(page).getByRole("listitem")).toHaveCount(3);
+  await page.reload();
+  await expect(chosen(page).getByRole("listitem")).toHaveCount(3);
 });
 
 test("keeps what another tab chose", async ({ page }) => {

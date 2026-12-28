@@ -36,6 +36,8 @@ export interface Missing {
 }
 export interface Row {
   name: string;
+  /** Its chart, if it has one. */
+  key?: ChartName;
   latest: string;
   day: string;
   /** How it's changed since the time before, and since the first time. */
@@ -130,13 +132,14 @@ const earlier = <Value>(values: Values<Value>): Values<Value> =>
 
 /** What to show for the latest, and for the ones before. */
 export function rowFor(
-  { name, values, places, unit, needs }: Measured,
+  { key, name, values, places, unit, needs }: Measured,
   now: Day,
 ): Row | Missing {
   const latest = values.at(-1);
   if (!latest) return { name, needs };
   const show = (value: number) => showNumber(round(value, places), places);
   return {
+    key,
     name,
     latest: show(latest.value) + unit,
     day: showDay(latest.day, now),

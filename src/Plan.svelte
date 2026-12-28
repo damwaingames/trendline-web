@@ -84,7 +84,7 @@ async function closed(done: string) {
     </p>
   {/if}
   {#if accepted || calendar.day_types.length}
-    <ul class="days">
+    <ul class="days seven">
       {#each week as { date, type, kcal } (date)}
         <li>
           {#if calendar.day_types.length}

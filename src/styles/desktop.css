@@ -772,4 +772,152 @@ nav,
     margin-bottom: 0.25rem;
     font-size: 0.9375rem;
   }
+
+  .scroll .needs {
+    color: var(--muted);
+    text-align: left;
+  }
+
+  .scroll th button:hover {
+    text-decoration: underline;
+  }
+
+  /* Pages with more than one card, side by side. */
+  main:is(
+    [data-page="body"],
+    [data-page="plan"],
+    [data-page="backup"],
+    [data-page="week"],
+    [data-page="past"]
+  ) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    place-content: start stretch;
+    align-items: start;
+    gap: 1rem;
+  }
+
+  main:is([data-page="week"], [data-page="past"]) > p {
+    grid-column: 1 / -1;
+    max-width: 60rem;
+    margin: 0;
+  }
+
+  main[data-page] > .card {
+    margin: 0;
+  }
+
+  main > .card:has(> .scroll),
+  main[data-page="plan"] > .card:first-child {
+    grid-column: 1 / -1;
+  }
+
+  /* This week, as a column for each day. */
+  .seven {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .seven li {
+    margin: 0;
+  }
+
+  .seven :is(button, .row) {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: start;
+    justify-content: start;
+    height: 100%;
+    padding: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+  }
+
+  .seven button:hover {
+    border-color: var(--plum);
+  }
+
+  .seven span {
+    flex: none;
+    text-align: left;
+  }
+
+  /* Settings and setup, with a column for each part. */
+  main:is([data-page="settings"], [data-page="setup"]) > form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+    align-items: start;
+    gap: 0 2.5rem;
+  }
+
+  .more-parts {
+    display: contents;
+  }
+
+  .more-parts > details {
+    margin: 0 0 1rem;
+  }
+
+  form.card > :is(.ends, .status) {
+    grid-column: 1 / -1;
+    justify-content: start;
+  }
+
+  /* It's a long form, so this stays in reach. */
+  [data-page="settings"] .ends {
+    position: sticky;
+    bottom: 0;
+    padding-block: 0.75rem;
+    border-top: 1px solid var(--line);
+    background: var(--card);
+  }
+
+  main[data-page="settings"] > .card + .card {
+    margin-top: 1rem;
+  }
+
+  /* There's no menu before they've set up. */
+  #app:not(:has(> nav)) > * {
+    max-width: 52rem;
+    margin-inline: auto;
+  }
+
+  #app:not(:has(> nav)) {
+    padding-top: 1.25rem;
+  }
+
+  #app:not(:has(> nav)) main {
+    display: block;
+  }
+
+  /* Instructions beside what they're for. */
+  [data-page="import"] > .card {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 2.5rem;
+  }
+
+  [data-page="choose"] > .card {
+    max-width: 60rem;
+  }
+
+  .chosen {
+    counter-reset: place;
+  }
+
+  .chosen li {
+    display: flex;
+    align-items: center;
+    counter-increment: place;
+  }
+
+  .chosen li::before {
+    content: counter(place) ".";
+    width: 2rem;
+  }
+
+  .chosen .buttons {
+    margin: 0 0 0 auto;
+  }
 }

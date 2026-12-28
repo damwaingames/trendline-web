@@ -29,11 +29,16 @@ const adding = $derived(
 let status = $state("");
 let list: HTMLElement;
 let heading: HTMLElement;
-let busy = false;
+let last = Promise.resolve();
 
-async function save(change: (home: Chosen) => Chosen, says: () => string) {
-  if (busy) return;
-  busy = true;
+/** Each waits for the one before, so none of what they press is lost. */
+function save(change: (home: Chosen) => Chosen, says: () => string): Promise<void> {
+  const turn = last.then(() => saveNow(change, says));
+  last = turn.catch(() => undefined);
+  return turn;
+}
+
+async function saveNow(change: (home: Chosen) => Chosen, says: () => string) {
   status = "";
   try {
     await saveHome(change);
@@ -42,7 +47,6 @@ async function save(change: (home: Chosen) => Chosen, says: () => string) {
   } catch (error) {
     status = await whyNotSaved(error, "Try again.", onchanged);
   }
-  busy = false;
   await tick();
 }
 
@@ -143,7 +147,10 @@ const buttonsFor = (item: HomeItem) => [
           </select>
         </div>
       </div>
-      <button type="button" onclick={() => add(adding)}>Add</button>
+      <!-- A double click would add the next thing too, as that's picked by then. -->
+      <button type="button" onclick={({ detail }) => detail < 2 && add(adding)}>
+        Add
+      </button>
     </div>
   {/if}
 </section>

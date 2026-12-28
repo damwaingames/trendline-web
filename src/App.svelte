@@ -187,7 +187,7 @@ start();
   </p>
 </aside>
 
-<main>
+<main data-page={page}>
   {#if unsaved || unloaded}
     <p role="alert">{unsaved || unloaded}</p>
   {:else if !saved || !model}
@@ -237,7 +237,13 @@ start();
   {:else if page === "plan" && saved.settings}
     <Plan {...saved} settings={saved.settings} {model} onchanged={refresh} />
   {:else if page === "body" && saved.settings}
-    <Body {...saved} settings={saved.settings} {model} onchanged={refresh} />
+    <Body
+      {...saved}
+      settings={saved.settings}
+      {model}
+      onchanged={refresh}
+      onchart={openChart}
+    />
   {:else if page === "charts" && saved.settings}
     <Charts
       {...saved}
@@ -286,10 +292,10 @@ start();
       <Shortcuts on={saved.shortcuts} onchanged={refresh} />
       <p class="buttons">
         {#if saved.settings?.plan.kind === "own"}
-          <a class="button quiet" href="#plan">Day types and breaks</a>
+          <a class="button quiet narrow" href="#plan">Day types and breaks</a>
         {/if}
-        <a class="button quiet" href="#body">Body</a>
-        <a class="button quiet" href="#charts">Charts</a>
+        <a class="button quiet narrow" href="#body">Body</a>
+        <a class="button quiet narrow" href="#charts">Charts</a>
         <a class="button quiet" href="#choose">Main screen</a>
         <a class="button quiet" href="#backup">Back up or restore</a>
         <a class="button quiet" href="#import">Import entries</a>

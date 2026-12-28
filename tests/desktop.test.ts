@@ -271,3 +271,41 @@ test("lists every chart beside the one they chose, with its latest number", asyn
   const facts = card(page, "Trend weight").getByRole("term");
   await expect(facts).toHaveText(["Change over this time", "Highest", "Lowest"]);
 });
+
+test("has measurements in a table, which opens the chart of one", async ({ page }) => {
+  const sizes = [92, 90.5, 91].map((waist_cm, n) => ({
+    ...{ date: date(n - 2), weight_kg: 80, kcal: 2100, hip_cm: 100 },
+    waist_cm,
+  }));
+  await begin(page, sizes);
+  await page.goto("/#body");
+  const table = page.getByRole("table", { name: "Measurements" });
+  const waist = table.getByRole("row", { name: /^Waist/ });
+  await expect(waist.getByRole("cell")).toHaveText([
+    "91.0 cm",
+    "Mon 5 January",
+    /^Up 0\.5 since/,
+    /^Down 1\.0 since/,
+  ]);
+  await waist.getByRole("button").press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Charts");
+  await expect(card(page, "Hip").locator(".figure")).toHaveText("100.0 cm");
+});
+
+test("keeps what's typed on the main screen and in settings when the window changes size", async ({
+  page,
+}) => {
+  await begin(page, entries(3));
+  await weight(page).fill("79.5");
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(weight(page)).toHaveValue("79.5");
+  await expect(weight(page)).toBeFocused();
+  await page.goto("/#settings");
+  await page.getByText("Goal weight, BMI or body fat").click();
+  await page.getByLabel("Goal weight", { exact: true }).fill("70");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByLabel("Goal weight", { exact: true })).toHaveValue("70");
+  await menu(page).getByRole("link", { name: "Home" }).click();
+  await expect(weight(page)).toHaveValue("79.5");
+});

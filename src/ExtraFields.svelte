@@ -2,17 +2,20 @@
 import type { ExtraBox, ExtraProblems, TypedExtras } from "./extras";
 import Field from "./Field.svelte";
 import type { Units } from "./records";
+import { wide } from "./wide";
 
 type Props = { typed: TypedExtras; problems: ExtraProblems; units: Units };
 let { typed = $bindable(), problems = $bindable(), units }: Props = $props();
 const id = $props.id();
+/** With room for it, there's no need to open it first. */
+const isOpen = wide.current;
 </script>
 
 {#snippet field(box: ExtraBox, label: string, suffix?: string, hint?: string)}
   <Field {label} {suffix} {hint} bind:problem={problems[box]} bind:value={typed[box]} />
 {/snippet}
 
-<details class="groups">
+<details class="groups" open={isOpen}>
   <summary>Goal weight, BMI or body fat</summary>
   <p>
     Any of these shows on the main screen as a weight. They don't change your calories.
@@ -37,7 +40,7 @@ const id = $props.id();
   </fieldset>
 </details>
 
-<details class="groups">
+<details class="groups" open={isOpen}>
   <summary>Protein, fat, carbs and fibre</summary>
   <p>
     Protein, fat and carbs show with your weekly target once there's body fat or a goal
