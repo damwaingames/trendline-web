@@ -29,9 +29,37 @@ jobs:
           git fetch --no-tags --unshallow --filter=tree:0 origin main:refs/remotes/origin/main
           node scripts/check-version.ts
 
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          runtime: node@26
+          require-lockfile: true
+      - run: pnpm build
+      # Running every job again uploads another, and deploy stops if two have the same name.
+      - id: name
+        run: echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: dist
+          # So one browser can be run again for as long as its results are kept.
+          retention-days: 7
+
   browsers:
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      # The others carry on, to show whether it's only one that fails.
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     # Has the browsers and their packages, so a slow Ubuntu server can't stop a deploy. The
     # digest is what's used, and scripts/check-image.ts checks the version beside it.
     container:
@@ -46,24 +74,27 @@ jobs:
         with:
           runtime: node@26
           require-lockfile: true
-      - run: pnpm test
+      # The same files that deploy puts on the site.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+      - run: |
+          mkdir dist
+          tar -xf artifact.tar -C dist
+      - run: pnpm playwright test --project ${{ matrix.browser }}
       # What each page looked like. All the data in the tests is made up.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-results
+          name: test-results-${{ matrix.browser }}
           path: test-results
           if-no-files-found: ignore
           retention-days: 7
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        if: github.ref == 'refs/heads/main'
-        with:
-          path: dist
 
   # Puts the files that were just tested on the site.
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: [hooks, browsers]
+    needs: [hooks, build, browsers]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -75,3 +106,5 @@ jobs:
     steps:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deploy
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
