@@ -36,6 +36,15 @@ export const untouched = {
   },
 };
 
+/** Someone who's never set a day type, a date or a break. */
+export const noCalendar = {
+  day_types: [],
+  usual_week: Array(7).fill(""),
+  changed: [],
+  breaks: [],
+  turned_down: null,
+};
+
 export type Entry = {
   date: string;
   weight_kg: number | null;

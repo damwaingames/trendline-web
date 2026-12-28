@@ -211,6 +211,7 @@ export const replaceAll = (records: Records, made: Day): Promise<void> =>
     stores.days.clear();
     stores.weeks.clear();
     stores.settings.put(records.settings, SETTINGS);
+    stores.settings.put(records.calendar, CALENDAR);
     stores.settings.put(made, LAST_BACKUP);
     for (const [date, logged] of records.days) stores.days.put({ ...logged, date });
     for (const week of records.weeks) stores.weeks.put(week);

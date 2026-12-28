@@ -1,4 +1,5 @@
 /** Backup files: making them, and checking everything in one before it's restored. */
+import { isSameName } from "./calendar";
 import { addDays, type Day, FIRST_DAY, isDay, LAST_DAY } from "./days";
 import { named, Problem, quoted, readFile } from "./files";
 import {
@@ -19,6 +20,8 @@ import {
   AMOUNTS,
   type Amount,
   type BodyFat,
+  type Calendar,
+  type DayType,
   isEmpty,
   isSameSource,
   type Lean,
@@ -44,8 +47,9 @@ import {
  * In 4, settings have a unit for measurements. They were only shown in cm before that.
  * In 5, settings have goals and what macros are worked out with, and a week can have its
  * macros, fibre, and the trend it was given with.
+ * In 6, there are day types, dates and breaks, and a week can have its days' types.
  */
-const FORMAT = 5;
+const FORMAT = 6;
 /** The most trendline-core takes for a target. */
 const MOST_TARGET = 1_000_000_000;
 
@@ -54,7 +58,10 @@ export interface Backup {
   records: Records;
 }
 
-export function makeBackup({ settings, days, weeks }: Records, made: Day): File {
+export function makeBackup(
+  { settings, days, weeks, calendar }: Records,
+  made: Day,
+): File {
   const file = {
     app: "trendline",
     format: FORMAT,
@@ -62,6 +69,7 @@ export function makeBackup({ settings, days, weeks }: Records, made: Day): File 
     settings,
     days: [...days].map(([date, logged]) => ({ date, ...logged })),
     weeks,
+    calendar,
   };
   // Nothing about them is in the name, as it can be seen in places the file can't.
   return new File([JSON.stringify(file)], `trendline-backup-${made}.json`, {
@@ -349,6 +357,19 @@ function readMacros(value: unknown, week: string): Macros {
 }
 
 const IN_WEEKS_SINCE_5 = ["now", "macros", "fibre_g"];
+const IN_WEEKS_SINCE_6 = [...IN_WEEKS_SINCE_5, "types"];
+
+function text(value: unknown, what: string): string {
+  if (typeof value !== "string") throw new Problem(`${what} can't be read.`);
+  return value;
+}
+
+/** A type can have been changed or removed since, so these can be any names. */
+function readTypes(value: unknown, what: string): string[] {
+  const types = list(value, what).map((type) => text(type, what));
+  if (types.length !== 7) throw new Problem(`${what} aren't for seven days.`);
+  return types;
+}
 
 function readWeek(value: unknown, position: string, format: number): Week {
   const aim = readAim(value, position);
@@ -363,12 +384,9 @@ function readWeek(value: unknown, position: string, format: number): Week {
     "without_kcal",
     "change_kg",
   ];
-  const found = fields(
-    value,
-    position,
-    without(names, aim),
-    format < 5 ? [] : IN_WEEKS_SINCE_5,
-  );
+  let sometimes = format < 5 ? [] : IN_WEEKS_SINCE_5;
+  if (format >= 6) sometimes = IN_WEEKS_SINCE_6;
+  const found = fields(value, position, without(names, aim), sometimes);
   const start = date(found.start, position);
   const what = `The week from ${named(start)}`;
   const since = date(found.since, what);
@@ -382,12 +400,16 @@ function readWeek(value: unknown, position: string, format: number): Week {
   if (!isLimit(found.limit)) {
     throw new Problem(`${what} was set by a rule this app doesn't know.`);
   }
+  const types = Object.hasOwn(found, "types") && {
+    types: readTypes(found.types, `${what}: day types`),
+  };
   const week: Week = {
     ...aim,
     start,
     since,
     kcal: target(found.kcal),
     days,
+    ...types,
     floor_kcal: kcal(found.floor_kcal, `${what}: the calorie floor`, LOWEST_FLOOR),
     limit: found.limit,
     // This one can be below any floor, as it's what the floor replaced.
@@ -401,6 +423,61 @@ function readWeek(value: unknown, position: string, format: number): Week {
     week.fibre_g = above(found.fibre_g, `${what}: fibre`);
   }
   return week;
+}
+
+/** Nothing in it can be set anywhere before 6. The calculations refuse breaks that overlap. */
+function readCalendar(value: unknown): Calendar {
+  const what = "The calendar";
+  const found = fields(value, what, Object.keys(NO_CALENDAR));
+  const day_types: DayType[] = [];
+  for (const each of list(found.day_types, "The list of day types")) {
+    const type = fields(each, "A day type", ["name", "extra_kcal"]);
+    const name = text(type.name, "A day type's name");
+    if (!name.trim()) throw new Problem("A day type has no name.");
+    if (day_types.some((other) => isSameName(other.name, name))) {
+      throw new Problem(`The day type ${quoted(name)} is there twice.`);
+    }
+    day_types.push({ name, extra_kcal: kcal(type.extra_kcal, quoted(name), 0) });
+  }
+  const known = (value: unknown) => {
+    const type = text(value, "A day's type");
+    if (type && !day_types.some(({ name }) => name === type)) {
+      throw new Problem(`There's no day type called ${quoted(type)}.`);
+    }
+    return type;
+  };
+  const usual_week = list(found.usual_week, "The usual week").map(known);
+  if (usual_week.length !== 7) {
+    throw new Problem("The usual week doesn't have seven days.");
+  }
+  const changed = byDate(
+    list(found.changed, "The list of changed dates").map((each) => {
+      const day = fields(each, "A changed date", ["date", "type"]);
+      return [date(day.date, "A changed date"), known(day.type)];
+    }),
+    (day) => `The changed date ${named(day)} is there twice.`,
+  );
+  const breaks = byDate(
+    list(found.breaks, "The list of breaks").map((each) => {
+      const rest = fields(each, "A break", ["first", "last"]);
+      return [date(rest.first, "A break"), date(rest.last, "A break")];
+    }),
+    (day) => `The break from ${named(day)} is there twice.`,
+  );
+  let before: Day = "";
+  for (const [first, last] of breaks) {
+    const which = `The break from ${named(first)}`;
+    if (last < first) throw new Problem(`${which} ends before it starts.`);
+    if (first <= before) throw new Problem(`${which} overlaps another.`);
+    before = last;
+  }
+  return {
+    day_types,
+    usual_week,
+    changed: [...changed].map(([date, type]) => ({ date, type })),
+    breaks: [...breaks].map(([first, last]) => ({ first, last })),
+    turned_down: orNull(found.turned_down, (day) => date(day, what)),
+  };
 }
 
 /** A map in date order, refusing any date that's there twice. */
@@ -430,10 +507,11 @@ function check(text: string): Backup {
     );
   }
   if (Number(file.format) < 1) throw new Problem("It isn't a trendline backup.");
+  const format = Number(file.format);
   const names = ["app", "format", "made", "settings", "days", "weeks"];
+  if (format >= 6) names.push("calendar");
   const found = fields(file, "The file", names);
   const made = date(found.made, "The file");
-  const format = Number(file.format);
   const settings = readSettings(found.settings, format);
   const days = byDate(
     list(found.days, "The list of days").map((day, n) =>
@@ -448,10 +526,8 @@ function check(text: string): Backup {
     }),
     (day) => `The week from ${named(day)} is there twice.`,
   );
-  return {
-    made,
-    records: { settings, days, weeks: [...weeks.values()], calendar: NO_CALENDAR },
-  };
+  const calendar = format < 6 ? NO_CALENDAR : readCalendar(found.calendar);
+  return { made, records: { settings, days, weeks: [...weeks.values()], calendar } };
 }
 
 /** Everything in a file, or what's wrong with it. */

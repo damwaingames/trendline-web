@@ -55,8 +55,32 @@ const later = {
     }),
   })),
 };
-/** Version 2 is what 0.2.0 to 0.6.0 save, and 4 is what 0.8.0 does. */
-async function olderVersion(page: Page, version: 1 | 2 | 4, keep = false) {
+const goals = { weight_kg: 62.5, bmi: null, body_fat: { low: 25, high: 28 } };
+/** What 0.9.0 can save as well, with the last week given again partway through. */
+const latest = {
+  settings: { ...later.settings, ...untouched, height_cm: 171.45, goals },
+  days: later.days,
+  weeks: weeks.map((week, n) => ({
+    ...week,
+    ...(n > 1 && {
+      now: { date: week.start, trend_kg: 80.123456789 },
+      macros: { kg: 55.5, protein: { low: 1.6, high: 2 }, fat_floor: 0.6, lean: null },
+      fibre_g: 30,
+    }),
+    ...(n === 3 && {
+      since: date(23),
+      days: [...Array(2).fill(2100), ...week.days.slice(2)],
+    }),
+  })),
+};
+/** What each version of the database has: 2 is 0.2.0 to 0.6.0, 4 is 0.8.0, and 5 is 0.9.0. */
+const saves = {
+  1: { settings, days, weeks: [] },
+  2: { settings, days, weeks },
+  4: { ...later, weeks },
+  5: latest,
+};
+async function olderVersion(page: Page, version: keyof typeof saves, keep = false) {
   await page.clock.setFixedTime(on(30));
   await page.goto("/icon.svg");
   await page.evaluate(
@@ -91,9 +115,9 @@ async function olderVersion(page: Page, version: 1 | 2 | 4, keep = false) {
         };
       }),
     [
-      version === 4 ? later.settings : settings,
-      version === 4 ? later.days : days,
-      weeks,
+      saves[version].settings,
+      saves[version].days,
+      saves[version].weeks,
       version,
       keep,
     ] as const,
@@ -105,7 +129,7 @@ test("keeps everything from the first version", async ({ page }) => {
   await page.goto("/");
   await expect(card(page, "Trend weight")).toContainText(/17\d\.\d lb/);
   expect(await database(page)).toEqual({
-    version: 5,
+    version: 6,
     days,
     settings: [{ ...settings, length_unit: "cm", ...untouched }],
     weeks: [],
@@ -130,7 +154,7 @@ test("keeps everything from 0.6.0, and adds to it without changing it", async ({
   const settings = before.settings.map((one) =>
     typeof one === "object" ? { ...upgraded, length_unit: "cm", ...untouched } : one,
   );
-  expect(await database(page)).toEqual({ ...before, version: 5, settings });
+  expect(await database(page)).toEqual({ ...before, version: 6, settings });
 
   // The file they imported then has more in it than 0.6.0 kept.
   await openImport(page);
@@ -146,7 +170,7 @@ test("keeps everything from 0.6.0, and adds to it without changing it", async ({
   await expect(page.getByText("Filled in 30 days.")).toBeVisible();
   expect(await database(page)).toEqual({
     ...before,
-    version: 5,
+    version: 6,
     settings,
     days: days.map((day) => ({ ...day, protein_g: 110.5, waist_cm: 88 })),
   });
@@ -165,7 +189,7 @@ test("keeps everything from 0.8.0, and only adds macros to a week when asked", a
   const settings = before.settings.map((one) =>
     typeof one === "object" ? { ...one, ...untouched } : one,
   );
-  const after = { ...before, version: 5, settings };
+  const after = { ...before, version: 6, settings };
   expect(await database(page)).toEqual(after);
 
   await target.getByRole("button", { name: "Use these this week" }).click();
@@ -178,6 +202,31 @@ test("keeps everything from 0.8.0, and only adds macros to a week when asked", a
     now: { date: date(21), trend_kg: expect.any(Number) },
     macros: expect.any(Object),
   });
+});
+
+test("keeps everything from 0.9.0, whatever's planned afterwards", async ({ page }) => {
+  await olderVersion(page, 5);
+  await page.clock.setFixedTime(on(27));
+  const before = await database(page);
+  await page.goto("/");
+  await expect(card(page, "This week's target")).toContainText("2,030 kcal a day");
+  expect(await database(page)).toEqual({ ...before, version: 6 });
+
+  await page.goto("/#plan");
+  await page.getByRole("button", { name: "Add a day type" }).click();
+  await page.getByLabel("Name").fill("Gym");
+  await page.getByLabel("Extra calories").fill("400");
+  await page.getByRole("checkbox", { name: "Sunday" }).check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Add a break" }).click();
+  await page.getByLabel("First day").fill(date(10));
+  await page.getByLabel("Last day").fill(date(40));
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/^Saved your break/)).toBeVisible();
+  const { settings, ...rest } = await database(page);
+  expect(rest).toEqual({ version: 6, days: before.days, weeks: before.weeks });
+  expect(settings).toEqual(expect.arrayContaining(before.settings));
+  expect(settings).toHaveLength(before.settings.length + 1);
 });
 
 test("waits for an old tab that's using the database, which then can't write to it", async ({
