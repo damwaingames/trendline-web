@@ -136,67 +136,101 @@ const spelled = (name: string, known: string[]) =>
 
 export type Problems = Partial<Record<Box, string>>;
 
+/** What's typed in a box, or null if it's blank. */
+function readBox(
+  typed: Typed,
+  box: Box,
+  read: (text: string) => Read,
+): { value: number | null } | { problem: string } {
+  const { text = "", exact } = typed[box] ?? {};
+  if (exact !== undefined) return { value: exact };
+  return text.trim() ? read(text.trim()) : { value: null };
+}
+
+type FatRead = { fat: BodyFat } | { without: Source } | { problems: Problems };
+
+/** A reading that has a box. An end that isn't changed stays as it was. */
+function readSource(sheet: Sheet, typed: Typed, source: Source): FatRead {
+  const old = readingsIn(sheet).find((fat) => isSameSource(fat, source));
+  const oldTop = old && old.high !== old.low ? old.high : null;
+  const [lowBox, highBox] = [fatBox("low", source), fatBox("high", source)];
+  const end = (box: Box, before: number | null) =>
+    isChanged(sheet, typed, box) ? readBox(typed, box, readPercent) : { value: before };
+  const low = end(lowBox, old?.low ?? null);
+  const top = end(highBox, oldTop);
+  if ("problem" in low || "problem" in top) {
+    const problems: Problems = {};
+    if ("problem" in low) problems[lowBox] = low.problem;
+    if ("problem" in top) problems[highBox] = top.problem;
+    return { problems };
+  }
+  if (low.value === null) {
+    if (top.value === null) return { without: source };
+    return { problems: { [lowBox]: "Type the lower number of the range here." } };
+  }
+  const fat = { ...source, low: low.value, high: top.value ?? low.value };
+  return isSpan(fat) ? { fat } : { problems: { [highBox]: SPAN_LIMIT } };
+}
+
+/** A reading from a scale that has no box yet. */
+function readNewScale(sheet: Sheet, typed: Typed, sources: Source[]): FatRead {
+  const name = typed[NEW_SCALE]?.text.trim() ?? "";
+  const source: Source = {
+    method: "scale",
+    device: spelled(name, scalesIn(sheet.days)),
+  };
+  const problems: Problems = {};
+  if (sources.some((other) => isSameSource(source, other))) {
+    problems[NEW_SCALE] = name
+      ? "This scale has its own box above."
+      : "Give it a name, so that it's kept apart.";
+  }
+  const said = readBox(typed, NEW_READING, readPercent);
+  if ("problem" in said) problems[NEW_READING] = said.problem;
+  else if (said.value === null) {
+    problems[NEW_READING] = "Type what it said, or clear its name.";
+  } else if (!problems[NEW_SCALE]) {
+    return { fat: { ...source, low: said.value, high: said.value } };
+  }
+  return { problems };
+}
+
+function readBodyFat(sheet: Sheet, typed: Typed) {
+  const isTyped = (box: Box) => isChanged(sheet, typed, box);
+  const sources = sourcesIn(sheet, typed);
+  const read = sources
+    .filter(
+      (source) => isTyped(fatBox("low", source)) || isTyped(fatBox("high", source)),
+    )
+    .map((source) => readSource(sheet, typed, source));
+  if (isTyped(NEW_SCALE) || isTyped(NEW_READING)) {
+    read.push(readNewScale(sheet, typed, sources));
+  }
+  return {
+    body_fat: read.flatMap((one) => ("fat" in one ? [one.fat] : [])),
+    without: read.flatMap((one) => ("without" in one ? [one.without] : [])),
+    problems: Object.assign(
+      {},
+      ...read.map((one) => ("problems" in one ? one.problems : {})),
+    ) as Problems,
+  };
+}
+
 /** Only what's changed, so that saving the rest again doesn't round it. */
 export function readBoxes(
   sheet: Sheet,
   typed: Typed,
 ): { changes: Changes; problems: Problems } {
-  const problems: Problems = {};
+  const { problems, ...fat } = readBodyFat(sheet, typed);
   const changes = new Map<Day, Change>();
   const change = (day: Day, more: Change) =>
     changes.set(day, { ...changes.get(day), ...more });
-  /** What's typed, or null if it's blank or wrong. */
-  const readBox = (box: Box, read: (text: string) => Read): number | null => {
-    const { text = "", exact } = typed[box] ?? {};
-    if (exact !== undefined) return exact;
-    if (!text.trim()) return null;
-    const result = read(text.trim());
-    if ("value" in result) return result.value;
-    problems[box] = result.problem;
-    return null;
-  };
-  const isTyped = (box: Box) => isChanged(sheet, typed, box);
-
   for (const box of boxesIn(typed)) {
-    if (!isAmountBox(box) || !isTyped(box)) continue;
-    const value = readBox(box, (text) => readAmount(box, text, sheet.units));
-    change(isFoodBox(box) ? sheet.kcalOn : sheet.weightOn, { [box]: value });
+    if (!isAmountBox(box) || !isChanged(sheet, typed, box)) continue;
+    const read = readBox(typed, box, (text) => readAmount(box, text, sheet.units));
+    if ("problem" in read) problems[box] = read.problem;
+    else change(isFoodBox(box) ? sheet.kcalOn : sheet.weightOn, { [box]: read.value });
   }
-
-  const body_fat: BodyFat[] = [];
-  const without: Source[] = [];
-  const sources = sourcesIn(sheet, typed);
-  for (const source of sources) {
-    const [lowBox, highBox] = [fatBox("low", source), fatBox("high", source)];
-    if (!isTyped(lowBox) && !isTyped(highBox)) continue;
-    const old = readingsIn(sheet).find((fat) => isSameSource(fat, source));
-    const oldTop = old && old.high !== old.low ? old.high : null;
-    const low = isTyped(lowBox) ? readBox(lowBox, readPercent) : (old?.low ?? null);
-    const top = isTyped(highBox) ? readBox(highBox, readPercent) : oldTop;
-    if (problems[lowBox] || problems[highBox]) continue;
-    if (low !== null) {
-      const fat = { ...source, low, high: top ?? low };
-      if (isSpan(fat)) body_fat.push(fat);
-      else problems[highBox] = SPAN_LIMIT;
-    } else if (top === null) without.push(source);
-    else problems[lowBox] = "Type the lower number of the range here.";
-  }
-  if (isTyped(NEW_SCALE) || isTyped(NEW_READING)) {
-    const name = typed[NEW_SCALE]?.text.trim() ?? "";
-    const source: Source = {
-      method: "scale",
-      device: spelled(name, scalesIn(sheet.days)),
-    };
-    const low = readBox(NEW_READING, readPercent);
-    if (sources.some((other) => isSameSource(source, other))) {
-      problems[NEW_SCALE] = name
-        ? "This scale has its own box above."
-        : "Give it a name, so that it's kept apart.";
-    }
-    if (low !== null) body_fat.push({ ...source, low, high: low });
-    else problems[NEW_READING] ??= "Type what it said, or clear its name.";
-  }
-  if (body_fat.length) change(sheet.weightOn, { body_fat });
-  if (without.length) change(sheet.weightOn, { without });
+  if (fat.body_fat.length || fat.without.length) change(sheet.weightOn, fat);
   return { changes, problems };
 }

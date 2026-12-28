@@ -88,6 +88,7 @@ const text = (box: Box) => textIn(sheet, typed, box);
 const hasChanged = $derived(boxesIn(typed).some((box) => isChanged(sheet, typed, box)));
 const needsMore = () =>
   boxesIn(typed).some((box) => box !== "weight_kg" && box !== "kcal");
+let measuring = $state(false);
 // If something's typed in the rest, it still shows after they've been to another page.
 if (needsMore()) more = true;
 
@@ -200,6 +201,7 @@ async function shrink() {
   acted = both !== null;
   changing = undefined;
   more = needsMore();
+  if (!more) measuring = false;
   await tick();
   // What they pressed, or were typing in, may have gone.
   if (document.activeElement === document.body) {
@@ -209,6 +211,7 @@ async function shrink() {
 
 async function showMore() {
   more = true;
+  say("");
   await tick();
   form?.querySelector<HTMLElement>("fieldset input")?.focus();
 }
@@ -251,15 +254,18 @@ async function goBack() {
         >
         <span>Yesterday <strong>{showKcal(shrunk.kcal)}</strong></span>
       </p>
-      <button
-        type="button"
-        class="quiet"
-        aria-label="Change today's weight and yesterday's calories"
-        bind:this={change}
-        onclick={open}
-      >
-        Change
-      </button>
+      <div class="buttons">
+        <button
+          type="button"
+          class="quiet"
+          aria-label="Change today's weight and yesterday's calories"
+          bind:this={change}
+          onclick={open}
+        >
+          Change
+        </button>
+        <button type="button" class="quiet" onclick={showMore}>More</button>
+      </div>
     </div>
   {:else}
     <form bind:this={form} onsubmit={submit} novalidate>
@@ -276,8 +282,17 @@ async function goBack() {
         bind:value={() => text("kcal"), (value) => type("kcal", value)}
       />
       {#if more}
+        <!-- So that naming a new scale doesn't carry on to another day. -->
         {#key weightOn}
-          <MoreFields {sheet} {typed} bind:problems {weighed} {eaten} ontype={type} />
+          <MoreFields
+            {sheet}
+            {typed}
+            bind:problems
+            bind:measuring
+            {weighed}
+            {eaten}
+            ontype={type}
+          />
         {/key}
       {/if}
       {#if asked.length}

@@ -54,7 +54,7 @@ Before launch, new features raise the middle number and fixes raise the last one
 
 ## Logging by hand
 
-The main screen asks for today's weight and yesterday's calories. "More" adds boxes for yesterday's macros and fibre, and today's body fat and measurements. "Another day" and each day in "Logged days" have the same boxes for one day.
+The main screen asks for today's weight and yesterday's calories. "More" adds boxes for yesterday's macros and fibre, and today's body fat and measurements. It's still there once both are saved and the form is one line. "Another day" and each day in "Logged days" have the same boxes for one day.
 
 Body fat has a box for the scale used most recently, one for a DEXA and two for an estimate, which can be a range. "Another scale" adds one with its own name. If a day has readings from other scales, they have boxes too.
 

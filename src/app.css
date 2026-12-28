@@ -176,9 +176,13 @@ legend {
 }
 
 /* As many boxes side by side as fit. A long name lines up with a short one's box. */
+.groups {
+  container-type: inline-size;
+}
+
 .group {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: end;
   gap: 0 1rem;
   margin: 0 0 1.25rem;
@@ -193,6 +197,23 @@ legend {
 
 .group .whole {
   grid-column: 1 / -1;
+}
+
+/* Both boxes of a pair share a row, or stack if there's only room for one. */
+.pair {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: end;
+}
+
+@container (min-width: 19rem) {
+  .group {
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  }
+
+  .pair {
+    grid-column: span 2;
+  }
 }
 
 .choices {

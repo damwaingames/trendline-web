@@ -35,8 +35,13 @@ test("logs yesterday's macros with its calories", async ({ page }) => {
   await setUp(page);
   await calories(page).fill("2100");
   await more(page);
-  await box(page, "Protein").fill("120.5");
   await box(page, "Fibre").fill("0");
+  // It could be thousands or have three decimals.
+  await box(page, "Protein").fill("120,500");
+  await save(page);
+  await expect(box(page, "Protein")).toBeFocused();
+  await expect(problems(page)).toHaveCount(1);
+  await box(page, "Protein").fill("120.5");
   await save(page);
   await expect(saved(page)).toBeVisible();
   expect(await days(page)).toEqual([
@@ -63,6 +68,15 @@ test("logs body fat from a scale, a DEXA and an estimate, then changes and remov
   expect(await days(page)).toEqual([{ ...day, body_fat: [dexa, eye, scale] }]);
 
   await more(page);
+  await box(page, "My own estimate").fill("27");
+  await save(page);
+  await expect(saved(page)).toBeVisible();
+  expect(await days(page)).toEqual([
+    { ...day, body_fat: [dexa, { ...eye, low: 27 }, scale] },
+  ]);
+
+  await more(page);
+  await box(page, "My own estimate").fill("28");
   await box(page, "DEXA").fill("");
   await box(page, "Up to, if it's a range").fill("");
   await save(page);
@@ -170,6 +184,32 @@ test("keeps readings from another scale apart, whatever case its name is typed i
   expect((await days(page))[1]).toEqual(
     expect.objectContaining({ body_fat: [bathroom, gym] }),
   );
+});
+
+test("keeps what's typed for a scale that only that day has when the date changes", async ({
+  page,
+}) => {
+  const gym = { method: "scale", device: "Gym", low: 27, high: 27 };
+  await begin(page, [
+    full,
+    { date: date(0), weight_kg: null, kcal: null, body_fat: [gym] },
+  ]);
+  await openDays(page);
+  await page.getByRole("button", { name: "Another day" }).click();
+  await dialog(page).getByLabel("Another day").fill(date(-2));
+  await more(page);
+  await box(page, "Scale, Bathroom").fill("30");
+  await dialog(page).getByLabel("Another day").fill(date(-1));
+  await expect(box(page, "Scale, Bathroom")).toHaveValue("30");
+  await save(page);
+  await expect(dialog(page)).toBeHidden();
+  const bathroom = { method: "scale", device: "Bathroom", low: 30, high: 30 };
+  expect((await days(page))[1]).toEqual({
+    date: date(-1),
+    weight_kg: null,
+    kcal: null,
+    body_fat: [bathroom],
+  });
 });
 
 test("names a first scale after its reading is typed", async ({ page }) => {
@@ -357,17 +397,84 @@ test("doesn't ask again about a day it moved on from", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Save anyway" })).toBeHidden();
 });
 
+test("adds more once today's weight and yesterday's calories are saved", async ({
+  page,
+}) => {
+  await begin(page, [
+    { date: date(-1), weight_kg: null, kcal: 2100 },
+    { date: date(0), weight_kg: 80, kcal: null },
+  ]);
+  await expect(weight(page)).toBeHidden();
+  await more(page);
+  await expect(box(page, "Protein")).toBeFocused();
+  await expect(weight(page)).toHaveValue("80");
+  await box(page, "Scale").fill("31.4");
+  await save(page);
+  await expect(saved(page)).toBeVisible();
+  await expect(weight(page)).toBeHidden();
+  const scale = { method: "scale", device: "", low: 31.4, high: 31.4 };
+  expect((await days(page))[1]).toEqual({
+    date: date(0),
+    weight_kg: 80,
+    kcal: null,
+    body_fat: [scale],
+  });
+});
+
+test("keeps each range together, and each left with its right", async ({ page }) => {
+  const scale = (device: string) => ({ method: "scale", device, low: 30, high: 30 });
+  const day = { date: date(0), weight_kg: null, kcal: null };
+  await begin(page, [{ ...day, body_fat: [scale("Bathroom"), scale("Gym")] }]);
+  await more(page);
+  await measure(page);
+  const pairs = [
+    ["My own estimate", "Up to, if it's a range"],
+    ...["upper arm", "forearm", "wrist", "thigh", "calf", "ankle"].map((part) => [
+      `Left ${part}`,
+      `Right ${part}`,
+    ]),
+  ];
+  for (const [width, size, sideBySide] of [
+    [320, "200%", false],
+    [320, "100%", false],
+    [412, "100%", true],
+    [768, "100%", true],
+    [1280, "100%", true],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = size;
+    }, size);
+    for (const [first, second] of pairs) {
+      const one = await box(page, first).boundingBox();
+      const two = await box(page, second).boundingBox();
+      if (!one || !two) throw new Error(`${first} has no box`);
+      const where = `${first} at ${width} and ${size}`;
+      if (sideBySide) {
+        expect(two.y, where).toBeCloseTo(one.y, 0);
+        expect(two.x, where).toBeGreaterThan(one.x);
+      } else {
+        expect(two.x, where).toBeCloseTo(one.x, 0);
+        expect(two.y, where).toBeGreaterThan(one.y);
+      }
+    }
+  }
+});
+
 test("saves a day and goes to the next, up to today", async ({ page }) => {
   await begin(page, [full]);
   await openDays(page);
   await open(page, "Sat 3 January");
   const next = page.getByRole("button", { name: "Save and next day" });
   await box(page, "Protein").fill("100");
+  await expect(box(page, "Waist")).toHaveValue("88.99");
   await next.click();
   await expect(page.getByRole("heading", { name: "Sun 4 January" })).toBeVisible();
   await expect(dialog(page).getByLabel("Weight")).toBeFocused();
   await expect(dialog(page).getByLabel("Weight")).toHaveValue("");
   await expect(box(page, "Protein")).toHaveValue("");
+  // Measurements stay open, for typing in several days of them.
+  await expect(box(page, "Waist")).toHaveValue("");
   // One that's asked about still goes to the next day after "Save anyway".
   await dialog(page).getByLabel("Calories").fill("21000");
   await next.click();

@@ -223,10 +223,11 @@ test("reaches everything by keyboard, in order", async ({ page, browserName }) =
     );
   };
   await page.getByRole("link", { name: "Settings", exact: true }).focus();
-  for (let n = 0; n < 10; n++) await next();
+  for (let n = 0; n < 11; n++) await next();
   expect(reached).toEqual([
     "save a backup",
     "Change today's weight and yesterday's calories",
+    "More",
     "Another day",
     "Logged days",
     "Accept",
