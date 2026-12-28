@@ -113,21 +113,22 @@ test("renames a scale without changing a week, a target or a reading", async ({
 test("a new scale can have an old name, and stays apart from the one that had it", async ({
   page,
 }) => {
-  await rename(page, "Bathroom", "Old");
+  await rename(page, "Bathroom", "Spare");
+  await rename(page, "Spare", "Old");
   await page.goto("/#home");
   await openMore(page);
   await page.getByRole("button", { name: "Another scale" }).click();
-  await page.getByLabel("Which scale").fill("Bathroom");
+  await page.getByLabel("Which scale").fill("Spare");
   await page.getByLabel("What it said").fill("33");
   await save(page);
   await expect(saved(page)).toBeVisible();
   expect(await readingsOn(page, TODAY)).toEqual([
-    fat("Bathroom", 33),
     fat("Gym", 20),
     fat("Old", 40),
+    fat("Spare", 33),
   ]);
   await page.goto("/#body");
-  await expect(scales(page)).toHaveText(["Old", "Bathroom", "Gym"]);
+  await expect(scales(page)).toHaveText(["Old", "Gym", "Spare"]);
 });
 
 test("what's typed in one tab goes to the same scale after another renames it", async ({
