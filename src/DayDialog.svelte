@@ -3,8 +3,8 @@ const EVERYTHING = "everything";
 </script>
 
 <script lang="ts">
-import { onMount, tick } from "svelte";
-import type { Typed } from "./boxes";
+import { onMount, tick, untrack } from "svelte";
+import { boxesFor, changeUnits, type Typed } from "./boxes";
 import { hold } from "./busy";
 import Choices from "./Choices.svelte";
 import { addDays, type Day, FIRST_DAY, showDay, today } from "./days";
@@ -38,9 +38,10 @@ let more = $state(false);
 let removing = $state(false);
 let part = $state<string | null>(EVERYTHING);
 let problem = $state("");
-/** What was saved before it moved on to the next day. */
-let moved = $state("");
+/** What was done, if it's still open after that. */
+let status = $state("");
 let done = "";
+let form = $state<EntryForm>();
 let keep = $state<HTMLButtonElement>();
 let ask = $state<HTMLButtonElement>();
 
@@ -49,6 +50,15 @@ const details = $derived(more ? [] : detailsOf(logged, settings));
 const parts = $derived(partsOf(logged));
 // A saved day can be after today, if they've flown west since.
 const possible = $derived(day !== null || (on >= FIRST_DAY && on <= now));
+
+// svelte-ignore state_referenced_locally
+let units = settings;
+// Another tab can change the units while this is open.
+$effect.pre(() => {
+  const next = settings;
+  untrack(() => changeUnits(typed, units, next));
+  units = next;
+});
 
 onMount(() => {
   dialog.showModal();
@@ -60,18 +70,13 @@ async function changed(what: string) {
   done = `${what} ${showDay(on, now)}.`;
 }
 
-async function saved() {
-  await changed("Saved");
-  dialog.close();
-}
-
-async function moveOn(isSaved: boolean) {
-  if (isSaved) await changed("Saved");
+function moveOn(isSaved: boolean) {
   on = addDays(on, 1);
-  moved = `${isSaved ? `${done} ` : ""}This is ${showDay(on, now)}.`;
+  status = `${isSaved ? `${done} ` : ""}This is ${showDay(on, now)}.`;
 }
 
 async function askToRemove() {
+  status = "";
   part = EVERYTHING;
   removing = true;
   await tick();
@@ -94,7 +99,12 @@ async function remove() {
     return;
   }
   await changed(chosen ? `Removed ${chosen.name} from` : "Removed");
-  dialog.close();
+  // Saving what's still typed would put it back.
+  for (const box of boxesFor(chosen?.change ?? {})) delete typed[box];
+  if (chosen && form?.isTyping()) {
+    await keepIt();
+    status = done;
+  } else dialog.close();
 }
 </script>
 
@@ -113,7 +123,7 @@ async function remove() {
           disabled={removing}
           bind:value={on}
           oninput={() => {
-            moved = "";
+            status = "";
           }}
           aria-describedby="{id}-limits"
         >
@@ -125,7 +135,7 @@ async function remove() {
       Choose a day from 1950 up to today.
     {/if}
   </p>
-  <p class="status" role="status">{moved}</p>
+  <p class="status" role="status">{status}</p>
   {#if removing}
     {#if parts.length > 1}
       <Choices
@@ -149,6 +159,7 @@ async function remove() {
   <!-- Hidden, so it still has what they typed if the date is only half typed. -->
   <div hidden={removing || !possible}>
     <EntryForm
+      bind:this={form}
       weightLabel="Weight"
       weightOn={on}
       kcalLabel="Calories"
@@ -158,11 +169,12 @@ async function remove() {
       {model}
       bind:typed
       bind:more
-      onsaved={saved}
+      onsaved={() => changed("Saved")}
+      ondone={() => dialog.close()}
       onnext={on < now ? moveOn : undefined}
     >
       {#snippet extra()}
-        {#if days.has(on)}
+        {#if more && days.has(on)}
           <button type="button" class="quiet" bind:this={ask} onclick={askToRemove}>
             Remove
           </button>
@@ -181,7 +193,7 @@ async function remove() {
           </div>
         {/each}
       </dl>
-      <p class="hint">Use More to change these.</p>
+      <p class="hint">Use More to change or remove these.</p>
     </section>
   {/if}
   <button type="button" class="quiet close" onclick={() => dialog.close()}>

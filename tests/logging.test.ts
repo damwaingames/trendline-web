@@ -54,6 +54,7 @@ test("logs, changes and removes any day up to today", async ({ page }) => {
   await expect(row).toHaveText(/Wed 24 December 2025\s*81.0 kg\s*$/);
 
   await row.getByRole("button").click();
+  await dialog(page).getByRole("button", { name: "More" }).click();
   await dialog(page).getByRole("button", { name: "Remove" }).click();
   await expect(dialog(page).getByRole("button", { name: "Keep it" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -145,6 +146,7 @@ test("doesn't let the date change while asking whether to remove a day", async (
 }) => {
   await setUp(page);
   await page.getByRole("button", { name: "Another day" }).click();
+  await dialog(page).getByRole("button", { name: "More" }).click();
   await dialog(page).getByRole("button", { name: "Remove" }).click();
   await expect(dialog(page).getByLabel("Another day")).toBeDisabled();
   await dialog(page).getByRole("button", { name: "Keep it" }).click();
@@ -427,6 +429,7 @@ test("shows everything on a day, and keeps it when only its weight and calories 
   ]);
 
   await row.click();
+  await dialog(page).getByRole("button", { name: "More" }).click();
   await dialog(page).getByRole("button", { name: "Remove" }).click();
   await expect(dialog(page)).toContainText("Remove everything logged for");
   await dialog(page).getByRole("button", { name: "Remove" }).click();

@@ -24,7 +24,7 @@ type Props = {
   /** What goes after each heading, if the food is from another day. */
   weighed?: string;
   eaten?: string;
-  ontype: (box: Box, text: string) => void;
+  ontype: (box: Box, text: string, source?: Source) => void;
 };
 let {
   sheet,
@@ -78,21 +78,21 @@ async function measure() {
 async function addScale() {
   adding = true;
   if (isNaming) {
-    const unnamed = fatBox("low", { method: "scale", device: "" });
-    ontype(NEW_READING, text(unnamed));
-    ontype(unnamed, "");
+    const unnamed: Source = { method: "scale", device: "" };
+    ontype(NEW_READING, text(fatBox("low", unnamed)));
+    ontype(fatBox("low", unnamed), "");
   }
   await tick();
   scale?.querySelector("input")?.focus();
 }
 </script>
 
-{#snippet field(box: Box, label: string, suffix: string)}
+{#snippet field(box: Box, label: string, suffix: string, source?: Source)}
   <Field
     {label}
     {suffix}
     bind:problem={problems[box]}
-    bind:value={() => text(box), (value) => ontype(box, value)}
+    bind:value={() => text(box), (value) => ontype(box, value, source)}
   />
 {/snippet}
 
@@ -105,12 +105,13 @@ async function addScale() {
 <fieldset class="group">
   <legend>Body fat{weighed}</legend>
   {#each sources as source (fatBox("low", source))}
-    {@render field(fatBox("low", source), labelled(source), "%")}
+    {@render field(fatBox("low", source), labelled(source), "%", source)}
     {#if hasTop(source)}
       {@render field(
         fatBox("high", source),
         isOwn(source) ? "Up to, if it's a range" : `${labelled(source)}, up to`,
         "%",
+        source,
       )}
     {/if}
   {/each}

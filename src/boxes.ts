@@ -38,11 +38,19 @@ export const isAmountBox = (box: Box): box is Amount =>
 /** Whether it's for the day they ate, not the day they weighed themselves. */
 const isFoodBox = (box: Box) => (FOOD as readonly string[]).includes(box);
 
+/** Every box for what this takes out. */
+export const boxesFor = ({ without = [], ...amounts }: Change): Box[] => [
+  ...(Object.keys(amounts) as Box[]),
+  ...without.flatMap((source) => [fatBox("low", source), fatBox("high", source)]),
+];
+
 /** What's typed in a box. */
 export interface Draft {
   text: string;
   /** What it stands for, if the app wrote it because they changed units. */
   exact?: number;
+  /** Where a body fat reading came from. */
+  source?: Source;
 }
 export type Typed = Partial<Record<Box, Draft>>;
 export const boxesIn = (typed: Typed) => Object.keys(typed) as Box[];
@@ -110,8 +118,8 @@ export function sourcesIn(sheet: Sheet, typed: Typed): Source[] {
   const known = [usual, ...readingsIn(sheet), DEXA, EYE];
   // What's typed keeps its box, even if another tab has just used a newer scale.
   for (const box of boxesIn(typed)) {
-    const [, method, device] = /^(?:low|high) (dexa|eye|scale) (.*)$/s.exec(box) ?? [];
-    if (method) known.push({ method: method as Source["method"], device });
+    const source = typed[box]?.source;
+    if (source) known.push(source);
   }
   const all = known.filter(
     (one, n) => !known.slice(0, n).some((other) => isSameSource(one, other)),

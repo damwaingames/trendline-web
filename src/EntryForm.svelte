@@ -16,7 +16,7 @@ import Field from "./Field.svelte";
 import MoreFields from "./MoreFields.svelte";
 import type { Model } from "./model";
 import { showKcal, showWeight } from "./numbers";
-import type { Days, Settings } from "./records";
+import type { Days, Settings, Source } from "./records";
 import { saveDays } from "./storage";
 
 type Props = {
@@ -40,8 +40,10 @@ type Props = {
   shrinks?: boolean;
   /** Resolves once `days` has what was saved. */
   onsaved: () => Promise<void>;
+  /** Called after that, unless they've typed something else since. */
+  ondone?: () => void;
   /** Goes to the next day, if there's one. It's told whether anything was saved. */
-  onnext?: (isSaved: boolean) => Promise<void>;
+  onnext?: (isSaved: boolean) => void;
   extra?: Snippet;
 };
 let {
@@ -59,6 +61,7 @@ let {
   more = $bindable(false),
   shrinks = false,
   onsaved,
+  ondone,
   onnext,
   extra,
 }: Props = $props();
@@ -66,7 +69,13 @@ const id = $props.id();
 
 let problems = $state<Problems>({});
 // These are about one day, so they go if another is chosen.
-let said = $state<{ on: Day; asked: string[]; status: string }>();
+let said = $state<{
+  on: Day;
+  status: string;
+  asked: string[];
+  /** Whether they were going to the next day when it asked. */
+  next: boolean;
+}>();
 let box: HTMLElement;
 let form = $state<HTMLFormElement>();
 let change = $state<HTMLButtonElement>();
@@ -77,9 +86,10 @@ const kcal = $derived(days.get(kcalOn)?.kcal ?? null);
 const sheet = $derived<Sheet>({ weightOn, kcalOn, days, units: settings });
 const text = (box: Box) => textIn(sheet, typed, box);
 const hasChanged = $derived(boxesIn(typed).some((box) => isChanged(sheet, typed, box)));
+const needsMore = () =>
+  boxesIn(typed).some((box) => box !== "weight_kg" && box !== "kcal");
 // If something's typed in the rest, it still shows after they've been to another page.
-// svelte-ignore state_referenced_locally
-if (boxesIn(typed).some((box) => box !== "weight_kg" && box !== "kcal")) more = true;
+if (needsMore()) more = true;
 
 /** The day they pressed Change on, so the next day starts afresh. */
 let changing = $state<Day>();
@@ -105,8 +115,8 @@ $effect(() => {
 
 const asked = $derived(said?.on === weightOn ? said.asked : []);
 const status = $derived(said?.on === weightOn ? said.status : "");
-const say = (status: string, asked: string[] = []) => {
-  said = { on: weightOn, asked, status };
+const say = (status: string, asked: string[] = [], next = false) => {
+  said = { on: weightOn, status, asked, next };
 };
 
 /** Whether anything typed is different from what's saved. */
@@ -116,16 +126,13 @@ export function isTyping(): boolean {
   return boxesIn(typed).length > 0;
 }
 
-function type(box: Box, text: string) {
-  typed[box] = { text };
+function type(box: Box, text: string, source?: Source) {
+  typed[box] = { text, source };
   isTyping();
   say("");
 }
 
-/** Whether to go to the next day after saving. */
-let movingOn = false;
-
-async function save(sure: boolean) {
+async function save({ sure = false, next = false } = {}) {
   if (movedOn?.()) {
     say(
       "It's a new day, so the dates above have changed. Check them, then save again.",
@@ -143,7 +150,7 @@ async function save(sure: boolean) {
     return;
   }
   if (!changes.size) {
-    if (movingOn) {
+    if (next) {
       await moveOn(false);
       return;
     }
@@ -153,7 +160,7 @@ async function save(sure: boolean) {
   }
   const unlikely = sure ? [] : questions(model, settings, days, changes);
   if (unlikely.length) {
-    say("", unlikely);
+    say("", unlikely, next);
     await tick();
     question?.focus();
     return;
@@ -166,20 +173,25 @@ async function save(sure: boolean) {
     say("This couldn't be saved. What you typed is still here.");
     return;
   }
-  if (movingOn) {
-    await moveOn(true);
-    return;
-  }
   await onsaved();
   for (const box of boxesIn(sent)) if (typed[box] === sent[box]) delete typed[box];
+  if (!isTyping()) {
+    if (next) {
+      await moveOn(true);
+      return;
+    }
+    if (ondone) {
+      ondone();
+      return;
+    }
+  }
   say("Saved.");
   await shrink();
 }
 
 async function moveOn(isSaved: boolean) {
-  // Anything typed while it was saving was for the day before.
-  for (const box of boxesIn(typed)) delete typed[box];
-  await onnext?.(isSaved);
+  clear();
+  onnext?.(isSaved);
   await tick();
   form?.querySelector("input")?.focus();
 }
@@ -187,7 +199,7 @@ async function moveOn(isSaved: boolean) {
 async function shrink() {
   acted = both !== null;
   changing = undefined;
-  more = false;
+  more = needsMore();
   await tick();
   // What they pressed, or were typing in, may have gone.
   if (document.activeElement === document.body) {
@@ -207,22 +219,20 @@ function open() {
   say("");
 }
 
-function cancel() {
+function clear() {
   for (const box of boxesIn(typed)) delete typed[box];
   problems = {};
-  say("");
+  said = undefined;
+}
+
+function cancel() {
+  clear();
   shrink();
 }
 
 function submit(event: SubmitEvent) {
   event.preventDefault();
-  movingOn = false;
-  save(false);
-}
-
-function saveAndMoveOn() {
-  movingOn = true;
-  save(false);
+  save();
 }
 
 async function goBack() {
@@ -283,7 +293,12 @@ async function goBack() {
             {/each}
           </div>
           <div class="buttons">
-            <button type="button" onclick={() => save(true)}>Save anyway</button>
+            <button
+              type="button"
+              onclick={() => save({ sure: true, next: said?.next })}
+            >
+              Save anyway
+            </button>
             <button type="button" class="quiet" onclick={goBack}>Go back</button>
           </div>
         </section>
@@ -293,7 +308,7 @@ async function goBack() {
           {#if !more}
             <button type="button" class="quiet" onclick={showMore}>More</button>
           {:else if onnext}
-            <button type="button" class="quiet" onclick={saveAndMoveOn}>
+            <button type="button" class="quiet" onclick={() => save({ next: true })}>
               Save and next day
             </button>
           {/if}

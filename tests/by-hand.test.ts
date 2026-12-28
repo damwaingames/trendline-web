@@ -307,6 +307,7 @@ test("removes one thing from a day and keeps the rest", async ({ page }) => {
   ] as const;
   for (const [name, left] of steps) {
     await page.getByRole("button", { name: "Sat 3 January" }).click();
+    await page.getByRole("button", { name: "More" }).click();
     await page.getByRole("button", { name: "Remove" }).click();
     await page.getByRole("radio", { name }).check();
     await page.getByRole("button", { name: "Remove" }).click();
@@ -314,11 +315,46 @@ test("removes one thing from a day and keeps the rest", async ({ page }) => {
     expect(await days(page)).toEqual([left]);
   }
   await page.getByRole("button", { name: "Sat 3 January" }).click();
+  await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByRole("radio")).toHaveCount(0);
   await page.getByRole("button", { name: "Remove" }).click();
   await expect(dialog(page)).toBeHidden();
   expect(await days(page)).toEqual([]);
+});
+
+test("keeps what's typed when one thing is removed, apart from what's typed for that", async ({
+  page,
+}) => {
+  await begin(page, [full]);
+  await openDays(page);
+  await open(page, "Sat 3 January");
+  await box(page, "Protein").fill("100");
+  await box(page, "Waist").fill("87");
+  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("radio", { name: "Measurements" }).check();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(box(page, "Protein")).toHaveValue("100");
+  await expect(page.getByRole("button", { name: "Remove" })).toBeFocused();
+  await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog(page)).toBeHidden();
+  const { waist_cm: _, ...rest } = full;
+  expect(await days(page)).toEqual([{ ...rest, protein_g: 100 }]);
+});
+
+test("doesn't ask again about a day it moved on from", async ({ page }) => {
+  await begin(page, [full]);
+  await openDays(page);
+  await page.getByRole("button", { name: "Another day" }).click();
+  await dialog(page).getByLabel("Another day").fill(date(-2));
+  await more(page);
+  await dialog(page).getByLabel("Calories").fill("21000");
+  await page.getByRole("button", { name: "Save and next day" }).click();
+  await page.getByRole("button", { name: "Save anyway" }).click();
+  await expect(dialog(page).getByLabel("Another day")).toHaveValue(date(-1));
+  await dialog(page).getByLabel("Another day").fill(date(-2));
+  await expect(dialog(page).getByLabel("Calories")).toHaveValue("21000");
+  await expect(page.getByRole("button", { name: "Save anyway" })).toBeHidden();
 });
 
 test("saves a day and goes to the next, up to today", async ({ page }) => {

@@ -97,6 +97,7 @@ test("says a day is saved or removed once its dialog has closed", async ({ page 
     .getByRole("button", { name: "Fri 2 January" })
     .click();
   await expect(announced(page)).toHaveCount(0);
+  await dialog(page).getByRole("button", { name: "More" }).click();
   await dialog(page).getByRole("button", { name: "Remove" }).click();
   await dialog(page).getByRole("button", { name: "Remove" }).click();
   await expect(announced(page)).toHaveText(/Fri 2 January/);

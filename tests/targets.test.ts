@@ -325,6 +325,7 @@ test("needs a weigh-in", async ({ page }) => {
   await setUp(page, { burn: "2600" });
   await openDays(page);
   await page.getByRole("button", { name: /Mon 5 January/ }).click();
+  await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("button", { name: "Remove" }).click();
   await page.getByRole("button", { name: "Remove" }).click();
   await page.getByRole("link", { name: "Back", exact: true }).click();
