@@ -52,10 +52,9 @@ test("has no errors in the console all the way through", async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
-test("says it isn't finished, and links to backups", async ({ page }) => {
-  const notice = page.getByRole("complementary", { name: "Not finished yet" });
+test("says it's only saved on this device, and links to backups", async ({ page }) => {
+  const notice = page.getByRole("complementary", { name: "Backups" });
   await page.goto("/");
-  await expect(notice).toContainText("This app isn't finished yet.");
   await expect(notice).toContainText("only saved on this device");
   // Following a link would lose what's typed, with nothing to back up yet.
   await expect(notice.getByRole("link")).toBeHidden();
