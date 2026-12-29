@@ -554,6 +554,22 @@ test("fills in what's missing, and asks once about what's different", async ({
   await done(page, NOTHING);
 });
 
+test("names the first five days that differ, and counts the rest", async ({ page }) => {
+  const days = Array.from({ length: 9 }, (_, n) => ({
+    ...{ date: date(n), weight_kg: 80, kcal: 2000 },
+  }));
+  await begin(page, days);
+  await openImport(page);
+  // Files don't have to be in order, and the fifth day is the same.
+  const rows = [7, 2, 4, 0, 8, 3, 6, 1, 5].map(
+    (n) => `${date(n)},80,${n === 4 ? 2000 : 2100}`,
+  );
+  await choose(page, ["date,weight_kg,kcal", ...rows].join("\n"));
+  await expect(question(page)).toContainText(
+    "8 days here have different calories: Mon 5 January 2026, Tue 6 January 2026, Wed 7 January 2026, Thu 8 January 2026, Sat 10 January 2026 and 3 more days. You can",
+  );
+});
+
 test("backs up what's here first, and still imports after that", async ({ page }) => {
   await begin(page, here);
   await openBackup(page);
