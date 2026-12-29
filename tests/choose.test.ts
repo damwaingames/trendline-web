@@ -130,6 +130,26 @@ test("only adds one thing if they press Add twice", async ({ page }) => {
   await expect(chosen(page).getByRole("listitem")).toHaveCount(3);
 });
 
+test("only adds or removes one thing if they hold Enter down", async ({ page }) => {
+  await page.clock.setFixedTime(on(40));
+  await begin(page, days);
+  await chooseHome(page, ["weight", "kcal", "waist_cm"]);
+  await page.goto("/#choose");
+  await page.reload();
+  const items = chosen(page).getByRole("listitem");
+  const holdEnter = async (left: number) => {
+    for (let n = 0; n < 5; n++) {
+      await page.keyboard.down("Enter");
+      await expect(items).toHaveCount(left);
+    }
+    await page.keyboard.up("Enter");
+  };
+  await page.getByRole("button", { name: "Add", exact: true }).focus();
+  await holdEnter(4);
+  await page.getByRole("button", { name: "Remove Trend weight" }).focus();
+  await holdEnter(3);
+});
+
 test("keeps what another tab chose", async ({ page }) => {
   await page.clock.setFixedTime(on(40));
   await begin(page, days);

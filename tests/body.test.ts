@@ -191,10 +191,14 @@ async function rename(page: Page, change: NonNullable<Visit["rename"]>) {
   await expect(dialog).toBeHidden();
 }
 
-async function checkScales(page: Page, { scales }: Seen) {
+const isBody = (day: Entry) =>
+  Object.keys(day).some((name) => name === "body_fat" || name.endsWith("_cm"));
+async function checkScales(page: Page, { scales }: Seen, hasBody: boolean) {
   const report = card(page, "Your scale's body fat");
   if (!scales.names.length) {
-    await expect(report).toBeHidden();
+    // The terminal app says this whatever there is, even nothing.
+    if (hasBody) await expect(report).toContainText("Log body fat from a scale");
+    else await expect(report).toBeHidden();
     return;
   }
   const headings = report.getByRole("heading", { level: 3 });
@@ -259,7 +263,7 @@ async function check(page: Page, visit: Visit, days: Entry[]) {
     .poll(() => rowsIn(page, "Ratios and BMI"))
     .toEqual(lengths.length || height_cm ? ratios : []);
   await checkSizes(page, visit, days);
-  await checkScales(page, seen);
+  await checkScales(page, seen, [...days].some(isBody));
 }
 
 for (const { name, visits } of people) {
@@ -281,6 +285,16 @@ for (const { name, visits } of people) {
     }
   });
 }
+
+test("opens the chart of a measurement from its row", async ({ page }) => {
+  await page.clock.setFixedTime(on(0));
+  const day = { date: date(0), weight_kg: 80, kcal: 2300, waist_cm: 90, hip_cm: 100 };
+  await begin(page, [day]);
+  await page.goto("/#body");
+  await page.getByRole("button", { name: /^Hip/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Charts");
+  await expect(card(page, "Hip")).toContainText("100.0 cm");
+});
 
 const bodyLink = (page: Page) => page.getByRole("link", { name: "Body", exact: true });
 

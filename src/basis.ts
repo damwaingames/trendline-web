@@ -7,7 +7,7 @@ import {
   type TrendDay,
   tdeeOf,
 } from "./model";
-import { showKcal, showRange } from "./numbers";
+import { showKcal, showRange, showSpan, showWeights } from "./numbers";
 import type { Macros, Now, Records, Settings, Week } from "./records";
 import { scalesIn } from "./scales";
 
@@ -18,16 +18,21 @@ export interface Basis {
 }
 
 /**
- * The trend a week was given with. If it doesn't say, the TDEE it was worked out from is
- * the same as on that day, unless something from before then has changed.
+ * The day in the trend that a week was given with. There isn't one if something from before
+ * then has changed since, as its TDEE is different now.
  */
-function trendFor(week: Week, trend: readonly TrendDay[]): Now | undefined {
-  const { now, since } = week;
-  if (now) return now;
-  const by = trend.filter(({ date }) => date <= since);
+export function dayGiven(week: Week, trend: readonly TrendDay[]): TrendDay | undefined {
+  const last = week.now?.date;
   const tdee = tdeeOf(week);
-  return by.findLast((day) => Math.abs(day.tdee - tdee) < 1e-6) ?? by.at(-1);
+  return trend.findLast(
+    (day) =>
+      (last ? day.date === last : day.date <= week.since) &&
+      Math.abs(day.tdee - tdee) < 1e-6,
+  );
 }
+/** The trend a week was given with, or as near as there is if it doesn't say. */
+const trendFor = (week: Week, trend: readonly TrendDay[]): Now | undefined =>
+  week.now ?? dayGiven(week, trend) ?? trend.findLast(({ date }) => date <= week.since);
 
 /**
  * From the trend when a week was given. A scale's average is from then too, or from today
@@ -53,6 +58,10 @@ export function findBasis(
   };
 }
 
+/** The body fat to log when there's none to work from. */
+export const wantedFor = ({ macros }: Settings) =>
+  macros.use_scale ? "a DEXA, an estimate or a scale reading" : "a DEXA or an estimate";
+
 /** What to keep with a week. Nothing's there unless they've given something for it. */
 export function macrosFrom(
   { lean, goals }: Basis,
@@ -70,6 +79,32 @@ export function macrosFrom(
 }
 
 type Row = { name: string; value: string };
+
+/** Each goal as a weight, or what it needs to be one. */
+export function goalRows(settings: Settings, basis: Basis): Row[] {
+  const { goals, macros, unit } = settings;
+  const all = [
+    { is: "weight_kg", name: "weight", needs: "" },
+    { is: "bmi", name: `BMI of ${goals.bmi}`, needs: "Needs your height, in settings" },
+    {
+      is: "body_fat",
+      name: `body fat of ${goals.body_fat && showSpan(goals.body_fat)}`,
+      needs: basis.lean
+        ? `Can't be worked out, as ${showSpan(macros.lean_loss)} of what you lose or gain isn't fat`
+        : `Needs ${wantedFor(settings)}`,
+    },
+  ] as const;
+  return all
+    .filter(({ is }) => goals[is] !== null)
+    .map(({ is, name, needs }) => {
+      const found = basis.goals.find((goal) => goal.is === is);
+      const isMilestone = is !== "body_fat" && goals.body_fat !== null;
+      return {
+        name: `${isMilestone ? "Milestone" : "Goal"} ${name}`,
+        value: found ? showWeights([found.low_kg, found.high_kg], unit) : needs,
+      };
+    });
+}
 
 /** The calories and type of each day a week's target is for, from the day it was given. */
 export function daysAhead({ start, since, days, types }: Week) {

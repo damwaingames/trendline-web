@@ -224,7 +224,7 @@ test("reaches everything by keyboard, in order", async ({ page, browserName }) =
     );
   };
   await page.getByRole("link", { name: "Settings", exact: true }).focus();
-  for (let n = 0; n < 12; n++) await next();
+  for (let n = 0; n < 13; n++) await next();
   expect(reached).toEqual([
     "save a backup",
     "Change today's weight and yesterday's calories",
@@ -232,6 +232,7 @@ test("reaches everything by keyboard, in order", async ({ page, browserName }) =
     "Another day",
     "Logged days",
     "Charts",
+    "Based on your TDEE",
     "Accept",
     "Trend weight: day on the graph",
     "1 month",

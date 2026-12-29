@@ -505,7 +505,7 @@ test("fills in what's missing, and asks once about what's different", async ({
     "It has weights, calories and body fat for 5 days, from Mon 5 January 2026 to Fri 9 January 2026.",
     "1 day is new.",
     "2 days here would get weights and calories that they don't have.",
-    "2 days here have different calories and body fat. You can keep yours or use the file's. The rest is added either way.",
+    "2 days here have different calories and body fat: Wed 7 January 2026 and Thu 8 January 2026. You can keep yours or use the file's. The rest is added either way.",
   ]);
   // The safe one comes first, and is the only one that's filled in.
   const buttons = question(page).getByRole("button");
@@ -757,7 +757,7 @@ test("fills in what 0.6.0 left out of the same file, and keeps what's been corre
   await begin(page, kept);
   await openImport(page);
   await choose(page, sample);
-  await expect(question(page)).toContainText("1 day here has different weights.");
+  await expect(question(page)).toContainText("1 day here has different weights: ");
   await press(page, "Keep mine");
   await expect(
     page.getByText(/filled in \d+ days and kept yours for 1 day/),

@@ -73,7 +73,7 @@ test("renames a scale without changing a week, a target or a reading", async ({
   await page.getByRole("button", { name: "Accept" }).click();
   const target = card(page, "This week's target");
   await expect(target.getByRole("definition")).toHaveCount(3);
-  await target.getByText("Based on your scale").click();
+  await target.getByText("Based on your TDEE and scale").click();
   await expect(target).toContainText("Bathroom");
   // Another protein, to be offered macros from the scale as well as have the week's.
   const macros = { protein: { low: 2, high: 2 }, fat_floor: 0.6, fibre_g: null };
@@ -90,7 +90,7 @@ test("renames a scale without changing a week, a target or a reading", async ({
   await expect(scales(page)).toHaveText(["Upstairs", "Bathroom"]);
   await page.goto("/#home");
   await expect(update).toBeVisible();
-  await update.getByText("Based on your scale").click();
+  await update.getByText("Based on your TDEE and scale").click();
   await expect(update).toContainText("Upstairs");
   expect(await figures.allInnerTexts()).toEqual(before.shown);
   const after = await database(page);

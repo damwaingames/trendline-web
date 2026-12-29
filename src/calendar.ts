@@ -125,6 +125,8 @@ export function planOn(calendar: Calendar, plan: OwnPlan, day: Day): OwnPlan {
 
 /** How many weeks of losing weight come before the app suggests a break. */
 export const BREAK_DUE = 12;
+/** It suggests having one before this many. */
+export const BREAK_BY = 16;
 
 /** Any other break that this one shares a day with. `old` is the one it replaces. */
 export const overlapping = ({ breaks }: Calendar, next: Break, old: Break | null) =>

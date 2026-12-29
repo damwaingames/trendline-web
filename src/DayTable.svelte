@@ -2,7 +2,7 @@
 import { rowAfter } from "./arrows";
 import { mondayOf } from "./calendar";
 import { addDays, type Day, showDay } from "./days";
-import { inTitle, labelOf } from "./describe";
+import { inTitle, labelOf, SOURCES } from "./describe";
 import type { TrendDay } from "./model";
 import { mean, round, showNumber, showSpan, sizeOf } from "./numbers";
 import { type Days, FOOD, LENGTHS, type Logged, type Units } from "./records";
@@ -167,11 +167,14 @@ async function key(event: KeyboardEvent) {
               {const value = $derived(logged?.[name] ?? null)}
               {@render cell(value === null ? "" : showNumber(value))}
             {/each}
-            {@render cell(
-              (logged?.body_fat ?? [])
-                .map((fat) => showSpan(fat).replace("%", ""))
-                .join(", "),
-            )}
+            <td>
+              {#each logged?.body_fat ?? [] as fat}
+                <span class="under">{showSpan(fat).replace("%", "")}</span>
+                <span class="note under">{SOURCES[fat.method]}</span>
+              {:else}
+                <span class="note" aria-hidden="true">–</span>
+              {/each}
+            </td>
             {#if isMeasured}
               {@render cell(measured(logged) ? String(measured(logged)) : "")}
             {/if}

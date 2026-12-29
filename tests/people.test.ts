@@ -49,8 +49,24 @@ const day = (text: string) =>
 const later = (text: string, days: number) =>
   new Date(Date.parse(text) + days * 864e5).toISOString().slice(0, 10);
 
+/** What the closed part of a target says. Nobody here has anything for macros. */
+function basedOn({
+  tdee,
+  low,
+  high,
+  mostly_guess,
+  last_weighed,
+}: Person["days"][number]) {
+  return [
+    `It's from a TDEE of ${kcal(tdee ?? 0)}, likely between ${number(low)} and ${kcal(high)}, as of your weigh-in on ${day(last_weighed)}.${mostly_guess ? " That was still mostly a guess." : ""}`,
+    "For protein, fat and carbs, log a DEXA, an estimate or a scale reading, or add a goal weight or BMI in settings.",
+  ];
+}
+
+/** `trend_kg` is what they weighed when it was given. */
 function explained(
   { limit, without_kcal, change_kg }: Offer,
+  trend_kg: number,
   goal: string,
   unit: string,
 ) {
@@ -59,7 +75,7 @@ function explained(
   const expected =
     Math.abs(change_kg) < 0.005
       ? "Expected: about the same weight."
-      : `Expected: ${change_kg < 0 ? "lose" : "gain"} about ${number(change, 2, 1)} ${unit} a week.`;
+      : `Expected: ${change_kg < 0 ? "lose" : "gain"} about ${number(change, 2, 1)} ${unit} a week (${number((100 * Math.abs(change_kg)) / trend_kg, 2, 0)}%).`;
   switch (limit) {
     case "results":
       return [
@@ -110,7 +126,11 @@ for (const person of people) {
     await page.clock.setFixedTime(on(0));
     await setUp(page);
 
-    let accepted: { offer: Offer; goal: string } | null = null;
+    let accepted: {
+      offer: Offer;
+      given: (typeof person.days)[number];
+      goal: string;
+    } | null = null;
     for (const [n, now] of person.days.entries()) {
       const { goal, rate, floor_kcal } = person.settings.findLast(
         ({ day }) => day <= n,
@@ -173,10 +193,11 @@ for (const person of people) {
                   : `It's ${kcal(accepted.offer.kcal)} now, and stays that until you accept this.`,
               ]
             : []),
-          ...explained(offer, goal, unit),
+          ...explained(offer, now.trend_kg, goal, unit),
           offer.start < offer.since
             ? `This is for the rest of the week, up to ${end}. The days before today keep the target they had.`
             : `This is from ${day(offer.start)} to ${end}.`,
+          ...basedOn(now),
           "Accept",
         ];
       }
@@ -186,9 +207,15 @@ for (const person of people) {
           ...(offer
             ? ["There's a new one to accept above."]
             : [
-                ...explained(accepted.offer, accepted.goal, unit),
+                ...explained(
+                  accepted.offer,
+                  accepted.given.trend_kg,
+                  accepted.goal,
+                  unit,
+                ),
                 `The next one is due on ${day(later(accepted.offer.start, 7))}.`,
               ]),
+          ...basedOn(accepted.given),
         ];
       } else if (!offer) {
         shown["This week's target"] = [
@@ -217,7 +244,7 @@ for (const person of people) {
           floor_kcal,
           now: { date: now.last_weighed, trend_kg: expect.closeTo(now.trend_kg, 9) },
         });
-        accepted = { offer, goal };
+        accepted = { offer, given: now, goal };
       }
     }
     await expect(card(page, "Trend weight")).toBeVisible();

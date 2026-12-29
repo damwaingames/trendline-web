@@ -334,22 +334,52 @@ test("goes to any date, with the days around it", async ({ page }) => {
   await expect(logged(page).first()).toHaveText(/^Tue 11 April 2023\s*82\.0 kg/);
 });
 
+test("says what's saved on another day before what's typed replaces it", async ({
+  page,
+}) => {
+  await begin(page, [full]);
+  await page.getByRole("button", { name: "Another day" }).click();
+  await dialog(page).getByLabel("Weight").fill("85.5");
+  const note = dialog(page).getByText("would replace");
+  await expect(note).toBeHidden();
+  await dialog(page).getByLabel("Another day").fill("2026-01-03");
+  await expect(note).toContainText("weight (80.43 kg)");
+  await expect(note).not.toContainText("kcal");
+  await dialog(page).getByRole("button", { name: "Use what's saved" }).click();
+  await expect(note).toBeHidden();
+  await expect(dialog(page).getByLabel("Weight")).toHaveValue("80.43");
+  await expect(dialog(page).getByLabel("Weight")).toBeFocused();
+  // They can see what's there when they type over it.
+  await dialog(page).getByLabel("Weight").fill("85.5");
+  await expect(dialog(page).getByLabel("Weight")).toHaveValue("85.5");
+  await expect(note).toBeHidden();
+});
+
 test("removes one thing from a day and keeps the rest", async ({ page }) => {
   await begin(page, [full]);
   await openDays(page);
   const [eye] = full.body_fat;
   const { weight_kg, waist_cm, protein_g, fat_g, ...rest } = full;
   const steps = [
-    ["Body fat (scale, Bathroom)", { ...full, body_fat: [eye] }],
-    ["Measurements", { ...rest, weight_kg, protein_g, fat_g, body_fat: [eye] }],
-    ["Food", { ...rest, weight_kg, kcal: null, body_fat: [eye] }],
-    ["Weight", { ...rest, weight_kg: null, kcal: null, body_fat: [eye] }],
+    ["Body fat (scale, Bathroom)", "31.46%", { ...full, body_fat: [eye] }],
+    [
+      "Measurements",
+      "waist 88.99 cm",
+      { ...rest, weight_kg, protein_g, fat_g, body_fat: [eye] },
+    ],
+    [
+      "Food",
+      "2,018 kcal, 120.5 g protein, 70 g fat",
+      { ...rest, weight_kg, kcal: null, body_fat: [eye] },
+    ],
+    ["Weight", "80.43 kg", { ...rest, weight_kg: null, kcal: null, body_fat: [eye] }],
   ] as const;
-  for (const [name, left] of steps) {
+  for (const [name, value, left] of steps) {
     await page.getByRole("button", { name: "Sat 3 January" }).click();
     await page.getByRole("button", { name: "More" }).click();
     await page.getByRole("button", { name: "Remove" }).click();
     await page.getByRole("radio", { name }).check();
+    await expect(dialog(page).getByRole("definition")).toHaveText([value]);
     await page.getByRole("button", { name: "Remove" }).click();
     await expect(dialog(page)).toBeHidden();
     expect(await days(page)).toEqual([left]);

@@ -36,7 +36,22 @@ const missing = $derived(
 const ratios = $derived(measuredRatios(days, trend, settings));
 const sizes = $derived(sizeRows(days, settings, now));
 const scales = $derived(scalesIn(days, renamed_scales));
+const hasBodyFat = $derived([...days.values()].some((day) => day.body_fat?.length));
 </script>
+
+{#snippet inRow(row: Row | Missing)}
+  <span class="day">{row.name}</span>
+  {#if "needs" in row}
+    <span class="more"><span class="part">{row.needs}</span></span>
+  {:else}
+    <span>{row.latest}</span>
+    <span class="more">
+      {#each [row.day, ...changesIn(row)] as part}
+        <span class="part">{part}</span>
+      {/each}
+    </span>
+  {/if}
+{/snippet}
 
 {#snippet list(rows: (Row | Missing)[], labelledby: string)}
   {#if wide.current}
@@ -45,19 +60,14 @@ const scales = $derived(scalesIn(days, renamed_scales));
     <ul class="days">
       {#each rows as row (row.name)}
         <li>
-          <div class="row">
-            <span class="day">{row.name}</span>
-            {#if "needs" in row}
-              <span class="more"><span class="part">{row.needs}</span></span>
-            {:else}
-              <span>{row.latest}</span>
-              <span class="more">
-                {#each [row.day, ...changesIn(row)] as part}
-                  <span class="part">{part}</span>
-                {/each}
-              </span>
-            {/if}
-          </div>
+          {#if "key" in row && row.key}
+            {const key = $derived(row.key)}
+            <button type="button" onclick={() => onchart(key)}>
+              {@render inRow(row)}
+            </button>
+          {:else}
+            <div class="row">{@render inRow(row)}</div>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -116,4 +126,11 @@ const scales = $derived(scalesIn(days, renamed_scales));
     {now}
     {onchanged}
   />
+{:else if measured.length || hasBodyFat}
+  <section class="card" aria-labelledby="{id}-scales">
+    <h2 id="{id}-scales">Your scale's body fat</h2>
+    <p>
+      Log body fat from a scale to compare it with an estimate that follows your weight.
+    </p>
+  </section>
 {/if}

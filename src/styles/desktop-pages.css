@@ -179,8 +179,9 @@
   font-size: 0.875rem;
 }
 
-/* So that every column fits. A number stays whole, and only words wrap. */
-@media (width < 75em) {
+/* So that every column fits, also beside a day's boxes, which start at 75em. A number
+   stays whole, and only words wrap. */
+@media (width < 84em) {
   .scroll table {
     font-size: 0.9375rem;
   }
@@ -200,6 +201,12 @@
   .scroll :is(td:nth-child(n + 4), .week th) {
     text-wrap: balance;
     white-space: normal;
+  }
+}
+
+@media (75em <= width < 84em) {
+  .scroll :is(th, td) {
+    padding-inline: clamp(0.25rem, 1vw - 0.5rem, 1rem);
   }
 }
 

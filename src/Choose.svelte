@@ -50,6 +50,11 @@ async function saveNow(change: (home: Chosen) => Chosen, says: () => string) {
   await tick();
 }
 
+/** Holding Enter down presses a button again and again, each time on the next thing. */
+function once(event: KeyboardEvent) {
+  if (event.repeat) event.preventDefault();
+}
+
 const placeOf = (item: HomeItem) => `${home.indexOf(item) + 1} of ${home.length}`;
 
 async function add(item: HomeItem) {
@@ -122,6 +127,7 @@ const buttonsFor = (item: HomeItem) => [
             type="button"
             class="quiet"
             aria-label="Remove {nameOf(item)}"
+            onkeydown={once}
             onclick={() => remove(item)}
           >
             Remove
@@ -148,7 +154,11 @@ const buttonsFor = (item: HomeItem) => [
         </div>
       </div>
       <!-- A double click would add the next thing too, as that's picked by then. -->
-      <button type="button" onclick={({ detail }) => detail < 2 && add(adding)}>
+      <button
+        type="button"
+        onkeydown={once}
+        onclick={({ detail }) => detail < 2 && add(adding)}
+      >
         Add
       </button>
     </div>

@@ -161,6 +161,11 @@
     grid-column: 1 / -1;
   }
 
+  /* Under its name even when there's too little logged for a choice of times. */
+  .head .figure {
+    grid-column: 1;
+  }
+
   .head .spans {
     grid-area: 1 / 2 / 3;
     align-self: end;
@@ -262,11 +267,6 @@
 
   .middle {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* Under its name even when there's too little logged for a choice of times. */
-  .head .figure {
-    grid-column: 1;
   }
 
   /* So that a weight of 100 or more, or calories, keep their unit beside them. */

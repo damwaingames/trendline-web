@@ -2,14 +2,14 @@
  * Working out a week from a past date, as if they'd asked then, so they can save it. What
  * trendline would have said is separate, in past.ts, and never saved.
  */
-import { findBasis, macrosFrom } from "./basis";
+import { type Basis, findBasis, macrosFrom } from "./basis";
 import { planOn } from "./calendar";
 import { addDays, type Day, showDay } from "./days";
-import type { Model } from "./model";
+import type { Model, TrendDay } from "./model";
 import { showCount, showKcal } from "./numbers";
 import { loggedBy } from "./past";
 import { isPossible, isReplacedBy, type Records, type Week } from "./records";
-import { breakNews, findTargets, findWait, looksSame } from "./targets";
+import { type BreakNews, breakNews, findTargets, findWait, looksSame } from "./targets";
 
 /** How many days before it need food. */
 const DAYS_BEFORE = 28;
@@ -35,13 +35,23 @@ export function missingFor({ settings, days }: Records, start: Day): Missing | n
   return food.length || weight || wait ? { food, weight, wait } : null;
 }
 
+/** A week, and what it was worked out from: only what was logged by its first day. */
+export interface Then {
+  week: Week;
+  trend: TrendDay[];
+  basis: Basis;
+  /** The break they were on, had planned or were due. */
+  rest: BreakNews | null;
+  eats_more_unlogged: boolean;
+}
+
 /** null on a supervised diet, as their care team sets their targets. */
 export function weekFor(
   model: Model,
   records: Records,
   start: Day,
   today: Day,
-): Week | null {
+): Then | null {
   const { settings, days, weeks, calendar } = records;
   if (settings.plan.kind === "supervised") return null;
   const known = loggedBy(days, start);
@@ -50,7 +60,19 @@ export function weekFor(
   const given = weeks.filter((week) => isPossible(week, today));
   const week = model.weekFrom(trend, known, plan, given, start, start, calendar);
   const basis = findBasis(model, records, trend, week, start);
-  return { ...week, ...macrosFrom(basis, settings) };
+  const by_then = {
+    ...records,
+    days: known,
+    // They hadn't said no yet.
+    calendar: { ...calendar, turned_down: null },
+  };
+  return {
+    week: { ...week, ...macrosFrom(basis, settings) },
+    trend,
+    basis,
+    rest: breakNews(model, by_then, trend, start),
+    eats_more_unlogged: model.eatsMoreUnlogged(trend, known, given, week),
+  };
 }
 
 /** Everything that saving it would change, to say before they do. */

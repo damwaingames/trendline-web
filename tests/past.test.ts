@@ -100,7 +100,10 @@ const readWeeks = (page: Page) =>
         text(term),
         text(term.nextElementSibling),
       ]),
-      says: [...item.querySelectorAll("p")].map(text),
+      // The file doesn't say what they weighed. tests/people.test.ts checks the share.
+      says: [...item.querySelectorAll("p")].map((says) =>
+        text(says).replace(/ \([\d.]+%\)\.$/, "."),
+      ),
     }));
   });
 

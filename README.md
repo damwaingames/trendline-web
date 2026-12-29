@@ -18,6 +18,8 @@ On a wide screen, or in a window that fills half of one, there's a menu down the
 
 You can log weight, calories, macros, fibre, body fat and measurements, or import them from MacroFactor and Cronometer. You can also move them, and your breaks, to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
 
+It has everything that the terminal app has, except its commands and the starting guess it makes from someone's height, age and activity.
+
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
 
 ## Work on the code
@@ -74,7 +76,7 @@ Before launch, new features raise the middle number and fixes raise the last one
 
 ## Logging by hand
 
-The main screen asks for today's weight and yesterday's calories. "More" adds boxes for yesterday's macros and fibre, and today's body fat and measurements. It's still there once both are saved and the form is one line. "Another day" and each day in "Logged days" have the same boxes for one day.
+The main screen asks for today's weight and yesterday's calories. "More" adds boxes for yesterday's macros and fibre, and today's body fat and measurements. It's still there once both are saved and the form is one line. "Another day" and each day in "Logged days" have the same boxes for one day. If someone types something and then chooses a day that already has it, the form says what's saved there before they replace it.
 
 Body fat has a box for the scale used most recently, one for a DEXA and two for an estimate, which can be a range. "Another scale" adds one with its own name, and the Body page can rename it. If a day has readings from other scales, they have boxes too.
 
@@ -99,7 +101,9 @@ The widths are in em so that someone who's made their text very large gets the p
 
 All of these have the same pages and components. The three `desktop` files in `src/styles` have nearly all of the difference. `src/app.css` only uses them from 56em, and what's different below 75em is in `@media (width < 75em)` in them. `src/wide.ts` has the same two widths, as `wide` and `roomBeside`, for the few things that CSS can't do. For example, "Logged days" is a list on a phone and a table from 56em. The other files in `src/styles` are for every width. Nothing that's been typed is lost when the window changes size.
 
-With room beside the table, "Logged days" always has one day open there, in the same form that opens over the page on a phone. If something there isn't saved, it asks before it opens another day. It's still there after a look at another page, until the app is closed. Without that room, clicking a day or pressing Enter opens it over the table, and so does "Go to a date". Closing it goes back to its row.
+With room beside the table, "Logged days" always has one day open there, in the same form that opens over the page on a phone. If something there isn't saved, it asks before it opens another day. It's still there after a look at another page, until the app is closed. The table has less space between its columns up to 84em, so that they all fit beside the day.
+
+Without that room, clicking a day or pressing Enter opens it over the table, and so does "Go to a date". Closing it goes back to its row.
 
 L goes to today's weight, and 1 to 6 open the pages in the menu. They do nothing while someone's typing, in a dialog, or with Ctrl, Alt or Meta. Settings can turn them off. That's only saved in this browser, so it isn't in backups. In a table or the list of charts, Tab goes to one row, and the arrow keys, Home and End go to the others. "Skip the menu" shows when the keyboard gets to it.
 
@@ -116,6 +120,8 @@ A weekly target comes with grams of protein, fat and carbs once there's somethin
 Protein and fat are per kg of fat-free mass, or of the goal weight. Carbs are the calories left. Each has a starting value in settings, the same as the terminal app's: 1.8 g of protein, at least 0.6 g of fat, and 15 to 25% of any weight lost or gained not being fat. A fibre target only shows if someone sets one.
 
 An accepted week keeps the macros it was accepted with, whatever is set or logged afterwards. If those would now be different, the main screen shows the new ones under the week's target with a button to use them. The calories stay the same. It doesn't offer new ones when only the scale's average has moved or a different scale was used, as that can happen most days. Weeks accepted before 0.9.0 have none until someone presses the button.
+
+"Based on your TDEE", under the target, opens to show the TDEE that the target came from, its likely range and the last weigh-in it used. If something from before then has changed since, it leaves out the range, as that would be different now. With no macros, it says what to log or set to get them.
 
 Goals show on the main screen as weights. None of them change the calories. With a goal body fat set, a goal weight or BMI is called a milestone.
 
@@ -134,7 +140,7 @@ This page is linked from settings, and from the main screen once someone has a d
 
 A day type is a name and some extra calories, such as 300 more on training days. People choose which weekdays it's usually on, and can change any single date. The week still averages the same, so the other days get less. A new target never puts a day below the calorie floor. Protein and fat are the same every day, and only carbs change with the calories.
 
-A break is time at someone's TDEE, at the calories that should keep their weight about the same. It can be planned, or added after it's happened. If one starts or ends partway through a week, the main screen has a new target to accept that day. After 12 weeks of losing weight without a break, the main screen suggests one. "No break for now" hides that until they've had a break and are due another.
+A break is time at someone's TDEE, at the calories that should keep their weight about the same. It can be planned, or added after it's happened. If one starts or ends partway through a week, the main screen has a new target to accept that day. After 12 weeks of losing weight without a break, the main screen suggests having one before week 16. From then on, it suggests having one now. "No break for now" hides that until they've had a break and are due another.
 
 An accepted week keeps its calories and types for each day, whatever is changed afterwards. If a change would make the rest of this week different, the main screen shows a new target, and nothing changes until they accept it. The days before that keep what they had.
 
@@ -144,6 +150,7 @@ The numbers match the terminal app's, with these differences:
 
 - The terminal app keeps suggesting a break until there is one. This one stops when someone presses "No break for now".
 - As above, accepted weeks keep their macros here.
+- Extra calories are whole numbers here.
 
 `src/calendar.ts` works out what kind of day each one is. `src/Plan.svelte` is the page. Its three dialogs share `src/ChangeDialog.svelte` with the one for renaming a scale.
 
@@ -257,6 +264,8 @@ The numbers match the terminal app's, but it lists the measurements that have no
 ## Working out a past week
 
 This page is linked from "Logged days". It works out the target for one week from a past date, as if someone had asked that day, and saves it if they accept. It uses only what was logged by then, with the goal, rate and floor in settings now. Like the terminal app's `trendline targets --from`, it needs food on each of the 28 days before and a weigh-in that day or the day before. It also needs three weeks of weight and food if there's no first guess at TDEE, which the terminal app doesn't ask for.
+
+With the target, it says what else was true by then: the TDEE it came from, their goals as weights, any break they were on, had planned or were due, and whether they seemed to eat more on days they didn't log.
 
 A saved past week can change other things, as it does in the terminal app. It can end the week before it early, replace one that starts in the same seven days, or become this week's target. The next target can also change, because it can only move by 150 kcal a week. The page lists everything that would change before they accept.
 
