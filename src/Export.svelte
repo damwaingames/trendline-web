@@ -4,15 +4,18 @@ import type { Day } from "./days";
 import SaveButton from "./SaveButton.svelte";
 import { readAll } from "./storage";
 
+let { hasBreaks }: { hasBreaks: boolean } = $props();
 const id = $props.id();
 
 let heading: HTMLElement;
 export const focus = () => heading.focus();
 
 async function make(made: Day) {
-  const { days } = await readAll();
-  if (!days.size) return "Nothing's logged yet, so there's nothing to export.";
-  return makeCsv(days, made);
+  const { days, calendar } = await readAll();
+  if (!days.size && !calendar.breaks.length) {
+    return "Nothing's logged yet, so there's nothing to export.";
+  }
+  return makeCsv(days, calendar.breaks, made);
 }
 </script>
 
@@ -23,5 +26,11 @@ async function make(made: Day) {
     cm. trendline's terminal app and spreadsheets can open it. It isn't a backup, as it
     has no settings or targets.
   </p>
+  {#if hasBreaks}
+    <p>
+      It has your breaks too, so the terminal app has to be version 0.7.0 or newer to
+      import it.
+    </p>
+  {/if}
   <SaveButton label="Export as CSV" what="CSV file" quiet {make} />
 </section>

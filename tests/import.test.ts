@@ -302,6 +302,7 @@ test("refuses a file with anything wrong, says where, and changes nothing", asyn
   const before = await database(page);
   const row = (cells: string, names = "date,weight_kg,kcal") =>
     `${names}\n2026-01-06,80,2000\n\n${cells}`;
+  const BREAKS = "date,weight_kg,kcal,break_until";
   const wrong: [name: string, content: string, says: string][] = [
     ["empty", "", 'one of them has to be "date"'],
     ["something else", '{"app":"another"}', "It has to be a CSV file"],
@@ -362,6 +363,32 @@ test("refuses a file with anything wrong, says where, and changes nothing", asyn
       "Wed 28 January 2026. Dates have to be from 1950",
     ],
     ["date on a skipped row", "date,fat_g\n2026-13-01,5", "Row 2 has the date"],
+    [
+      "break that ends first",
+      row("2026-01-05,,,2026-01-04", BREAKS),
+      "Row 4 has a break that ends before it starts",
+    ],
+    [
+      "breaks that overlap",
+      row("2026-01-01,,,2026-01-12\n2026-01-12,,,2026-01-20", BREAKS),
+      "Row 5 has a break that overlaps the file's one from Thu 1 January 2026",
+    ],
+    [
+      "British date for a break",
+      row("2026-01-05,,,18/01/2026", BREAKS),
+      'Row 4 has the date "18/01/2026".',
+    ],
+    ["no first day for a break", row(",,,2026-01-18", BREAKS), "Row 4 has no date."],
+    [
+      "break after 2099",
+      row("2026-01-05,,,2106-01-18", BREAKS),
+      "Mon 18 January 2106. Breaks have to be from 1950 to 2099",
+    ],
+    [
+      "calories on a planned break",
+      row("2026-03-05,,2000,2026-03-18", BREAKS),
+      "Thu 5 March 2026. Dates have to be from 1950 up to today",
+    ],
     [
       "second weight",
       row("2026-01-06,80,"),

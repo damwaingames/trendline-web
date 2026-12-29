@@ -165,7 +165,7 @@ export const withoutBreak = (calendar: Calendar, rest: Break): Calendar => ({
 /** Whether they have a day in common. */
 export const isShared = (one: Break, other: Break) =>
   one.first <= other.last && other.first <= one.last;
-const isSame = (one: Break, other: Break) =>
+export const isSame = (one: Break, other: Break) =>
   one.first === other.first && one.last === other.last;
 
 /** Adds times that weren't breaks, so that it never asks about them. */

@@ -16,7 +16,7 @@ It shows how your measurements have changed, and how your scale's body fat compa
 
 On a wide screen, or in a window that fills half of one, there's a menu down the side and everything uses the full width.
 
-You can log weight, calories, macros, fibre, body fat and measurements, or import them from MacroFactor and Cronometer. You can also move them to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
+You can log weight, calories, macros, fibre, body fat and measurements, or import them from MacroFactor and Cronometer. You can also move them, and your breaks, to and from [the terminal app](https://github.com/damwaingames/trendline-tui) in a CSV file. The two trendline apps don't sync.
 
 The calculations come from [trendline-core](https://github.com/damwaingames/trendline-core), which the terminal app uses too.
 
@@ -147,7 +147,7 @@ The numbers match the terminal app's, with these differences:
 
 ## Likely past breaks
 
-Files from other apps don't say when someone had a break, so after an import it can look like they've been losing weight the whole time. The app then suggests a break too early. To avoid that, it looks for times when they probably had one, and asks.
+Files from MacroFactor and Cronometer don't say when someone had a break, so after an import it can look like they've been losing weight the whole time. The app then suggests a break too early. To avoid that, it looks for times when they probably had one, and asks.
 
 It asks on the import page once a file has been imported, and under "Breaks" on the page for day types and breaks. The main screen never asks. If it's suggesting a break and they may have had one already, it links to the question. People who imported a file before 0.13.0 get the same link and question.
 
@@ -156,7 +156,7 @@ They can say yes, give other dates, or say no. If there's more than one time, th
 It never asks again about a time they've said no to, or a break they've removed or moved. Those times are in backups. Restoring an older backup keeps the ones in the browser too, so it doesn't start asking again. It also never asks:
 
 - people on a medically supervised diet, or whose goal isn't to lose weight
-- about time that overlaps a break that's saved or planned
+- about time that overlaps a break that's saved or planned, including one from a file
 - about time when they'd accepted a target to stay the same or gain weight
 - about anything that ended more than a year ago, as that can't change when a break is suggested
 - in the first three weeks without a first guess, as there's no TDEE to compare with
@@ -292,7 +292,32 @@ Everything else on those days is kept, but anything other than food that's more 
 
 "Export as CSV" on the backup page writes `trendline-<date>.csv` with the same columns as the terminal app's `trendline export`, and one row for each logged day. A day with more than one body fat reading has a row for each. `trendline import` reads it. Either app can import what the other exports without anything changing.
 
-`src/history.ts` works out which app a file is from, and picks what reads it. `src/rows.ts` has the rules for rows, and refuses a file if anything in them is wrong. `src/csv.ts` turns the text of any CSV file into numbered rows, and writes the one for the terminal app. `src/cronometer.ts` turns Cronometer's CSV files into tables for them. `src/macrofactor.ts` reads MacroFactor's file with them, using `src/spreadsheet.ts` and `src/zip.ts` to open it. `src/unfinished.ts` leaves out the food that may not be a whole day's. `src/sources.ts` adds what people answer about the body fat and sizes in a file. `src/merge.ts` works out what would change. `src/Import.svelte` is the import page.
+### Breaks in a CSV file
+
+If someone has any breaks, the file has one more column at the end, `break_until`. On the row for a break's first day, it has the last day. People can add it to the template by hand too:
+
+```csv
+date,weight_kg,kcal,break_until
+2026-01-05,74.6,2210,2026-01-18
+2026-02-02,,,2026-02-15
+```
+
+That's a break from 5 to 18 January, and another from 2 to 15 February. The first day has a row even if nothing was logged then. A row with only a break on it can be in the future, and doesn't count as a logged day.
+
+Version 0.6.0 and older of the terminal app refuse a file with this column, so it's only there if there are breaks. The backup page says so.
+
+Importing a break does what adding it by hand does. Accepted weeks stay as they are, and if someone's on the break now, the main screen has a new target to accept. It never changes or removes a break that's here. The page says which breaks it adds, and leaves out any that:
+
+- overlap one that's here, unless they're the same
+- have the same dates as a time they've said wasn't a break, or as a break they've removed or moved
+
+They can still add or change breaks by hand. If a break in the file ends before it starts, or overlaps another in the file, nothing is imported.
+
+People on a medically supervised diet can import and export breaks, but they don't show or change anything until the box is unticked.
+
+### The code for files
+
+`src/history.ts` works out which app a file is from, and picks what reads it. `src/rows.ts` has the rules for rows, and refuses a file if anything in them is wrong. `src/csv.ts` turns the text of any CSV file into numbered rows, and writes the one for the terminal app. `src/cronometer.ts` turns Cronometer's CSV files into tables for them. `src/macrofactor.ts` reads MacroFactor's file with them, using `src/spreadsheet.ts` and `src/zip.ts` to open it. `src/unfinished.ts` leaves out the food that may not be a whole day's. `src/sources.ts` adds what people answer about the body fat and sizes in a file. `src/merge.ts` works out what would change, and `src/file-breaks.ts` does that for breaks. `src/Import.svelte` is the import page.
 
 ## What trendline would have said
 
