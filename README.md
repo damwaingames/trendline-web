@@ -356,7 +356,7 @@ It's the same as the file from `trendline feedback` in the terminal app for the 
 
 ## Updates and offline use
 
-`offline/worker.ts` is the service worker. It saves every file from one build and serves only those, so a page never mixes two versions. When there's a new build, the browser saves it in the background. The app moves to it the next time it's opened or out of sight, but not while someone is typing, saving, restoring, importing or has a dialog open in any tab.
+`offline/worker.ts` is the service worker. It saves every file from one build and serves only those, so a page never mixes two versions. When there's a new build, the browser saves it in the background. The app moves to it the next time it's opened or out of sight, but not while someone is typing, saving, restoring, importing, reading a feedback file they've made or has a dialog open in any tab.
 
 ### Turn the service worker off
 

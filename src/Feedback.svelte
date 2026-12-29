@@ -1,5 +1,6 @@
 <script lang="ts">
 import { tick } from "svelte";
+import { hold } from "./busy";
 import { feedback } from "./feedback";
 import type { Model } from "./model";
 import type { Days } from "./records";
@@ -12,6 +13,7 @@ let text = $state("");
 let status = $state("");
 let working = false;
 let result = $state<HTMLElement>();
+$effect(() => (text ? hold() : undefined));
 
 async function make() {
   if (working) return;
