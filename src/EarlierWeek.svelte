@@ -167,8 +167,7 @@ async function cancel() {
 </section>
 
 {#if found}
-  {const { week, trend, basis, rest, eats_more_unlogged, changes, says } =
-    $derived(found)}
+  {const { week, trend, basis, rest, changes, says } = $derived(found)}
   {const goals = $derived(goalRows(settings, basis))}
   <section
     class="card"
@@ -186,9 +185,6 @@ async function cancel() {
       <p>{text}</p>
     {/each}
     <MacroList {week} {model} {settings} {basis} {trend} {now} />
-    {#if eats_more_unlogged}
-      <p>On days you didn't log, you seemed to eat more or move less.</p>
-    {/if}
     {#if rest}
       <p>{sayBreak(rest)}</p>
     {/if}

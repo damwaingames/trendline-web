@@ -42,7 +42,6 @@ export interface Then {
   basis: Basis;
   /** The break they were on, had planned or were due. */
   rest: BreakNews | null;
-  eats_more_unlogged: boolean;
 }
 
 /** null on a supervised diet, as their care team sets their targets. */
@@ -60,18 +59,20 @@ export function weekFor(
   const given = weeks.filter((week) => isPossible(week, today));
   const week = model.weekFrom(trend, known, plan, given, start, start, calendar);
   const basis = findBasis(model, records, trend, week, start);
+  const { turned_down } = calendar;
   const by_then = {
     ...records,
     days: known,
-    // They hadn't said no yet.
-    calendar: { ...calendar, turned_down: null },
+    calendar: {
+      ...calendar,
+      turned_down: turned_down && turned_down <= start ? turned_down : null,
+    },
   };
   return {
     week: { ...week, ...macrosFrom(basis, settings) },
     trend,
     basis,
     rest: breakNews(model, by_then, trend, start),
-    eats_more_unlogged: model.eatsMoreUnlogged(trend, known, given, week),
   };
 }
 

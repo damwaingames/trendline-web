@@ -97,8 +97,9 @@ function reading({ method, device, day }: Lean): string {
       {/if}
     {:else if !basis.lean && !basis.goals.length}
       <p>
-        For protein, fat and carbs, log {wantedFor(settings)}, or add a goal weight or
-        BMI in <a href="#settings">settings</a>.
+        For protein, fat and carbs, log {wantedFor(settings)}, or add
+        {settings.goals.bmi === null ? "a goal weight or BMI" : "your height"} in
+        <a href="#settings">settings</a>.
       </p>
     {/if}
   </details>

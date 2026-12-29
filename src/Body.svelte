@@ -4,6 +4,7 @@ import { today } from "./days";
 import { labelOf } from "./describe";
 import {
   changesIn,
+  hasBody,
   type Missing,
   measuredLengths,
   measuredRatios,
@@ -36,7 +37,6 @@ const missing = $derived(
 const ratios = $derived(measuredRatios(days, trend, settings));
 const sizes = $derived(sizeRows(days, settings, now));
 const scales = $derived(scalesIn(days, renamed_scales));
-const hasBodyFat = $derived([...days.values()].some((day) => day.body_fat?.length));
 </script>
 
 {#snippet inRow(row: Row | Missing)}
@@ -126,7 +126,7 @@ const hasBodyFat = $derived([...days.values()].some((day) => day.body_fat?.lengt
     {now}
     {onchanged}
   />
-{:else if measured.length || hasBodyFat}
+{:else if hasBody(days)}
   <section class="card" aria-labelledby="{id}-scales">
     <h2 id="{id}-scales">Your scale's body fat</h2>
     <p>

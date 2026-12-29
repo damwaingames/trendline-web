@@ -265,7 +265,7 @@ The numbers match the terminal app's, but it lists the measurements that have no
 
 This page is linked from "Logged days". It works out the target for one week from a past date, as if someone had asked that day, and saves it if they accept. It uses only what was logged by then, with the goal, rate and floor in settings now. Like the terminal app's `trendline targets --from`, it needs food on each of the 28 days before and a weigh-in that day or the day before. It also needs three weeks of weight and food if there's no first guess at TDEE, which the terminal app doesn't ask for.
 
-With the target, it says what else was true by then: the TDEE it came from, their goals as weights, any break they were on, had planned or were due, and whether they seemed to eat more on days they didn't log.
+With the target, it says what else was true by then: the TDEE it came from, their goals as weights, and any break they were on, had planned or were due.
 
 A saved past week can change other things, as it does in the terminal app. It can end the week before it early, replace one that starts in the same seven days, or become this week's target. The next target can also change, because it can only move by 150 kcal a week. The page lists everything that would change before they accept.
 

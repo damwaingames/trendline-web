@@ -76,12 +76,9 @@ const lengthsIn = (day: Logged, { length_unit }: Units) =>
   amountsIn(day, LENGTHS, (cm) => showLength(cm, length_unit));
 const weightIn = (day: Logged, { unit }: Units) =>
   amountsIn(day, ["weight_kg"], (kg) => showWeight(kg, unit));
+const caloriesIn = (day: Logged) => amountsIn(day, ["kcal"], (kcal) => showKcal(kcal));
 const nutrientsIn = (day: Logged) =>
   amountsIn(day, NUTRIENTS, (grams) => showGrams(grams, 1));
-const foodIn = (day: Logged) => [
-  ...amountsIn(day, ["kcal"], (kcal) => showKcal(kcal)),
-  ...nutrientsIn(day),
-];
 
 /** Everything on a day apart from its weight and calories. */
 export const detailsOf = (day: Logged, units: Units): Part[] => [
@@ -91,48 +88,39 @@ export const detailsOf = (day: Logged, units: Units): Part[] => [
 ];
 export const everythingOn = (day: Logged, units: Units): Part[] => [
   ...weightIn(day, units),
-  ...foodIn(day),
-  ...readingsIn(day),
-  ...lengthsIn(day, units),
+  ...caloriesIn(day),
+  ...detailsOf(day, units),
 ];
 
-const listed = (parts: Part[], show: (part: Part) => string) =>
-  parts.map(show).join(", ");
-const allNull = (names: readonly Amount[]): Change =>
-  Object.fromEntries(names.map((name) => [name, null]));
+/** Several that are only removed together, if there are any. */
+function together(
+  name: string,
+  names: readonly Amount[],
+  parts: Part[],
+  show: (part: Part) => string,
+): Part[] {
+  if (!parts.length) return [];
+  const change = Object.fromEntries(names.map((name) => [name, null]));
+  return [{ name, value: parts.map(show).join(", "), change }];
+}
 
 /** What can be removed from a day by itself, as in the terminal app. */
-export function partsOf(day: Logged, units: Units): Part[] {
-  const [weight, food, lengths] = [
-    weightIn(day, units),
-    foodIn(day),
+export const partsOf = (day: Logged, units: Units): Part[] => [
+  ...weightIn(day, units),
+  ...together(
+    has(NUTRIENTS)(day) ? "food" : "calories",
+    FOOD,
+    [...caloriesIn(day), ...nutrientsIn(day)],
+    ({ name, value }) => (name === "calories" ? value : `${value} ${name}`),
+  ),
+  ...readingsIn(day),
+  ...together(
+    "measurements",
+    LENGTHS,
     lengthsIn(day, units),
-  ];
-  return [
-    ...weight,
-    ...(food.length
-      ? [
-          {
-            name: has(NUTRIENTS)(day) ? "food" : "calories",
-            value: listed(food, ({ name, value }) =>
-              name === "calories" ? value : `${value} ${name}`,
-            ),
-            change: allNull(FOOD),
-          },
-        ]
-      : []),
-    ...readingsIn(day),
-    ...(lengths.length
-      ? [
-          {
-            name: "measurements",
-            value: listed(lengths, ({ name, value }) => `${name} ${value}`),
-            change: allNull(LENGTHS),
-          },
-        ]
-      : []),
-  ];
-}
+    ({ name, value }) => `${name} ${value}`,
+  ),
+];
 
 /** The same in a few words, for a list of days. */
 export function summaryOf(day: Logged): string[] {

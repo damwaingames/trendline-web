@@ -242,9 +242,9 @@ export function start() {
   else form?.querySelector("input")?.focus();
 }
 
-/** Forgets what's typed, and what it said about that. */
-export function clear() {
-  for (const box of boxesIn(typed)) delete typed[box];
+/** Forgets what's typed, or only some of it, and what it said about that. */
+export function clear(boxes: readonly Box[] = boxesIn(typed)) {
+  for (const box of boxes) delete typed[box];
   problems = {};
   said = undefined;
 }

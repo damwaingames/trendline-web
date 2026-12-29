@@ -394,16 +394,22 @@ test("says how a past week looked then: its goals and break, not today's", async
   const scans: Record<number, unknown[]> = { 10: dexa(30), 95: dexa(25) };
   const days = losing(100).map((day, n) => ({ ...day, body_fat: scans[n] ?? [] }));
   const goals = { weight_kg: 70, bmi: null, body_fat: { low: 20, high: 22 } };
-  // They'd only say no later.
-  const calendar = { ...noCalendar, turned_down: date(97) };
-  await open(page, 100, { days, calendar, settings: { ...settings, goals } });
-  await expect(card(page, "Goals")).not.toContainText("73.1 to 77.9 kg");
-  await goTo(page, "week");
-  await page.getByLabel("First day of the week").fill(date(90));
-  await press(page, "Work it out");
-  const then = page.getByRole("region", { name: "Sun 5 April to Sat 11 April" });
-  await expect(then).toContainText("73.1 to 77.9 kg");
-  await expect(then).toContainText("12 weeks without a break");
+  const due = page.getByText("12 weeks without a break");
+  // They said no to a break after that week, then before it.
+  for (const [no, isDue] of [
+    [97, true],
+    [88, false],
+  ] as const) {
+    const calendar = { ...noCalendar, turned_down: date(no) };
+    await open(page, 100, { days, calendar, settings: { ...settings, goals } });
+    await expect(card(page, "Goals")).not.toContainText("73.1 to 77.9 kg");
+    await goTo(page, "week");
+    await page.getByLabel("First day of the week").fill(date(90));
+    await press(page, "Work it out");
+    const then = page.getByRole("region", { name: "Sun 5 April to Sat 11 April" });
+    await expect(then).toContainText("73.1 to 77.9 kg");
+    await expect(due).toBeVisible({ visible: isDue });
+  }
 });
 
 test("shows the same on the page that's only for looking, whatever's planned", async ({

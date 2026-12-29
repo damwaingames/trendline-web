@@ -339,7 +339,9 @@ test("says what's saved on another day before what's typed replaces it", async (
 }) => {
   await begin(page, [full]);
   await page.getByRole("button", { name: "Another day" }).click();
+  await dialog(page).getByRole("button", { name: "More" }).click();
   await dialog(page).getByLabel("Weight").fill("85.5");
+  await dialog(page).getByLabel("Fibre").fill("31");
   const note = dialog(page).getByText("would replace");
   await expect(note).toBeHidden();
   await dialog(page).getByLabel("Another day").fill("2026-01-03");
@@ -349,6 +351,8 @@ test("says what's saved on another day before what's typed replaces it", async (
   await expect(note).toBeHidden();
   await expect(dialog(page).getByLabel("Weight")).toHaveValue("80.43");
   await expect(dialog(page).getByLabel("Weight")).toBeFocused();
+  // Nothing saved would be lost to this.
+  await expect(dialog(page).getByLabel("Fibre")).toHaveValue("31");
   // They can see what's there when they type over it.
   await dialog(page).getByLabel("Weight").fill("85.5");
   await expect(dialog(page).getByLabel("Weight")).toHaveValue("85.5");

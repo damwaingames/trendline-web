@@ -168,8 +168,8 @@ function pick(day: string) {
 }
 
 async function useSaved() {
+  form?.clear(covered.flatMap(({ change }) => boxesFor(change)));
   carried = [];
-  form?.clear();
   await tick();
   focus();
 }
