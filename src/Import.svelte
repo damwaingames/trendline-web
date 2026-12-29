@@ -81,6 +81,13 @@ let question = $state<HTMLElement>();
 let done = $state<HTMLElement>();
 let picker: FilePicker;
 
+/** The first few, as there can be years of them. */
+function showSome(days: Day[], most = 5): string {
+  const more = days.length - most;
+  const names = days.slice(0, most).map(named);
+  return showList(more > 0 ? [...names, `${showCount(more, "more day")}`] : names);
+}
+
 /** What to know before answering. The trend has the file's numbers wherever they differ. */
 function describe(
   history: History,
@@ -102,7 +109,7 @@ function describe(
     filled.size > 0 &&
       `${showCount(filled.size, "day")} here would get ${showList(kindsIn(filled.values()))} that ${filled.size === 1 ? "it doesn't" : "they don't"} have.`,
     different.size > 0 &&
-      `${showCount(different.size, "day")} here ${different.size === 1 ? "has" : "have"} different ${showList(kindsIn(different.values()))}. You can keep yours or use the file's.${
+      `${showCount(different.size, "day")} here ${different.size === 1 ? "has" : "have"} different ${showList(kindsIn(different.values()))}: ${showSome([...different.keys()].sort())}. You can keep yours or use the file's.${
         added.size || filled.size || breaks.added.length
           ? " The rest is added either way."
           : ""

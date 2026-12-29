@@ -185,6 +185,17 @@ const panel = (page: Page) => page.getByRole("dialog");
 const row = (page: Page, name: string) =>
   page.getByRole("table", { name: "Logged days" }).getByRole("row", { name });
 
+test("has the weight under its name when there's too little for a choice of times", async ({
+  page,
+}) => {
+  await begin(page, entries(10));
+  const trend = card(page, "Trend weight");
+  await expect(trend.getByRole("button", { name: "1 month" })).toHaveCount(0);
+  const name = await trend.getByRole("heading").boundingBox();
+  const number = await trend.locator(".figure").boundingBox();
+  expect(number?.x).toBeCloseTo(name?.x ?? 0, 0);
+});
+
 test("gives the graph the room that's left on the main screen", async ({ page }) => {
   await begin(page, entries(60));
   const height = async () => (await page.locator(".plot").boundingBox())?.height;
@@ -277,6 +288,18 @@ test("saves the weight they typed when they change units before saving it", asyn
   const { days } = JSON.parse((await download(page)).text);
   const saved = days.find((day: { date: string }) => day.date === date(-2));
   expect(saved.weight_kg).toBeCloseTo(81, 1);
+});
+
+test("says where each body fat reading in the table is from", async ({ page }) => {
+  await page.clock.setFixedTime(on(2));
+  const body_fat = [
+    { method: "dexa", device: "", low: 30, high: 30 },
+    { method: "scale", device: "Hall", low: 27.5, high: 27.5 },
+  ];
+  await begin(page, [{ date: date(1), weight_kg: 80, kcal: 2100, body_fat }]);
+  await page.goto("/#days");
+  const cell = row(page, "Tue 6 January").getByRole("cell").nth(7);
+  await expect(cell).toHaveText(/^30\s*DEXA\s*27\.5\s*scale$/);
 });
 
 test("leaves today's food out of the week's averages, as it isn't over", async ({
@@ -639,7 +662,7 @@ test.describe("in half of a screen", () => {
     });
     const names =
       "home days charts body plan settings backup import choose week past feedback";
-    for (const width of [896, 942, 1199]) {
+    for (const width of [896, 942, 1199, 1200, 1280]) {
       await resize(page, { width, height: 940 });
       for (const name of names.split(" ")) {
         await page.goto(`/#${name}`);

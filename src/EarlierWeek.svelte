@@ -1,27 +1,28 @@
 <script lang="ts">
 import { tick } from "svelte";
-import { aDay } from "./basis";
+import { aDay, goalRows } from "./basis";
 import { hold } from "./busy";
 import { addDays, type Day, FIRST_DAY, isDay, showDay, today } from "./days";
-import { changesFrom, missingFor, weekFor } from "./earlier";
+import { changesFrom, missingFor, type Then, weekFor } from "./earlier";
 import Field from "./Field.svelte";
+import Figures from "./Figures.svelte";
 import MacroList from "./MacroList.svelte";
 import type { Model } from "./model";
 import { showList } from "./numbers";
-import type { Records, Week } from "./records";
+import type { Records } from "./records";
 import { saveWeek } from "./storage";
-import { explain } from "./targets";
+import { type BreakNews, explain } from "./targets";
 
 type Props = Records & { model: Model; onchanged: () => Promise<void> };
 let { model, onchanged, ...records }: Props = $props();
 const id = $props.id();
 const now = today();
-const { settings, days } = $derived(records);
-const first_weighed = $derived(model.trend(days, settings.guess_kcal)[0]?.date ?? now);
+const { settings } = $derived(records);
 
 let start = $state("");
 let problem = $state<string>();
-let found = $state.raw<{ week: Week; changes: string[]; says: string } | null>(null);
+type Found = Then & { changes: string[]; says: string };
+let found = $state.raw<Found | null>(null);
 let done = $state("");
 let form: HTMLFormElement;
 let question = $state<HTMLElement>();
@@ -45,6 +46,16 @@ function showDays(all: Day[]): string {
   );
 }
 
+function sayBreak(rest: BreakNews): string {
+  if (rest.is === "due") {
+    return `By then you'd been losing weight for ${rest.weeks} weeks without a break, as far as trendline knows.`;
+  }
+  const dates = `${show(rest.first)} to ${show(rest.last)}`;
+  return rest.is === "on"
+    ? `This is during your break, ${dates}.`
+    : `Next break after that: ${dates}.`;
+}
+
 /** Why there can't be one from this day, or "". */
 function refuse(day: Day): string {
   if (!isDay(day) || day < FIRST_DAY || day > now) {
@@ -61,9 +72,11 @@ function refuse(day: Day): string {
     : "By then you hadn't logged weight and food for three weeks. If you know roughly what you burn a day, add it in settings.";
 }
 
-const workOut = (day: Day, says = "") => {
-  const week = weekFor(model, records, day, now);
-  return week && { week, changes: changesFrom(model, records, week, now), says };
+const workOut = (day: Day, says = ""): Found | null => {
+  const then = weekFor(model, records, day, now);
+  return (
+    then && { ...then, changes: changesFrom(model, records, then.week, now), says }
+  );
 };
 
 async function submit(event: SubmitEvent) {
@@ -78,7 +91,8 @@ async function submit(event: SubmitEvent) {
   else form.querySelector("input")?.focus();
 }
 
-async function save({ week, changes }: NonNullable<typeof found>) {
+async function save(asked: Found) {
+  const { week, changes } = asked;
   await onchanged();
   const wrong = refuse(week.start);
   if (wrong) {
@@ -98,7 +112,7 @@ async function save({ week, changes }: NonNullable<typeof found>) {
   try {
     await saveWeek(week, now);
   } catch {
-    found = { week, changes, says: "This couldn't be saved. Try again." };
+    found = { ...asked, says: "This couldn't be saved. Try again." };
     return;
   }
   await onchanged();
@@ -107,7 +121,7 @@ async function save({ week, changes }: NonNullable<typeof found>) {
 }
 
 let busy = false;
-async function press(asked: NonNullable<typeof found>) {
+async function press(asked: Found) {
   if (busy) return;
   busy = true;
   await save(asked);
@@ -153,7 +167,8 @@ async function cancel() {
 </section>
 
 {#if found}
-  {const { week, changes, says } = $derived(found)}
+  {const { week, trend, basis, rest, changes, says } = $derived(found)}
+  {const goals = $derived(goalRows(settings, basis))}
   <section
     class="card"
     aria-labelledby="{id}-says {id}-week"
@@ -169,7 +184,14 @@ async function cancel() {
     {#each explain(week, settings.unit, addDays(week.start, 6) < now) as text (text)}
       <p>{text}</p>
     {/each}
-    <MacroList {week} {model} unit={settings.unit} first={first_weighed} {now} />
+    <MacroList {week} {model} {settings} {basis} {trend} {now} />
+    {#if rest}
+      <p>{sayBreak(rest)}</p>
+    {/if}
+    {#if goals.length}
+      <h3>Goals, from what you'd logged by then</h3>
+      <Figures rows={goals} />
+    {/if}
     <div id="{id}-changes">
       {#if changes.length}
         <p><strong>If you accept this:</strong></p>

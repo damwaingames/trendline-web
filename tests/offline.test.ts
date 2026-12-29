@@ -4,11 +4,13 @@ import {
   card,
   csv,
   database,
+  date,
   download,
   fillIn,
   hold,
   importPicker,
   isHeld,
+  on,
   picker,
   save,
   saved,
@@ -20,6 +22,8 @@ import {
 import { type Name, test, versionOf } from "./builds";
 
 test.use({ serviceWorkers: "allow" });
+// In every tab, so that a day can't end partway through a test.
+test.beforeEach(({ context }) => context.clock.setFixedTime(on(100)));
 
 const shows = (page: Page, name: Name, options?: { timeout: number }) =>
   expect(page.getByRole("contentinfo")).toHaveText(
@@ -419,8 +423,7 @@ test("never reloads while it has what they've said about past weeks", async ({
   await page.getByRole("link", { name: "Logged days" }).click();
   await page.getByRole("link", { name: "Import entries" }).click();
   const rows = Array.from({ length: 40 }, (_, n) => {
-    const day = new Date(Date.now() - (n + 1) * 864e5).toISOString().slice(0, 10);
-    return `${day},80.${n % 10},2000`;
+    return `${date(99 - n)},80.${n % 10},2000`;
   });
   await importPicker(page).setInputFiles(
     csv(["date,weight_kg,kcal", ...rows].join("\n")),
@@ -451,8 +454,7 @@ test("never reloads while they're reading their feedback file", async ({
   await page.reload();
   await page.goto(`${live.url}#import`);
   const rows = Array.from({ length: 120 }, (_, n) => {
-    const day = new Date(Date.now() - (n + 1) * 864e5).toISOString().slice(0, 10);
-    return `${day},80.${n % 10},2000`;
+    return `${date(99 - n)},80.${n % 10},2000`;
   });
   await importPicker(page).setInputFiles(
     csv(["date,weight_kg,kcal", ...rows].join("\n")),

@@ -313,7 +313,6 @@ async function check(
   }
   if (seen.offer) await checkWeek(offer(page), seen.offer);
   else await expect(offer(page)).toBeHidden();
-  // It's only a suggestion, so it says no more when it's overdue.
   const { break: news } = seen;
   const rest = page.locator("p:not(.readout)", { hasText: / break\b/ });
   if (news?.is === "on") {
@@ -324,6 +323,9 @@ async function check(
     );
   } else if (news) {
     await expect(rest).toContainText(`${news.weeks} weeks of losing weight`);
+    await expect(rest).toContainText(
+      news.overdue ? "so you could take them now" : "You could plan",
+    );
   } else await expect(rest).toBeHidden();
 
   const why = card(page, "Why your target changed");
@@ -350,9 +352,11 @@ async function check(
   // With no target and nothing to change, there's nothing to say about a day.
   const hasDays = seen.accepted || calendar?.day_types.length;
   await expect(week).toContainText(
-    (hasDays ? seen.week : []).map(({ date, type, kcal: each }) =>
-      [day(date), each && kcal(each), type].filter(Boolean).join(" "),
-    ),
+    (hasDays ? seen.week : []).map(({ date, type, usual, kcal: each }) => {
+      const changed = `${type || "Plain day"}, usually ${usual || "a plain day"}`;
+      const says = type === usual ? type : changed;
+      return [day(date), each && kcal(each), says].filter(Boolean).join(" ");
+    }),
   );
 }
 

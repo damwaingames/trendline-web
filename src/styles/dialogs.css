@@ -44,6 +44,6 @@ dialog h2 {
   min-width: 0;
 }
 
-.question + button {
+.question + :is(button, .entry) {
   margin-top: 0.75rem;
 }

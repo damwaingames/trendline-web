@@ -1,22 +1,36 @@
 <script lang="ts">
-import { endsWithoutCarbs, isVaried, macroRows } from "./basis";
+import {
+  type Basis,
+  dayGiven,
+  endsWithoutCarbs,
+  isVaried,
+  macroRows,
+  wantedFor,
+} from "./basis";
 import { type Day, showDay } from "./days";
 import Figures from "./Figures.svelte";
-import type { Model } from "./model";
-import { showWeights } from "./numbers";
-import type { Lean, Unit, Week } from "./records";
+import { type Model, type TrendDay, tdeeOf, tdeeOn } from "./model";
+import { showKcal, showNumber, showWeights } from "./numbers";
+import type { Lean, Settings, Week } from "./records";
 
 type Props = {
   week: Week;
   model: Model;
-  unit: Unit;
-  /** The first weigh-in there is. */
-  first: Day;
+  settings: Settings;
+  /** What there is for macros now. */
+  basis: Basis;
+  /** It has to go back to when the week was given. */
+  trend: readonly TrendDay[];
   now: Day;
 };
-let { week, model, unit, first, now }: Props = $props();
+let { week, model, settings, basis, trend, now }: Props = $props();
 
 const NAMES = { dexa: "DEXA", eye: "estimate", scale: "scale" };
+const unit = $derived(settings.unit);
+const lean = $derived(week.macros?.lean);
+const given = $derived(dayGiven(week, trend));
+const tdee = $derived(given && tdeeOn(given));
+const weighed = $derived(week.now?.date ?? given?.date);
 const rows = $derived(macroRows(model, week));
 const without = $derived(endsWithoutCarbs(model, week));
 const who = $derived(isVaried(week) ? "On some days, protein" : "Protein");
@@ -37,37 +51,56 @@ function reading({ method, device, day }: Lean): string {
 }
 </script>
 
-{#if rows.length}
-  <div>
+<div>
+  {#if rows.length}
     <Figures {rows} />
-    {#if without}
-      <p>
-        {without === 1 ? "At the top of your protein range, protein" : who}
-        and fat alone use up these calories.
-      </p>
-    {/if}
+  {/if}
+  {#if without}
+    <p>
+      {without === 1 ? "At the top of your protein range, protein" : who}
+      and fat alone use up these calories.
+    </p>
+  {/if}
+  <details>
+    <summary>
+      Based on your TDEE{week.macros
+        ? ` and ${lean ? NAMES[lean.method] : "goal weight"}`
+        : ""}
+    </summary>
+    <p>
+      It's from a TDEE of
+      {showKcal(tdeeOf(week))}{tdee
+        ? `, likely between ${showNumber(tdee.low)} and ${showKcal(tdee.high)}`
+        : ""}{weighed ? `, as of your weigh-in on ${showDay(weighed, now)}` : ""}.
+      {#if tdee?.mostly_guess}
+        That was still mostly a guess.
+      {/if}
+    </p>
     {#if week.macros}
       {const { kg, lean } = $derived(week.macros)}
-      <details>
-        <summary>Based on your {lean ? NAMES[lean.method] : "goal weight"}</summary>
-        {#if lean}
+      {#if lean}
+        <p>
+          Protein and fat are for everything in you that isn't fat, which is
+          {about(kg, lean)}. That's {reading(lean)}. Carbs are the calories left.
+        </p>
+        {#if trend[0] && lean.day < trend[0].date}
           <p>
-            Protein and fat are for everything in you that isn't fat, which is
-            {about(kg, lean)}. That's {reading(lean)}. Carbs are the calories left.
-          </p>
-          {#if lean.day < first}
-            <p>
-              That was before your first weigh-in, so this assumes you weighed the same
-              then. If you didn't, log your weight from that day.
-            </p>
-          {/if}
-        {:else}
-          <p>
-            Protein and fat are for your goal weight, {showWeights([kg], unit)}, until
-            there's body fat to go by. Carbs are the calories left.
+            That was before your first weigh-in, so this assumes you weighed the same
+            then. If you didn't, log your weight from that day.
           </p>
         {/if}
-      </details>
+      {:else}
+        <p>
+          Protein and fat are for your goal weight, {showWeights([kg], unit)}, until
+          there's body fat to go by. Carbs are the calories left.
+        </p>
+      {/if}
+    {:else if !basis.lean && !basis.goals.length}
+      <p>
+        For protein, fat and carbs, log {wantedFor(settings)}, or add
+        {settings.goals.bmi === null ? "a goal weight or BMI" : "your height"} in
+        <a href="#settings">settings</a>.
+      </p>
     {/if}
-  </div>
-{/if}
+  </details>
+</div>

@@ -265,7 +265,7 @@ test("works by keyboard alone on a narrow phone with text at 200%", async ({
   await expect(card(page, "Goals")).toBeVisible();
   await expect(card(page, "Goals").getByRole("term")).toHaveCount(3);
   await fits();
-  await tabToPart("Based on your goal weight");
+  await tabToPart("Based on your TDEE and goal weight");
   await fits();
   await tabTo("button", "Use these this week");
   await page.keyboard.press("Enter");
@@ -337,7 +337,7 @@ test("names the scale that the macros are from, with readings from two that day"
     { unit: "kg", plan: own, macros },
   );
   const update = page.getByRole("region", { name: /^With what you've set/ });
-  await update.getByText("Based on your scale").click();
+  await update.getByText("Based on your TDEE and scale").click();
   await expect(update.getByRole("group")).toContainText("about 64.0 kg");
   await expect(update.getByRole("group")).toContainText("Gym");
   await update.getByRole("button").click();

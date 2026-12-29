@@ -406,7 +406,7 @@ test("shows everything on a day, and keeps it when only its weight and calories 
   await openDays(page);
   const row = page.getByRole("button", { name: "Sat 3 January" });
   await expect(row).toHaveText(
-    /80\.4 kg\s*2,100 kcal\s*121 g protein, 0 g fibre\s*28 to 32%, 31\.4% body fat\s*2 measurements/,
+    /80\.4 kg\s*2,100 kcal\s*121 g protein, 0 g fibre\s*28 to 32% body fat \(your estimate\), 31\.4% body fat \(scale\)\s*2 measurements/,
   );
   await row.click();
   await expect(dialog(page).getByRole("term")).toHaveText([

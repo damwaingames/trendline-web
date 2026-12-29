@@ -8,9 +8,11 @@ import { boxesFor, type Editing } from "./boxes";
 import { hold } from "./busy";
 import Choices from "./Choices.svelte";
 import { addDays, type Day, FIRST_DAY, showDay, today } from "./days";
-import { detailsOf, inTitle, partsOf } from "./describe";
+import { detailsOf, everythingOn, inTitle, partsOf } from "./describe";
 import EntryForm from "./EntryForm.svelte";
+import Figures from "./Figures.svelte";
 import type { Model } from "./model";
+import { showList } from "./numbers";
 import { type Days, NOTHING, type Rename, type Settings } from "./records";
 import { areRenamed } from "./scales";
 import { removeDay, saveDays } from "./storage";
@@ -68,7 +70,18 @@ const on = $derived(editing.on);
 let picked = $derived(editing.on);
 const logged = $derived(days.get(on) ?? NOTHING);
 const details = $derived(more ? [] : detailsOf(logged, settings));
-const parts = $derived(partsOf(logged));
+const parts = $derived(partsOf(logged, settings));
+const going = $derived(
+  parts.filter(({ name }) => part === EVERYTHING || name === part),
+);
+/** The boxes they'd typed in before they chose this day. */
+let carried = $state.raw<string[]>([]);
+/** What's saved on this day, but hidden by what they typed before they chose it. */
+const covered = $derived(
+  everythingOn(logged, settings).filter(({ change }) =>
+    boxesFor(change).some((box) => carried.includes(box) && box in editing.typed),
+  ),
+);
 // A saved day can be after today, if they've flown west since.
 const isPossible = (day: string) => day >= FIRST_DAY && day <= now;
 const possible = $derived(!choose || isPossible(picked));
@@ -131,6 +144,7 @@ function open(day: Day) {
   removing = false;
   problem = "";
   status = "";
+  carried = [];
   editing.on = day;
 }
 
@@ -148,7 +162,16 @@ async function stay() {
 
 function pick(day: string) {
   picked = day;
-  if (isPossible(day)) editing.on = day;
+  if (!isPossible(day)) return;
+  editing.on = day;
+  carried = form?.isTyping() ? Object.keys(editing.typed) : [];
+}
+
+async function useSaved() {
+  form?.clear(covered.flatMap(({ change }) => boxesFor(change)));
+  carried = [];
+  await tick();
+  focus();
 }
 
 async function changed(what: string) {
@@ -158,6 +181,7 @@ async function changed(what: string) {
 }
 
 function moveOn(isSaved: boolean) {
+  carried = [];
   editing.on = addDays(on, 1);
   status = `${isSaved ? `${done} ` : ""}This is ${showDay(on, now)}.`;
 }
@@ -275,6 +299,9 @@ function finish() {
     {/if}
     {#if part}
       <p>Remove {part} logged for {showDay(on, now)}?</p>
+      <Figures
+        rows={going.map(({ name, value }) => ({ name: inTitle(name), value }))}
+      />
     {/if}
     <div class="buttons">
       <button type="button" onclick={remove}>Remove</button>
@@ -286,6 +313,23 @@ function finish() {
   {/if}
   <!-- Hidden, so it still has what they typed if the date is only half typed. -->
   <div hidden={removing || !possible}>
+    <div class={{ question: covered.length }}>
+      <p role="status">
+        {#if covered.length}
+          {showDay(on, now)}
+          already has
+          {showList(covered.map(({ name, value }) => `${name} (${value})`))}. What
+          you've typed would replace {covered.length === 1 ? "it" : "them"}.
+        {/if}
+      </p>
+      {#if covered.length}
+        <div class="buttons">
+          <button type="button" class="quiet" onclick={useSaved}>
+            Use what's saved
+          </button>
+        </div>
+      {/if}
+    </div>
     <EntryForm
       bind:this={form}
       weightLabel="Weight"

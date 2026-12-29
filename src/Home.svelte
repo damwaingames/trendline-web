@@ -3,6 +3,7 @@ import { onMount, tick } from "svelte";
 import { aDay, fibreRow, isVaried } from "./basis";
 import type { Editing, Typed } from "./boxes";
 import Chart from "./Chart.svelte";
+import { BREAK_BY } from "./calendar";
 import DayDialog from "./DayDialog.svelte";
 import { addDays, type Day, showDay, today } from "./days";
 import EntryForm from "./EntryForm.svelte";
@@ -178,7 +179,9 @@ async function pressAccept(seen: Week, what: Offered) {
 <svelte:document onvisibilitychange={comeBack} />
 
 {#snippet macros(week: Week)}
-  <MacroList {week} {model} unit={settings.unit} first={trend[0]?.date ?? now} {now} />
+  {#if targets.kind === "ready"}
+    <MacroList {week} {model} {settings} basis={targets.basis} {trend} {now} />
+  {/if}
 {/snippet}
 
 {#snippet daily(week: Week)}
@@ -191,7 +194,10 @@ async function pressAccept(seen: Week, what: Offered) {
     <section class="question" aria-labelledby="{id}-break">
       <p id="{id}-break">
         That's {rest.weeks} weeks of losing weight without a break, as far as trendline
-        knows. You could take two weeks at your TDEE.
+        knows.
+        {rest.weeks < BREAK_BY
+          ? `You could plan two weeks at your TDEE before week ${BREAK_BY}.`
+          : `It suggests two weeks at your TDEE before week ${BREAK_BY}, so you could take them now.`}
       </p>
       {#if mayHaveHad}
         <p>

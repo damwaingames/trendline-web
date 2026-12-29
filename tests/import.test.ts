@@ -505,7 +505,7 @@ test("fills in what's missing, and asks once about what's different", async ({
     "It has weights, calories and body fat for 5 days, from Mon 5 January 2026 to Fri 9 January 2026.",
     "1 day is new.",
     "2 days here would get weights and calories that they don't have.",
-    "2 days here have different calories and body fat. You can keep yours or use the file's. The rest is added either way.",
+    "2 days here have different calories and body fat: Wed 7 January 2026 and Thu 8 January 2026. You can keep yours or use the file's. The rest is added either way.",
   ]);
   // The safe one comes first, and is the only one that's filled in.
   const buttons = question(page).getByRole("button");
@@ -552,6 +552,22 @@ test("fills in what's missing, and asks once about what's different", async ({
   expect(await database(page)).toEqual({ ...before, days: theirs });
   await choose(page, clash);
   await done(page, NOTHING);
+});
+
+test("names the first five days that differ, and counts the rest", async ({ page }) => {
+  const days = Array.from({ length: 9 }, (_, n) => ({
+    ...{ date: date(n), weight_kg: 80, kcal: 2000 },
+  }));
+  await begin(page, days);
+  await openImport(page);
+  // Files don't have to be in order, and the fifth day is the same.
+  const rows = [7, 2, 4, 0, 8, 3, 6, 1, 5].map(
+    (n) => `${date(n)},80,${n === 4 ? 2000 : 2100}`,
+  );
+  await choose(page, ["date,weight_kg,kcal", ...rows].join("\n"));
+  await expect(question(page)).toContainText(
+    "8 days here have different calories: Mon 5 January 2026, Tue 6 January 2026, Wed 7 January 2026, Thu 8 January 2026, Sat 10 January 2026 and 3 more days. You can",
+  );
 });
 
 test("backs up what's here first, and still imports after that", async ({ page }) => {
@@ -757,7 +773,7 @@ test("fills in what 0.6.0 left out of the same file, and keeps what's been corre
   await begin(page, kept);
   await openImport(page);
   await choose(page, sample);
-  await expect(question(page)).toContainText("1 day here has different weights.");
+  await expect(question(page)).toContainText("1 day here has different weights: ");
   await press(page, "Keep mine");
   await expect(
     page.getByText(/filled in \d+ days and kept yours for 1 day/),

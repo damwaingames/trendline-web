@@ -125,7 +125,7 @@ async function checkBasis(where: Locator, { basis, macros }: Visit, unit: string
     scale: "scale",
     "goal weight": "goal weight",
   };
-  await details.getByText(`Based on your ${name[basis.method]}`).click();
+  await details.getByText(`Based on your TDEE and ${name[basis.method]}`).click();
   const ends = basis.range?.includes(" to ") ? ` (${basis.range} ${unit})` : "";
   await expect(details).toContainText(
     basis.method === "goal weight"

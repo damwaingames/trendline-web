@@ -10,7 +10,7 @@ import {
 import { BREAK_DUE, breakBy, daysFrom, planOn } from "./calendar";
 import { addDays, type Day, daysBetween } from "./days";
 import type { Model, TrendDay } from "./model";
-import { showKcal, showWeight } from "./numbers";
+import { showKcal, showNumber, showWeight } from "./numbers";
 import {
   type Calendar,
   type Days,
@@ -279,9 +279,13 @@ export function explain(week: Week, unit: Unit, isOver = false): string[] {
   // Their own results set these two, and TDEE hasn't caught up with those yet.
   if (week.limit === "results" || week.limit === "too fast") return [why];
   const amount = Math.abs(week.change_kg);
+  // Weeks from before 0.9.0 don't say what they weighed.
+  const share = week.now
+    ? ` (${showNumber((100 * amount) / week.now.trend_kg, 0, 2)}%)`
+    : "";
   const change =
     amount < 0.005
       ? "about the same weight"
-      : `${week.change_kg < 0 ? "lose" : "gain"} about ${showWeight(amount, unit)} a week`;
+      : `${week.change_kg < 0 ? "lose" : "gain"} about ${showWeight(amount, unit)} a week${share}`;
   return [why, `Expected: ${change}.`];
 }

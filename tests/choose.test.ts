@@ -130,6 +130,30 @@ test("only adds one thing if they press Add twice", async ({ page }) => {
   await expect(chosen(page).getByRole("listitem")).toHaveCount(3);
 });
 
+test("only adds or removes one thing if they hold Enter down", async ({ page }) => {
+  await page.clock.setFixedTime(on(40));
+  await begin(page, days);
+  await chooseHome(page, ["weight", "kcal", "waist_cm"]);
+  await page.goto("/#choose");
+  await page.reload();
+  const items = chosen(page).getByRole("listitem");
+  /** Presses one, then keeps holding Enter once `next` has the focus. */
+  const holdEnter = async (name: string, next: string, left: number) => {
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button(name).focus();
+    await page.keyboard.down("Enter");
+    await expect(items).toHaveCount(left);
+    await expect(button(next)).toBeFocused();
+    for (let n = 0; n < 3; n++) await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    // Another would need a moment to save.
+    await page.waitForTimeout(300);
+    await expect(items).toHaveCount(left);
+  };
+  await holdEnter("Add", "Add", 4);
+  await holdEnter("Remove Trend weight", "Remove Calories", 3);
+});
+
 test("keeps what another tab chose", async ({ page }) => {
   await page.clock.setFixedTime(on(40));
   await begin(page, days);

@@ -1,7 +1,7 @@
 <script lang="ts">
 import { tick } from "svelte";
 import BreakDialog from "./BreakDialog.svelte";
-import { breakBy, WEEKDAYS, weeksSinceBreak } from "./calendar";
+import { breakBy, usualType, WEEKDAYS, weeksSinceBreak } from "./calendar";
 import DateDialog from "./DateDialog.svelte";
 import DayTypeDialog from "./DayTypeDialog.svelte";
 import { type Day, daysBetween, showDay, today } from "./days";
@@ -44,6 +44,13 @@ function about({ name, extra_kcal }: DayType): string {
   return `${showKcal(extra_kcal)} extra${usual.length ? `, usually on ${showList(usual)}` : ""}`;
 }
 
+/** A day's type, and what it usually is if they've changed it. */
+function typeSays(date: Day, type: string): string {
+  const usual = usualType(calendar, date);
+  if (type === usual) return type;
+  return `${type || "Plain day"}, usually ${usual || "a plain day"}`;
+}
+
 const next = $derived(breakBy(calendar, now));
 const weeks_since = $derived(weeksSinceBreak(calendar, now));
 
@@ -63,13 +70,13 @@ async function closed(done: string) {
 }
 </script>
 
-{#snippet row(date: Day, type: string, kcal: number | null)}
+{#snippet row(date: Day, says: string, kcal: number | null)}
   <span class="day">{showDay(date, now)}</span>
   {#if kcal !== null}
     <span>{showKcal(kcal)}</span>
   {/if}
-  {#if type}
-    <span class="more">{type}</span>
+  {#if says}
+    <span class="more">{says}</span>
   {/if}
 {/snippet}
 
@@ -89,7 +96,7 @@ async function closed(done: string) {
         <li>
           {#if calendar.day_types.length}
             <button type="button" onclick={() => edit({ is: "date", date })}>
-              {@render row(date, type, kcal)}
+              {@render row(date, typeSays(date, type), kcal)}
             </button>
           {:else}
             <div class="row">{@render row(date, type, kcal)}</div>
@@ -105,7 +112,7 @@ async function closed(done: string) {
         {#each upcoming as { date, type } (date)}
           <li>
             <button type="button" onclick={() => edit({ is: "date", date })}>
-              {@render row(date, type || "Plain day", null)}
+              {@render row(date, typeSays(date, type) || "Plain day", null)}
             </button>
           </li>
         {/each}
