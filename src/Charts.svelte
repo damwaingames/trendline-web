@@ -7,7 +7,7 @@ import type { Model } from "./model";
 import type { ChartName, Records } from "./records";
 import Spans from "./Spans.svelte";
 import { findTargets } from "./targets";
-import { wide } from "./wide";
+import { roomBeside } from "./wide";
 
 type Props = Records & { model: Model; name: ChartName; time: Time };
 let { model, name = $bindable(), time = $bindable(), ...records }: Props = $props();
@@ -16,7 +16,7 @@ const now = today();
 
 const trend = $derived(model.trend(records.days, records.settings.guess_kcal));
 const about = $derived<About>({ records, trend, model, now });
-const latest = $derived(wide.current ? latestOf(about) : null);
+const latest = $derived(roomBeside.current ? latestOf(about) : null);
 const targets = $derived(findTargets(model, records, trend, now));
 </script>
 

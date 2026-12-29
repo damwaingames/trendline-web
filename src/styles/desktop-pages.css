@@ -82,6 +82,40 @@
   outline-offset: -3px;
 }
 
+/* Without room for the list, the page has the phone's way to choose one. */
+@media (width < 75em) {
+  .charting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .charting > .buttons {
+    grid-column: 1;
+  }
+
+  /* Beside the heading, each with its name in front of it. */
+  .charting .find {
+    align-items: center;
+    gap: 1.25rem;
+    margin: -3.5rem 0 0.75rem 8rem;
+  }
+
+  .charting .find .field {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .charting .find label {
+    margin: 0;
+    font-weight: 400;
+  }
+
+  .charting .find .box {
+    flex: 1;
+  }
+}
+
 /* Tables, which scroll in their card with their headings still there. */
 .scroll {
   /* So that the headings don't cover what the arrow keys go to. */
@@ -143,6 +177,30 @@
   background: var(--page);
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+/* So that every column fits. A number stays whole, and only words wrap. */
+@media (width < 75em) {
+  .scroll table {
+    font-size: 0.9375rem;
+  }
+
+  .scroll :is(th, td) {
+    padding-inline: clamp(0.25rem, 1vw - 0.3rem, 1rem);
+  }
+
+  .scroll thead th {
+    font-size: 0.8125rem;
+  }
+
+  .scroll td {
+    line-height: 1.375rem;
+  }
+
+  .scroll :is(td:nth-child(n + 4), .week th) {
+    text-wrap: balance;
+    white-space: normal;
+  }
 }
 
 .scroll [data-day] {
@@ -237,6 +295,40 @@
 
 .logged .tools {
   grid-column: 1 / -1;
+}
+
+/* Or over it, if there's no room beside it. */
+@media (width < 75em) {
+  .logged {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .logged .tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: auto;
+    max-width: none;
+    margin-left: 0;
+  }
+
+  .logged .tools :is(.buttons, .status) {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+
+  .logged .tools .links {
+    display: grid;
+    gap: 0;
+    justify-items: start;
+  }
+
+  .logged .tools .links a {
+    padding: 0.125rem 0;
+  }
+
+  .logged .tools .find {
+    grid-column: 2;
+  }
 }
 
 .listed > button {
@@ -335,6 +427,12 @@ main:is([data-page="body"], [data-page="plan"]) > .card:first-child {
   grid-column: 1 / -1;
 }
 
+@media (width < 75em) {
+  main[data-page="body"] > .card {
+    grid-column: 1 / -1;
+  }
+}
+
 /* This week, as a column for each day. */
 .seven {
   display: grid;
@@ -360,6 +458,13 @@ main:is([data-page="body"], [data-page="plan"]) > .card:first-child {
   border-radius: 0.75rem;
 }
 
+/* Any narrower and a long month doesn't fit. */
+@media (width < 75em) {
+  .seven {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 .seven button:hover {
   border-color: var(--plum);
 }
@@ -382,6 +487,13 @@ form > .part {
 
 .parts > details {
   margin: 0 0 1rem;
+}
+
+/* In two columns, the longest part goes beside the two on each side of it. */
+@media (width < 75em) {
+  .parts > details:nth-child(2) {
+    grid-row: span 2;
+  }
 }
 
 form.card > :is(.finish, .status) {

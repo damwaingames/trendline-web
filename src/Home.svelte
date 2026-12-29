@@ -30,7 +30,7 @@ import type {
 import { saveCalendar, saveWeek, stopSuggestingInstall } from "./storage";
 import Tdee from "./Tdee.svelte";
 import { breakNews, explain, findTargets, looksSame, thisWeek } from "./targets";
-import { wide } from "./wide";
+import { roomBeside, wide } from "./wide";
 
 type Props = {
   days: Days;
@@ -120,7 +120,7 @@ const update = $derived(targets.kind === "ready" ? targets.update : null);
 
 /** What it asks is above the graph there, so there's less room beside it. */
 const crowded = $derived(
-  wide.current && Boolean(offer || update || rest?.is === "due"),
+  roomBeside.current && Boolean(offer || update || rest?.is === "due"),
 );
 
 function movedOn(): boolean {

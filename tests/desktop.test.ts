@@ -20,15 +20,18 @@ test.beforeEach(({ page }) => page.clock.setFixedTime(on(0)));
 const menu = (page: Page) => page.getByRole("navigation", { name: "Pages" });
 /**
  * WebKit changes the styles at once, but what the app reads the width from only changes at
- * the next frame. A new query would be right too soon, so this has one from before.
+ * the next frame. New queries would be right too soon, so this has some from before.
  */
 async function resize(page: Page, size: { width: number; height: number }) {
-  const query = await page.evaluateHandle(() => matchMedia("(min-width: 75em)"));
+  const queries = await page.evaluateHandle(() =>
+    [56, 75].map((em) => matchMedia(`(min-width: ${em}em)`)),
+  );
   await page.setViewportSize(size);
-  await page.waitForFunction(({ query, isWide }) => query.matches === isWide, {
-    query,
-    isWide: size.width >= 1200,
-  });
+  await page.waitForFunction(
+    ({ queries, width }) =>
+      queries.every(({ matches }, n) => matches === width >= [896, 1200][n]),
+    { queries, width: size.width },
+  );
 }
 const entries = (count: number) =>
   Array.from({ length: count }, (_, day) => ({
@@ -303,19 +306,26 @@ test("doesn't leave a dialog when they press a number", async ({ page }) => {
 });
 
 test("keeps what's typed for a day when the window changes size", async ({ page }) => {
-  const small = { width: 1000, height: 800 };
+  const half = { width: 942, height: 800 };
+  const phone = { width: 390, height: 800 };
   await begin(page, entries(10));
   await page.goto("/#days");
   await row(page, "Sat 3 January").click();
   await panel(page).getByLabel("Weight").fill("8");
   await save(page);
   await expect(panel(page).getByRole("button", { name: "Save anyway" })).toBeVisible();
-  await resize(page, small);
+  await resize(page, half);
   await expect(page.locator("dialog:modal")).toHaveAccessibleName("Sat 3 January");
   await expect(panel(page).getByRole("button", { name: "Save anyway" })).toBeVisible();
   await expect(panel(page).getByLabel("Weight")).toHaveValue("8");
   await panel(page).getByRole("button", { name: "Go back" }).click();
   await page.keyboard.type("0.6");
+  for (const size of [phone, half]) {
+    await resize(page, size);
+    await expect(page.locator("dialog:modal")).toHaveAccessibleName("Sat 3 January");
+    await expect(panel(page).getByLabel("Weight")).toHaveValue(/0\.6/);
+    await expect(panel(page).getByLabel("Weight")).toBeFocused();
+  }
   await resize(page, { width: 1440, height: 900 });
   await expect(page.locator("dialog:modal")).toHaveCount(0);
   await expect(panel(page).getByLabel("Weight")).toHaveValue(/0\.6/);
@@ -323,9 +333,11 @@ test("keeps what's typed for a day when the window changes size", async ({ page 
   await panel(page).getByLabel("Weight").fill("80.6");
   await save(page);
   await expect(row(page, "Sat 3 January")).toContainText("80.6");
-  // Nothing's typed now, so it's only the list on a phone.
-  await resize(page, small);
-  await expect(panel(page)).toBeHidden();
+  // Nothing's typed now, so it's only the table, or the list on a phone.
+  for (const size of [half, phone]) {
+    await resize(page, size);
+    await expect(panel(page)).toBeHidden();
+  }
 });
 
 test("lists every chart beside the one they chose, with its latest number", async ({
@@ -491,4 +503,183 @@ test("keeps the dates under a graph apart", async ({ page }) => {
       if (n) expect(left, `${hash} ${width}`).toBeGreaterThan(boxes[n - 1].right + 4);
     }
   }
+});
+
+test.describe("in half of a screen", () => {
+  test.use({ viewport: { width: 942, height: 940 } });
+
+  // Eight weeks isn't long enough for a break to be suggested.
+  for (const [what, days, unit, accepted] of [
+    ["nothing to answer", losing.slice(60), "kg", 0],
+    ["a break due", losing, "kg", 0],
+    ["a new target, in lb", losing.slice(60), "lb", -7],
+  ] as const) {
+    test(`has the menu, and the main things without scrolling, with ${what}`, async ({
+      page,
+    }) => {
+      const { protein } = macros;
+      await restore(page, {
+        ...{ app: "trendline", format: 9, made: date(0), days },
+        settings: {
+          ...{ unit, length_unit: "cm", guess_kcal: null, plan: own },
+          ...{ ...untouched, goals, macros: accepted ? untouched.macros : macros },
+        },
+        weeks: [
+          { ...week(date(accepted)), fibre_g: 30, macros: { ...based, protein } },
+        ],
+        ...{ calendar: noCalendar, renamed_scales: [], home: ["weight"] },
+      });
+      await expect(menu(page).locator("[aria-current]")).toHaveText(/Home/);
+      for (const name of ["Log", "Trend weight"])
+        await expect(card(page, name)).toBeInViewport({ ratio: 1 });
+      const below = ["This week's target", "TDEE", "Goals"].map((name) =>
+        card(page, name),
+      );
+      for (const each of below.slice(0, 2))
+        await expect(each.locator(".figure")).toBeInViewport({ ratio: 1 });
+      const graph = await card(page, "Trend weight").boundingBox();
+      expect(graph?.width).toBeGreaterThan(600);
+      const boxes = await Promise.all(below.map((each) => each.boundingBox()));
+      for (const [n, box] of boxes.entries()) {
+        expect(box?.y).toBe(boxes[0]?.y);
+        if (n) expect(box?.x).toBeGreaterThan(boxes[n - 1]?.x ?? 0);
+      }
+    });
+  }
+
+  for (const [first, name, unit] of [
+    ["weight", "Trend weight", "lb"],
+    ["tdee", "TDEE", "kg"],
+  ]) {
+    test(`keeps the unit beside the number, with ${name} first in ${unit}`, async ({
+      page,
+    }) => {
+      await restore(page, {
+        ...{ app: "trendline", format: 9, made: date(0), days: losing.slice(60) },
+        settings: {
+          ...{ unit, length_unit: "cm", guess_kcal: null, plan: own, ...untouched },
+        },
+        ...{ weeks: [week(date(0))], calendar: noCalendar, renamed_scales: [] },
+        home: [first],
+      });
+      const number = card(page, name).locator(".figure");
+      await expect(
+        card(page, name).getByRole("button", { name: "1 year" }),
+      ).toBeVisible();
+      const whole = await number.boundingBox();
+      const small = await number.locator("span").boundingBox();
+      expect(whole?.height).toBeLessThan(3 * (small?.height ?? 0));
+    });
+  }
+
+  test("opens a day over the table, then goes back to its row", async ({ page }) => {
+    await begin(page, entries(10));
+    await page.keyboard.press("2");
+    await expect(row(page, "Sat 3 January")).toBeVisible();
+    await expect(panel(page)).toBeHidden();
+    await row(page, "Sat 3 January").getByRole("cell").first().click();
+    const over = page.locator("dialog:modal");
+    await expect(over).toHaveAccessibleName("Sat 3 January");
+    await over.getByLabel("Weight").fill("80.6");
+    await over.getByLabel("Protein").fill("120");
+    await save(page);
+    await expect(over).toHaveCount(0);
+    await expect(row(page, "Sat 3 January")).toContainText("120");
+    const day = (name: string) => page.getByRole("button", { name });
+    await expect(day("Sat 3 January")).toBeFocused();
+    // The arrow keys only move, and Enter opens.
+    await page.keyboard.press("ArrowDown");
+    await expect(day("Fri 2 January")).toBeFocused();
+    await expect(over).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(over).toHaveAccessibleName("Fri 2 January");
+    await over.getByRole("button", { name: "Save and next day" }).click();
+    await expect(over).toHaveAccessibleName("Sat 3 January");
+    await page.keyboard.press("Escape");
+    await expect(day("Sat 3 January")).toBeFocused();
+    // A day with nothing logged opens too, and has a row to go back to.
+    await page.getByLabel("Go to a date").fill("2025-12-24");
+    await page.getByRole("button", { name: "Go", exact: true }).click();
+    await expect(over).toHaveAccessibleName("Wed 24 December 2025");
+    await page.keyboard.press("Escape");
+    await expect(day("Wed 24 December 2025")).toBeFocused();
+  });
+
+  test("fits every page, with the longest dates and years of entries", async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(on(247));
+    const days = Array.from({ length: 700 }, (_, n) => ({
+      ...{ date: date(n - 452), weight_kg: 110.4, kcal: 2140 },
+      ...{ protein_g: 128, fat_g: 104, carbs_g: 210, fibre_g: 28 },
+      ...(n % 10 === 5 && {
+        ...{ waist_cm: 101.5, hip_cm: 110, right_upper_arm_cm: 103.3 },
+        body_fat: [
+          { method: "eye", device: "", low: 30, high: 35 },
+          { method: "scale", device: "Gym", low: 31.5, high: 31.5 },
+        ],
+      }),
+    }));
+    await restore(page, {
+      ...{ app: "trendline", format: 9, made: date(247), days },
+      settings: {
+        ...{ unit: "kg", length_unit: "cm", guess_kcal: null, plan: own },
+        ...{ ...untouched, goals, macros, height_cm: 171 },
+        sizes: {
+          dress: "DE/NL",
+          bra: "AU/NZ",
+          trousers: "EU",
+          shirt: "cm",
+          jacket: "EU",
+        },
+      },
+      weeks: [{ ...week(date(247)), types: dayTypes.usual_week }],
+      ...{ calendar: { ...noCalendar, ...dayTypes }, renamed_scales: [] },
+      home: ["weight", "tdee", "kcal", "waist_cm", "changes", "breaks"],
+    });
+    const names = "home days charts body plan settings backup import choose week past";
+    for (const width of [896, 942, 1199]) {
+      await resize(page, { width, height: 940 });
+      for (const name of names.split(" ")) {
+        await page.goto(`/#${name}`);
+        await expect(
+          page.locator(`main[data-page="${name}"] .card`).first(),
+        ).toBeVisible();
+        if (name === "days") {
+          await page.getByLabel("Go to a date").fill("2025-09-24");
+          await page.getByRole("button", { name: "Go", exact: true }).click();
+          await page.keyboard.press("Escape");
+        }
+        const tooWide = await page.evaluate(() =>
+          [document.documentElement, ...document.querySelectorAll("main *")]
+            // Firefox counts the space that a file's name could need.
+            .filter((each) => !each.closest(".plot, .unseen, .widest, [type=file]"))
+            .filter(
+              (each) => each.clientWidth && each.scrollWidth > each.clientWidth + 1,
+            )
+            .map((each) =>
+              `${each.className || each.tagName}: ${each.textContent}`.slice(0, 60),
+            ),
+        );
+        expect(tooWide, `${name} at ${width}`).toEqual([]);
+      }
+    }
+  });
+
+  test("chooses a chart above it, as there's no room for the list", async ({
+    page,
+  }) => {
+    await begin(page, entries(40));
+    await page.goto("/#charts");
+    await page.getByLabel("Chart", { exact: true }).selectOption("Calories");
+    await page.getByLabel("Time", { exact: true }).selectOption("4 weeks");
+    await expect(card(page, "Calories").locator(".figure")).toHaveText("2,100 kcal");
+    await expect(card(page, "Calories").locator(".facts")).toBeVisible();
+    const { width = 0 } = (await page.locator(".plot").boundingBox()) ?? {};
+    expect(width).toBeGreaterThan(600);
+    // The list has the one they chose, once there's room for it.
+    await resize(page, { width: 1200, height: 940 });
+    const list = page.getByRole("group", { name: "Chart" });
+    await expect(list.getByRole("button", { pressed: true })).toHaveText(/^Calories/);
+  });
 });

@@ -234,6 +234,78 @@
   }
 }
 
+/* With no room beside the graph, the rest is in a row under it. The graph's height leaves
+   enough for the top of that row, unless there's a lot to answer first. */
+@media (width < 75em) {
+  .front,
+  .front.peeks {
+    min-height: 0;
+  }
+
+  /* So that the last backup can share a row with the last button. */
+  .log :is(.entry, .entry > form, .entry > form > .buttons, .brief, .brief .buttons) {
+    display: contents;
+  }
+
+  .log:has(.brief) {
+    align-items: center;
+  }
+
+  /* Out of the row, so that there's no gap for it. */
+  .log .status:empty {
+    position: absolute;
+  }
+
+  .log form > .field {
+    flex: 1 1 13rem;
+  }
+
+  .middle {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Under its name even when there's too little logged for a choice of times. */
+  .head .figure {
+    grid-column: 1;
+  }
+
+  /* So that a weight of 100 or more, or calories, keep their unit beside them. */
+  .large .spans button {
+    padding-inline: 0.5rem;
+  }
+
+  .first .plot {
+    flex: none;
+    height: clamp(12rem, calc(100dvh - 42rem), 26rem);
+  }
+
+  .front:has(> :is(.offer, .question)) .first .plot {
+    height: 8rem;
+  }
+
+  .beside {
+    flex-direction: row;
+  }
+
+  .beside > * {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* The number goes under its name if there isn't room beside it. */
+  .beside .figures div {
+    flex-wrap: wrap;
+  }
+
+  .beside .figures dt {
+    max-width: none;
+  }
+
+  .beside .figures dd {
+    text-align: left;
+  }
+}
+
 .rest {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
