@@ -17,6 +17,7 @@
       "!tests/backup-9.json",
       "!tests/body.json",
       "!tests/charts.json",
+      "!tests/feedback.json",
       "!tests/history.json",
       "!tests/past.json",
       "!tests/plan.json"

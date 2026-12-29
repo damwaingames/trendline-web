@@ -10,6 +10,7 @@ import type { Time } from "./charts";
 import Days from "./Days.svelte";
 import { today } from "./days";
 import EarlierWeek from "./EarlierWeek.svelte";
+import Feedback from "./Feedback.svelte";
 import Home from "./Home.svelte";
 import { isExtra } from "./home";
 import Import from "./Import.svelte";
@@ -173,7 +174,8 @@ start();
     page === "plan" ||
     page === "body" ||
     page === "charts" ||
-    page === "choose"}
+    page === "choose" ||
+    page === "feedback"}
     <a class="button quiet" href="#home">Back</a>
   {:else if page === "past" || page === "week"}
     <a class="button quiet" href="#days">Back</a>
@@ -273,6 +275,8 @@ start();
         confirming = null;
       }}
     />
+  {:else if page === "feedback" && saved.settings}
+    <Feedback days={saved.days} {model} />
   {:else if page === "import" && saved.settings}
     <Import {saved} settings={saved.settings} {model} onchanged={refresh} />
   {:else}
@@ -310,6 +314,7 @@ start();
         <a class="button quiet" href="#choose">Main screen</a>
         <a class="button quiet" href="#backup">Back up or restore</a>
         <a class="button quiet" href="#import">Import entries</a>
+        <a class="button quiet" href="#feedback">Feedback file</a>
       </p>
     {/if}
   {/if}

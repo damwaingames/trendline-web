@@ -637,7 +637,8 @@ test.describe("in half of a screen", () => {
       ...{ calendar: { ...noCalendar, ...dayTypes }, renamed_scales: [] },
       home: ["weight", "tdee", "kcal", "waist_cm", "changes", "breaks"],
     });
-    const names = "home days charts body plan settings backup import choose week past";
+    const names =
+      "home days charts body plan settings backup import choose week past feedback";
     for (const width of [896, 942, 1199]) {
       await resize(page, { width, height: 940 });
       for (const name of names.split(" ")) {

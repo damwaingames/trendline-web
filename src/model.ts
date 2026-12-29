@@ -6,6 +6,7 @@
  */
 import {
   load,
+  type Settings,
   TL_ASK_KCAL,
   TL_ASK_SD,
   TL_LIMIT_CAP,
@@ -27,9 +28,11 @@ import {
   aimOf,
   type Calendar,
   type Days,
+  everyDay,
   type Goals,
   type Lean,
   type Limit,
+  type Logged,
   type MacroSettings,
   type Macros,
   NO_CALENDAR,
@@ -84,6 +87,17 @@ export interface TrendDay {
   food_water_kg: number;
   unlogged_kcal: number;
 }
+
+/** A day's estimate with settings that are being tried. */
+export interface Tried {
+  tdee: number;
+  unlogged_kcal: number;
+  /** The weigh-in wasn't used, as it was too far from the trend. */
+  left_out: boolean;
+  /** How far above what it expected that day's weigh-in was. null without one. */
+  miss: { kg: number; variance: number } | null;
+}
+export type TriedSettings = Settings;
 
 export interface Tdee {
   kcal: number;
@@ -154,6 +168,12 @@ const settingsOf = (plan: OwnPlan | Week) => ({
   rate: plan.goal === "stay" ? Number.NaN : plan.rate,
 });
 
+/** What they logged on each of some days in a row. */
+const listed = (logged: readonly Logged[]) => ({
+  weight_kg: logged.map(({ weight_kg }) => orNaN(weight_kg)),
+  kcal: logged.map(({ kcal }) => orNaN(kcal)),
+});
+
 export type Model = Awaited<ReturnType<typeof loadModel>>;
 
 const compile = () => WebAssembly.compileStreaming(fetch(url));
@@ -165,20 +185,9 @@ export async function loadModel() {
 
   /** Up to the last weigh-in, or null without one. */
   function follow(days: Days, guess: number | null) {
-    const logged = [...days].filter(
-      ([, { weight_kg, kcal }]) => weight_kg !== null || kcal !== null,
-    );
-    if (!logged.some(([, { weight_kg }]) => weight_kg !== null)) return null;
-    const dates = logged.map(([day]) => day).sort();
-    const first = dates[0];
-    const count = daysBetween(first, dates[dates.length - 1]) + 1;
-    const all = Array.from({ length: count }, (_, n) => days.get(addDays(first, n)));
-    const kcal = all.map((day) => orNaN(day?.kcal));
-    const found = core.tl_follow({
-      weight_kg: all.map((day) => orNaN(day?.weight_kg)),
-      kcal,
-      guess: orNaN(guess),
-    });
+    const { first, logged } = everyDay(days);
+    if (!logged.some(({ weight_kg }) => weight_kg !== null)) return null;
+    const found = core.tl_follow({ ...listed(logged), guess: orNaN(guess) });
     return { ...found, first: addDays(first, found.offset) };
   }
 
@@ -264,6 +273,34 @@ export async function loadModel() {
           tdee_sd: found.tdee_sd[n],
           food_water_kg: found.food_water_kg[n],
           unlogged_kcal: found.unlogged_kcal[n],
+        };
+      });
+    },
+
+    /**
+     * What each day would be with other settings, without a first guess. Days before the
+     * first weigh-in and after the last aren't there.
+     */
+    trySettings(
+      logged: readonly Logged[],
+      settings: TriedSettings,
+    ): (Tried | undefined)[] {
+      const found = core.tl_follow({
+        ...listed(logged),
+        guess: Number.NaN,
+        ...settings,
+      });
+      return logged.map(({ weight_kg }, day) => {
+        const n = day - found.offset;
+        if (!(n in found.tdee)) return undefined;
+        return {
+          tdee: found.tdee[n],
+          unlogged_kcal: found.unlogged_kcal[n],
+          left_out: found.set_aside[n],
+          miss:
+            weight_kg === null
+              ? null
+              : { kg: found.miss_kg[n], variance: found.miss_variance[n] },
         };
       });
     },

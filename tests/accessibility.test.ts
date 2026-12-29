@@ -184,6 +184,7 @@ test("has a different title in the browser for each page", async ({ page }) => {
     "body",
     "charts",
     "choose",
+    "feedback",
   ]) {
     await page.goto(`/#${name}`);
     // The page before can still be there at first.
@@ -194,7 +195,7 @@ test("has a different title in the browser for each page", async ({ page }) => {
       titles.add(heading);
     }).toPass({ timeout: 5000 });
   }
-  expect(titles.size).toBe(10);
+  expect(titles.size).toBe(11);
 });
 
 test("asks about body fat with only a keyboard, and announces what's wrong", async ({
