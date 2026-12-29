@@ -24,13 +24,14 @@ const [TITLES] = readFileSync(new URL("history.csv", import.meta.url), "utf8").s
 );
 const blanks = ",".repeat(26);
 const toFat = ",".repeat(24);
-/** What either app writes for these. One of the breaks has nothing logged on it. */
+/** What either app writes for these. One break starts between two logged days. */
 const FILE = [
   `${TITLES},break_until`,
   `${date(0)},80.4,2200${blanks},${date(13)}`,
   `${date(1)},,2300${toFat}30,eye,,`,
   `${date(1)},,${toFat}31,scale,Bathroom,`,
   `${date(56)},,${blanks},${date(69)}`,
+  `${date(57)},80.1,${blanks},`,
   `${date(118)},,${blanks},${date(131)}`,
   `${date(200)},,${blanks},${date(206)}`,
   "",
@@ -44,6 +45,7 @@ const DAYS = [
       { method: "scale", device: "Bathroom", low: 31, high: 31 },
     ],
   },
+  { date: date(57), weight_kg: 80.1, kcal: null },
 ];
 const BREAKS = [
   { first: date(0), last: date(13) },
@@ -67,7 +69,7 @@ test("takes breaks from the terminal app and gives them back unchanged", async (
   await openImport(page);
   await choose(page, FILE);
   await press(page, "Import");
-  await expect(page.getByText("Added 2 days")).toBeFocused();
+  await expect(page.getByText("Added 3 days")).toBeFocused();
   expect(await breaks(page)).toEqual(BREAKS);
   expect((await database(page)).days).toEqual(DAYS);
   await openBackup(page);
@@ -134,19 +136,22 @@ const have = (page: Page, calendar: object, more: object = {}) =>
   });
 
 test("doesn't bring back a break they've said wasn't one", async ({ page }) => {
-  const not_breaks = [{ first: date(56), last: date(69) }];
+  const not_breaks = [
+    { first: date(56), last: date(69) },
+    { first: date(90), last: date(103) },
+  ];
   await have(page, { not_breaks });
   await openImport(page);
   await choose(
     page,
-    `date,break_until\n${date(56)},${date(69)}\n${date(0)},${date(13)}`,
+    `date,break_until\n${date(56)},${date(69)}\n${date(89)},${date(103)}`,
   );
   await press(page, "Import");
   await expect(
     page.getByText("The break from Mon 2 March 2026 to Sun 15 March 2026 is left out"),
   ).toBeFocused();
   const { calendar } = await database(page);
-  expect(calendar?.breaks).toEqual([{ first: date(0), last: date(13) }]);
+  expect(calendar?.breaks).toEqual([{ first: date(89), last: date(103) }]);
   expect(calendar?.not_breaks).toEqual(not_breaks);
 });
 
