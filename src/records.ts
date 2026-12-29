@@ -1,4 +1,4 @@
-import { addDays, type Day, MOST_AHEAD } from "./days";
+import { addDays, type Day, daysBetween, MOST_AHEAD } from "./days";
 import { LOWEST_FLOOR } from "./numbers";
 
 export type Unit = "kg" | "lb";
@@ -341,4 +341,19 @@ export function withChanges(days: Days, changes: Changes): Days {
   const all = new Map(days);
   for (const [day, change] of changes) all.set(day, withChange(all.get(day), change));
   return all;
+}
+
+/** Every day from the first with a weight or calories to the last, logged or not. */
+export function everyDay(days: Days): { first: Day; logged: Logged[] } {
+  const dates = [...days]
+    .filter(([, { weight_kg, kcal }]) => weight_kg !== null || kcal !== null)
+    .map(([day]) => day)
+    .sort();
+  const first = dates[0];
+  const count = dates.length && daysBetween(first, dates[dates.length - 1]) + 1;
+  const logged = Array.from(
+    { length: count },
+    (_, n) => days.get(addDays(first, n)) ?? NOTHING,
+  );
+  return { first, logged };
 }

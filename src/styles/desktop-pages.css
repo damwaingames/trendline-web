@@ -403,7 +403,8 @@ main:is(
   [data-page="plan"],
   [data-page="backup"],
   [data-page="week"],
-  [data-page="past"]
+  [data-page="past"],
+  [data-page="feedback"]
 ) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -422,7 +423,7 @@ main[data-page] > .card {
   margin: 0;
 }
 
-main > .card:has(> .scroll),
+main > .card:has(> :is(.scroll, .file)),
 main:is([data-page="body"], [data-page="plan"]) > .card:first-child {
   grid-column: 1 / -1;
 }

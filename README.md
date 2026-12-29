@@ -54,6 +54,8 @@ uv run --locked --script scripts/people.py
 
 `tests/body.json` has what the terminal app's Body screen shows made-up people, and the clothing size for lengths on, just under and just over every edge of its charts. `scripts/body.py` writes it, in the same way.
 
+`tests/feedback.json` has made-up people's weights and calories, and the file that the terminal app's `trendline feedback` writes for each of them. `scripts/feedback.py` writes it, in the same way.
+
 `tests/macrofactor.xlsx` is a made-up file like the ones MacroFactor exports, and `tests/macrofactor.json` has what the terminal app reads from it. `scripts/macrofactor.py` writes both, in the same way.
 
 When the checks pass on `main`, GitHub Actions puts that build on <https://trendline.damwaingames.co.uk>.
@@ -338,9 +340,23 @@ A backup is a JSON file with the settings, every logged day, every accepted week
 
 `src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` to `tests/backup-9.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements. In format 4, the settings have a unit for measurements. In format 5, they also have goals and what macros are worked out with, and an accepted week can have its macros. In format 6, there are also day types, changed dates and breaks, and an accepted week can have the type of each day. In format 7, the settings also have a size system for each garment, and there's a list of renamed scales. In format 8, there's also what's on the main screen, in order. In format 9, there are also the times they've said weren't breaks.
 
+## The feedback file
+
+This page is linked from settings, and nothing else in the app mentions it. It makes a short text file with scores for how well trendline predicted someone's next weigh-in, and their weight 4 weeks ahead. It has them for the settings trendline-core uses now, and with some of them a bit lower or higher. Scores from many people, compared in groups with similar results, could show which settings to change.
+
+The app doesn't send it anywhere, and there's nowhere to send it yet. The page shows the whole file, and it's only saved if they press "Save the file".
+
+It needs about four months of weighing in at least twice a week and logging food on at least half of days. Times when what they eat changes a lot don't count, and neither do times when a weigh-in is left out of the trend. The page says so if there isn't enough yet.
+
+The file doesn't have their weights, calories, TDEE, dates, body fat or measurements in it. It does say roughly how many weeks they've logged, and how many days a week they usually weigh in and log food. From the scores, someone who knows how trendline works could also make a rough guess at whether they eat more on days they don't log, and maybe at their weight, if it varies more from day to day than most people's. Two files from the same person can be matched.
+
+It's the same as the file from `trendline feedback` in the terminal app for the same entries, apart from the `version` line, which has `trendline-web` in it here. Only weight and calories count. A first guess at TDEE, breaks, targets and a medically supervised diet don't change it.
+
+`src/feedback.ts` works it out, and `src/Feedback.svelte` is the page. It pauses between settings, so that years of entries don't freeze the page. If a new version of trendline-core has different settings, change `NOW` to match. A test checks that.
+
 ## Updates and offline use
 
-`offline/worker.ts` is the service worker. It saves every file from one build and serves only those, so a page never mixes two versions. When there's a new build, the browser saves it in the background. The app moves to it the next time it's opened or out of sight, but not while someone is typing, saving, restoring, importing or has a dialog open in any tab.
+`offline/worker.ts` is the service worker. It saves every file from one build and serves only those, so a page never mixes two versions. When there's a new build, the browser saves it in the background. The app moves to it the next time it's opened or out of sight, but not while someone is typing, saving, restoring, importing, reading a feedback file they've made or has a dialog open in any tab.
 
 ### Turn the service worker off
 

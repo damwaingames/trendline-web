@@ -243,3 +243,10 @@ button + .question,
   padding: 0 1rem;
   font-weight: 600;
 }
+
+/* A file to read before saving it. Its longest lines don't fit on a phone. */
+.file {
+  margin: 0.75rem 0 1rem;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+}

@@ -442,6 +442,36 @@ test("never reloads while it has what they've said about past weeks", async ({
   await expect(card(page, "Week by week")).toBeVisible();
 });
 
+test("never reloads while they're reading their feedback file", async ({
+  page,
+  live,
+}) => {
+  await begin(page, live.url);
+  await ready(page);
+  await page.reload();
+  await page.goto(`${live.url}#import`);
+  const rows = Array.from({ length: 120 }, (_, n) => {
+    const day = new Date(Date.now() - (n + 1) * 864e5).toISOString().slice(0, 10);
+    return `${day},80.${n % 10},2000`;
+  });
+  await importPicker(page).setInputFiles(
+    csv(["date,weight_kg,kcal", ...rows].join("\n")),
+  );
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByText("Added 120 days.")).toBeVisible();
+  await page.goto(`${live.url}#feedback`);
+  await page.getByRole("button", { name: "Make the file" }).click();
+  await expect(card(page, "Your feedback file")).toBeVisible();
+  live.deploy("second");
+  await find(page);
+  await mark(page);
+  await look(page, "hidden");
+  await stillWaits(page);
+  await look(page, "visible");
+  expect(await isMarked(page)).toBe(true);
+  await expect(card(page, "Your feedback file")).toBeVisible();
+});
+
 test("never reloads while it's saving", async ({ page, live }) => {
   await slowDatabase(page);
   await begin(page, live.url);

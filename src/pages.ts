@@ -12,6 +12,7 @@ const TITLES = {
   charts: "Charts",
   choose: "Main screen",
   week: "Work out a past week",
+  feedback: "Feedback file",
 };
 export type PageName = keyof typeof TITLES;
 export const titleFor = (page: PageName) => TITLES[page];
@@ -37,5 +38,5 @@ export const MENU: readonly Item[] = [
   { page: "charts", label: "Charts", has: [] },
   { page: "body", label: "Body", has: [] },
   { page: "plan", label: "Plan", has: [] },
-  { page: "settings", label: "Settings", has: ["choose", "backup"] },
+  { page: "settings", label: "Settings", has: ["choose", "backup", "feedback"] },
 ];
