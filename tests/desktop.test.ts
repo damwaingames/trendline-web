@@ -107,7 +107,7 @@ for (const [what, start, protein, first, shown] of [
       await page.getByRole("button", { name: "Accept" }).click();
     const large = first === "weight" ? "Trend weight" : "TDEE";
     for (const each of [
-      page.getByText("This app isn't finished yet."),
+      page.getByText("What you log is only saved on this device"),
       page.getByText(shown),
       page.getByRole("button", { name: "No break for now" }),
       ...["Log", large, "This week's target", "TDEE"].map((name) => card(page, name)),

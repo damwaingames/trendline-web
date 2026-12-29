@@ -182,10 +182,9 @@ start();
   {/if}
 </header>
 
-<aside class="notice" aria-label="Not finished yet">
+<aside class="notice" aria-label="Backups">
   <p>
-    <strong>This app isn't finished yet.</strong> What you log is only saved on this
-    device, so
+    What you log is only saved on this device, so
     {#if saved?.settings && page !== "backup"}
       <a href="#backup">save a backup</a>
     {:else}

@@ -1,6 +1,6 @@
 # trendline-web
 
-A web app that works out your trend weight, TDEE (the calories you burn in a day) and weekly calorie targets from your own weigh-ins and food totals. It isn't finished yet.
+[trendline.damwaingames.co.uk](https://trendline.damwaingames.co.uk) is a web app that works out your trend weight, TDEE (the calories you burn in a day) and weekly calorie targets from your own weigh-ins and food totals.
 
 What you log is only saved on your device, so save a backup now and then. It never asks for your sex or gender.
 
@@ -72,7 +72,7 @@ The page's content security policy, in `vite.config.ts`, blocks requests to othe
 
 The version is at the bottom of every page, and it's only written in `package.json`. Every merge to `main` goes live, so raise it whenever a branch changes `src/`, `offline/`, `public/`, `index.html`, `vite.config.ts` or `dependencies` in `package.json`. GitHub Actions runs `scripts/check-version.ts` on every branch, which fails if it isn't higher than when the branch left `main`. Changes to only tests, scripts, docs or development tools don't need a new number.
 
-Before launch, new features raise the middle number and fixes raise the last one. Launch will be 1.0.0.
+New features raise the middle number, and fixes raise the last one.
 
 ## Logging by hand
 
