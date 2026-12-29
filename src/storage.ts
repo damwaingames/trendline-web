@@ -203,13 +203,37 @@ function change(days: IDBObjectStore, changes: Changes) {
   }
 }
 
-/** `renamed` is what this tab last read, as another can have renamed a scale since. */
-export const saveDays = (changes: Changes, renamed: readonly Rename[]): Promise<void> =>
+/**
+ * `change` is given what's saved now, so two tabs can't undo what the other did. If it
+ * throws, nothing's saved.
+ */
+function update<Value>(
+  { settings, once }: Stores,
+  key: string,
+  usual: Value,
+  change: (value: Value) => Value,
+) {
+  const old: IDBRequest<Value | undefined> = settings.get(key);
+  once(old, (old = usual) => settings.put(change(old), key));
+}
+
+/**
+ * `renamed` is what this tab last read, as another can have renamed a scale since. If
+ * there's a change to the calendar too, both are saved or neither is.
+ */
+export const saveDays = (
+  changes: Changes,
+  renamed: readonly Rename[],
+  changeCalendar?: (calendar: Calendar) => Calendar,
+): Promise<void> =>
   transact("readwrite", (stores) => {
     const now: IDBRequest<Rename[] | undefined> = stores.settings.get(RENAMED);
     stores.once(now, (now = []) => {
       change(stores.days, withNewNames(changes, renamesSince(renamed, now)));
     });
+    if (changeCalendar) {
+      update(stores, CALENDAR, NO_CALENDAR, changeCalendar);
+    }
     return () => undefined;
   });
 
@@ -257,16 +281,11 @@ export const saveSettings = (settings: Settings, changes?: Changes): Promise<voi
     return () => undefined;
   });
 
-/**
- * `change` is given what's saved now, so two tabs can't undo what the other did. If it
- * throws, nothing's saved.
- */
 const saveChange =
   <Value>(key: string, usual: Value) =>
   (change: (value: Value) => Value): Promise<void> =>
     transact("readwrite", (stores) => {
-      const old: IDBRequest<Value | undefined> = stores.settings.get(key);
-      stores.once(old, (old = usual) => stores.settings.put(change(old), key));
+      update(stores, key, usual, change);
       return () => undefined;
     });
 export const saveCalendar = saveChange<Calendar>(CALENDAR, NO_CALENDAR);

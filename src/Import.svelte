@@ -1,9 +1,11 @@
 <script lang="ts">
 import { tick } from "svelte";
 import BackupButton from "./BackupButton.svelte";
+import { withAnswers } from "./calendar";
 import { type Day, today } from "./days";
 import { kindsIn } from "./describe";
 import FilePicker from "./FilePicker.svelte";
+import { type BreakMerge, mergeBreaks, showBreaks } from "./file-breaks";
 import { named } from "./files";
 import { readHistory } from "./history";
 import LikelyBreaks from "./LikelyBreaks.svelte";
@@ -48,6 +50,7 @@ type Asking = {
   is: "asking";
   history: History;
   changes: Merge;
+  breaks: BreakMerge;
   facts: string[];
   /** Everything here when it was worked out. */
   over: string;
@@ -82,6 +85,7 @@ let picker: FilePicker;
 function describe(
   history: History,
   { added, filled, different, theirs }: Merge,
+  breaks: BreakMerge,
   trend: TrendDay[],
 ): string[] {
   const { days } = history;
@@ -90,7 +94,8 @@ function describe(
     ({ kcal }) => kcal != null && model.unlikelyFood(kcal),
   ).length;
   return [
-    `It has ${showList(kindsIn(days.values()))} for ${showCount(days.size, "day")}, ${showWhen(days.keys())}.`,
+    days.size > 0 &&
+      `It has ${showList(kindsIn(days.values()))} for ${showCount(days.size, "day")}, ${showWhen(days.keys())}.`,
     ...notesOn(history),
     added.size > 0 &&
       `${showCount(added.size, "day")} ${added.size === 1 ? "is" : "are"} new.`,
@@ -98,8 +103,16 @@ function describe(
       `${showCount(filled.size, "day")} here would get ${showList(kindsIn(filled.values()))} that ${filled.size === 1 ? "it doesn't" : "they don't"} have.`,
     different.size > 0 &&
       `${showCount(different.size, "day")} here ${different.size === 1 ? "has" : "have"} different ${showList(kindsIn(different.values()))}. You can keep yours or use the file's.${
-        added.size || filled.size ? " The rest is added either way." : ""
+        added.size || filled.size || breaks.added.length
+          ? " The rest is added either way."
+          : ""
       }`,
+    breaks.added.length > 0 &&
+      `${showCount(breaks.added.length, "break")} ${breaks.added.length === 1 ? "is" : "are"} new: ${showBreaks(breaks.added)}.`,
+    breaks.added.length > 0 &&
+      settings.plan.kind === "supervised" &&
+      "Breaks don't show or change anything while you're on a medically supervised diet. They're kept in case you need them again.",
+    ...breaks.leftOut,
     left &&
       `The trend would leave out ${showCount(left, "weigh-in")} as too far from the rest. ${left === 1 ? "It may be a typo" : "They may be typos"}.`,
     much &&
@@ -109,30 +122,39 @@ function describe(
 
 function ask(history: History, says = ""): typeof step {
   const changes = merge(saved.days, history.days);
-  if (!changes.theirs.size) {
+  const breaks = mergeBreaks(saved.calendar, history.breaks);
+  if (!changes.theirs.size && !breaks.added.length) {
     let known = "Everything in this file is already here.";
-    if (leftOutOf(history).length) {
-      known = history.days.size
-        ? "Everything else in this file is already here."
-        : "There's nothing else in it to add.";
+    if (leftOutOf(history).length || breaks.leftOut.length) {
+      known =
+        history.days.size || breaks.hasKnown
+          ? "Everything else in this file is already here."
+          : "There's nothing else in it to add.";
     }
     return {
       is: "done",
-      says: [...notesOn(history), known, "Nothing changed."].join(" "),
+      says: [...notesOn(history), ...breaks.leftOut, known, "Nothing changed."].join(
+        " ",
+      ),
     };
   }
   const tryWith = (some: Changes) =>
     tryTrend(
       model,
-      { ...saved, settings, days: withChanges(saved.days, some) },
+      {
+        ...saved,
+        settings,
+        days: withChanges(saved.days, some),
+        calendar: withAnswers(saved.calendar, breaks.added, [], today()),
+      },
       today(),
     );
   const trend = tryWith(changes.theirs);
   if (!trend || (changes.different.size && !tryWith(changes.mine))) {
     return { is: "wrong", says: "The calculations can't use what's in it." };
   }
-  const facts = describe(history, changes, trend);
-  return { is: "asking", history, changes, facts, over: asText(saved), says };
+  const facts = describe(history, changes, breaks, trend);
+  return { is: "asking", history, changes, breaks, facts, over: asText(saved), says };
 }
 
 /** The next thing to ask about a file, until there's nothing left but adding it. */
@@ -226,8 +248,15 @@ async function save(asked: Asking, useTheirs: boolean): Promise<typeof step> {
   }
   const { added, filled, different, mine, theirs } = asked.changes;
   const changes = useTheirs ? theirs : mine;
+  const { added: breaks, leftOut } = asked.breaks;
   try {
-    await saveDays(changes, saved.renamed_scales);
+    await saveDays(
+      changes,
+      saved.renamed_scales,
+      breaks.length
+        ? (calendar) => withAnswers(calendar, breaks, [], today())
+        : undefined,
+    );
   } catch {
     return { ...asked, says: "This couldn't be saved, so nothing has changed." };
   }
@@ -240,8 +269,14 @@ async function save(asked: Asking, useTheirs: boolean): Promise<typeof step> {
         `${useTheirs ? "used the file's numbers" : "kept yours"} for ${showCount(different.size, "day")}`,
     ].filter((part) => typeof part === "string"),
   );
-  const says = `${what[0].toUpperCase()}${what.slice(1)}.`;
-  return { is: "done", says: changes.size ? says : `${says} Nothing changed.` };
+  const says = [
+    what && `${what[0].toUpperCase()}${what.slice(1)}.`,
+    breaks.length > 0 &&
+      `Added your ${breaks.length === 1 ? "break" : "breaks"} from ${showBreaks(breaks)}.`,
+    ...leftOut,
+    !changes.size && !breaks.length && "Nothing changed.",
+  ];
+  return { is: "done", says: says.filter(Boolean).join(" ") };
 }
 
 let saving = false;
@@ -280,7 +315,7 @@ async function cancel() {
       <a href="https://github.com/damwaingames/trendline-tui#csv-template"
         >its CSV template</a
       >
-      works too.
+      works too. Both can have breaks as well as what you've logged.
     </p>
     <p>
       This never deletes anything, and doesn't change your settings or the targets

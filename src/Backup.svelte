@@ -197,7 +197,7 @@ async function cancel() {
 </section>
 
 {#if saved.settings}
-  <Export bind:this={csv} />
+  <Export bind:this={csv} hasBreaks={saved.calendar.breaks.length > 0} />
   {#if way}
     <Install {way} ongone={() => csv?.focus()} />
   {/if}

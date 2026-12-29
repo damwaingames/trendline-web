@@ -1,11 +1,13 @@
 /** The rules for rows of entries, whichever file they're from. */
-import { type Day, FIRST_DAY, isDay } from "./days";
+import { isShared } from "./calendar";
+import { type Day, FIRST_DAY, isDay, LAST_DAY } from "./days";
 import { labelOf } from "./describe";
 import { named, Problem, quoted } from "./files";
 import { amountLimit, IMPERIAL, isAmount, isSpan, SPAN_LIMIT, sizeOf } from "./numbers";
 import {
   AMOUNTS,
   type Amount,
+  type Break,
   type Days,
   isEmpty,
   isSameSource,
@@ -21,6 +23,7 @@ import {
 export interface History {
   /** Only days with something the app keeps. */
   days: Days;
+  breaks: readonly Break[];
   /** Body fat readings when the file doesn't say where they came from. */
   unsourced: ReadonlyMap<Day, Span>;
   /** Their own estimates from MacroFactor, which are only added if they want them. */
@@ -63,6 +66,8 @@ export interface Table {
 
 const FAT_COLUMNS = ["body_fat", "body_fat_method", "body_fat_device"] as const;
 type FatColumn = (typeof FAT_COLUMNS)[number];
+/** A break's last day, on the row for its first. */
+export const BREAK_UNTIL = "break_until";
 const ALIASES = new Map([
   ["calories_kcal", "kcal"],
   ["fiber_g", "fibre_g"],
@@ -84,6 +89,7 @@ const WORKED_OUT = [
 type Column =
   | { is: "unnamed" | "skipped" }
   | { is: "date"; name: "date" }
+  | { is: "break"; name: typeof BREAK_UNTIL }
   | { is: "amount"; name: Amount; imperial: boolean }
   | { is: "body fat"; name: FatColumn };
 
@@ -103,6 +109,7 @@ function readColumn(title: string, it: string, isMixed: boolean): Column {
   const name = ALIASES.get(plain) ?? plain;
   if (!title) return { is: "unnamed" };
   if (name === "date") return { is: "date", name };
+  if (name === BREAK_UNTIL) return { is: "break", name };
   if (isAmountName(name)) return { is: "amount", name, imperial: false };
   if (isFatColumn(name)) return { is: "body fat", name };
   const [, stem, unit] = /^(.+)_([a-z]+)$/.exec(name) ?? [];
@@ -138,7 +145,15 @@ function readHeader({ sheet, rows: [titles], isMixed = false }: Table): Column[]
   return columns;
 }
 
-function readDate(cell: string, row: string, last: Day | null): Day {
+const DAY_LIMITS = "Dates have to be from 1950 up to today.";
+const BREAK_LIMITS = "Breaks have to be from 1950 to 2099.";
+
+function readDate(
+  cell: string,
+  row: string,
+  last: Day | null,
+  limits = DAY_LIMITS,
+): Day {
   if (!cell) throw new Problem(`${row} has no date.`);
   if (!isDay(cell)) {
     throw new Problem(
@@ -146,9 +161,7 @@ function readDate(cell: string, row: string, last: Day | null): Day {
     );
   }
   if (cell < FIRST_DAY || (last && cell > last)) {
-    throw new Problem(
-      `${row} has the date ${named(cell)}. Dates have to be from 1950 up to today.`,
-    );
+    throw new Problem(`${row} has the date ${named(cell)}. ${limits}`);
   }
   return cell;
 }
@@ -214,9 +227,20 @@ interface Row {
   /** What to call it in a message. */
   row: string;
   day: Day;
+  rest: Break | null;
   amounts: Map<Amount, number>;
   /** The source is null if the row doesn't say. */
   fat: { source: Source | null; span: Span } | null;
+}
+
+function readBreak(first: Day, until: string, row: string): Break {
+  const last = readDate(until, row, LAST_DAY, BREAK_LIMITS);
+  if (last < first) {
+    throw new Problem(
+      `${row} has a break that ends before it starts, from ${named(first)} to ${named(last)}.`,
+    );
+  }
+  return { first, last };
 }
 
 function readRow(
@@ -225,8 +249,8 @@ function readRow(
   { number, cells }: Table["rows"][number],
 ): Row {
   const row = `Row ${number}${sheet ? ` of ${quoted(sheet)}` : ""}`;
-  const dated = columns.findIndex(({ is }) => is === "date");
-  const day = readDate(toDay((cells[dated] ?? "").trim()), row, last);
+  const cellOf = (what: Column["is"]) =>
+    (cells[columns.findIndex(({ is }) => is === what)] ?? "").trim();
   const amounts: Row["amounts"] = new Map();
   const fat: Partial<Record<FatColumn, string>> = {};
   for (const [at, whole] of cells.entries()) {
@@ -244,16 +268,27 @@ function readRow(
       fat[column.name] = column.name === "body_fat_device" ? whole : cell;
     }
   }
+  const date = toDay(cellOf("date"));
+  const until = cellOf("break");
+  const isLogged = amounts.size > 0 || Object.keys(fat).length > 0;
+  // A row with only a break can be for any day that's planned.
+  const day =
+    until && !isLogged
+      ? readDate(date, row, LAST_DAY, BREAK_LIMITS)
+      : readDate(date, row, last);
+  const rest = until ? readBreak(day, toDay(until), row) : null;
   const source = readSource(fat, row);
   if (!fat.body_fat) {
-    if (!source) return { row, day, amounts, fat: null };
+    if (!source) return { row, day, rest, amounts, fat: null };
     throw new Problem(`${row} says where body fat came from, but not what it was.`);
   }
-  return { row, day, amounts, fat: { source, span: readSpan(fat.body_fat, row) } };
+  const span = readSpan(fat.body_fat, row);
+  return { row, day, rest, amounts, fat: { source, span } };
 }
 
 type Found = Record<"unsourced" | "estimates", Map<Day, Span>> & {
   days: Map<Day, Logged>;
+  breaks: Break[];
 };
 
 /**
@@ -261,8 +296,8 @@ type Found = Record<"unsourced" | "estimates", Map<Day, Span>> & {
  * sheet can have the same thing for a day, but one can't have it twice.
  */
 function addRow(
-  { row, day, amounts, fat }: Row,
-  { days, unsourced, estimates }: Found,
+  { row, day, rest, amounts, fat }: Row,
+  { days, breaks, unsourced, estimates }: Found,
   seen: Set<string>,
   isByEye: boolean,
 ) {
@@ -279,6 +314,15 @@ function addRow(
     }
   };
 
+  if (rest) {
+    const other = breaks.find((one) => isShared(one, rest));
+    if (other) {
+      throw new Problem(
+        `${row} has a break that overlaps the file's one from ${named(other.first)} to ${named(other.last)}.`,
+      );
+    }
+    breaks.push(rest);
+  }
   for (const [name, value] of amounts) {
     const before = old?.[name] ?? null;
     const what = name === "kcal" ? "number of calories" : labelOf(name);
@@ -303,7 +347,12 @@ function addRow(
 }
 
 export function readTables(tables: Table[]): History {
-  const found: Found = { days: new Map(), unsourced: new Map(), estimates: new Map() };
+  const found: Found = {
+    days: new Map(),
+    breaks: [],
+    unsourced: new Map(),
+    estimates: new Map(),
+  };
   for (const table of tables) {
     const columns = readHeader(table);
     const seen = new Set<string>();

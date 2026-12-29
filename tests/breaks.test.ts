@@ -182,6 +182,22 @@ test("asks about several at once, and saves the ones that were", async ({ page }
   await expect(question(page)).toBeHidden();
 });
 
+test("doesn't ask about a time that has a break in the file", async ({ page }) => {
+  await open(page, 200);
+  // Theirs starts and ends a day before the one it would ask about.
+  const until = (day: string) => (day === date(89) ? date(102) : "");
+  const rows = three().map((day) =>
+    [day.date, day.weight_kg, day.kcal, until(day.date)].join(","),
+  );
+  await openImport(page);
+  await importPicker(page).setInputFiles(
+    csv(["date,weight_kg,kcal,break_until", ...rows].join("\n")),
+  );
+  await press(page, "Import");
+  await expect(question(page).getByRole("checkbox")).toHaveCount(2);
+  await expect(question(page)).not.toContainText("April");
+});
+
 const suggestion = (page: Page) => page.getByText(/weeks of losing weight/);
 
 test("points to a likely break when it suggests one, and says what a yes changes", async ({
