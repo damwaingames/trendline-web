@@ -67,8 +67,8 @@ export function findWait(
   return left > 0 ? { days: left, until: addDays(today, left) } : null;
 }
 
-/** The first day without a wait, if it's come by today. */
-export function waitEnds(days: Days, today: Day): Day | null {
+/** The first day after three weeks of logging both, if it's come by today. */
+export function afterThreeWeeks(days: Days, today: Day): Day | null {
   const { count, day } = daysLogging(days, today);
   return count < WAIT ? null : day;
 }

@@ -97,8 +97,8 @@ const kg = $derived.by(() => {
 const guessHint = $derived.by(() => {
   const [all, own] = guess_over
     ? [
-        "This isn't used now, as you've logged eight weeks of food. You can keep it, change it or clear it, and your TDEE and targets will be the same.",
-        "It only matters if you work out a past week from before then.",
+        "This isn't used now, as you've logged eight weeks of food. Your TDEE and targets will be the same whatever's here, or if it's blank.",
+        "It only matters if you change a weigh-in or work out a past week from before then.",
       ]
     : [
         "Only a first guess, for when you start logging. It matters less each week, and isn't used once you've logged eight weeks of food.",

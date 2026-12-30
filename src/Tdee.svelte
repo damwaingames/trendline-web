@@ -30,7 +30,10 @@ const tdee = $derived(about.model.tdee(about.trend, days, settings.guess_kcal));
     {showNumber(tdee.low)} and {showKcal(tdee.high)}.
   </p>
   {#if tdee.mostly_guess}
-    <p>This is still mostly a guess. Logging your food on more days will help.</p>
+    <p>
+      This is still mostly a guess. Weighing in and logging your food on more days will
+      help.
+    </p>
   {/if}
   {#if eats_more}
     <p>
