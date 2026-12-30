@@ -38,7 +38,7 @@ pnpm dev
 
 `pnpm test` builds the site and tests it in Chromium, Firefox and WebKit. Run `pnpm playwright install` first to download them. WebKit only starts on some Linux distributions, but GitHub Actions runs all three on every push. To test in one, run `pnpm test --project chromium`.
 
-`tests/people.json` has what [the terminal app](https://github.com/damwaingames/trendline-tui) shows made-up people each day for 16 weeks, and the tests check that this app shows them the same. To change the people, edit `scripts/people.py` and write the file again, which needs [uv](https://docs.astral.sh/uv/getting-started/installation/):
+`tests/people.json` has what [the terminal app](https://github.com/damwaingames/trendline-tui) shows made-up people each day for 16 weeks, and the tests check that this app shows them the same. It comes from version 0.5.1, the last one that did its own calculations. That version never stops using a first guess, so the script makes it stop after eight weeks of food. To change the people, edit `scripts/people.py` and write the file again, which needs [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```sh
 uv run --locked --script scripts/people.py
@@ -109,6 +109,18 @@ L goes to today's weight, and 1 to 6 open the pages in the menu. They do nothing
 
 `src/pages.ts` has every page's name and what's in the menu, and `src/Menu.svelte` is the menu. `tests/desktop.test.ts` has the tests for the desktop layout. The other tests use the phone layout.
 
+## The first guess at TDEE
+
+"Roughly what you burn a day", in setup and settings, is only for when someone starts logging. The app stops using it once they've logged 56 days of food. It counts days with calories, from their first weigh-in up to the day before their last one, as those are the days that TDEE comes from. A weigh-in that's left out of the trend can still be the first or last.
+
+From then on, everything is worked out as if they'd never given one, including their first weeks. TDEE can move a little that day. The guess stays in settings and backups, and the box says that it isn't used. For a past date, only what was logged by then counts, so a week from before the 56 days still uses it.
+
+Without a guess, targets start after three weeks of logging weight and food. Someone who rarely weighs in can take longer than 56 days of food to get there. The wait ends at the 56 days for everyone, so nobody's targets go away when their guess stops being used.
+
+The terminal app stops using its own guess at the same point. It has no wait for targets.
+
+`src/guess.ts` has the count.
+
 ## Macros and goals
 
 A weekly target comes with grams of protein, fat and carbs once there's something to work them out from. The app uses the first of these it finds:
@@ -121,7 +133,7 @@ Protein and fat are per kg of fat-free mass, or of the goal weight. Carbs are th
 
 An accepted week keeps the macros it was accepted with, whatever is set or logged afterwards. If those would now be different, the main screen shows the new ones under the week's target with a button to use them. The calories stay the same. It doesn't offer new ones when only the scale's average has moved or a different scale was used, as that can happen most days. Weeks accepted before 0.9.0 have none until someone presses the button.
 
-"Based on your TDEE", under the target, opens to show the TDEE that the target came from, its likely range and the last weigh-in it used. If something from before then has changed since, it leaves out the range, as that would be different now. With no macros, it says what to log or set to get them.
+"Based on your TDEE", under the target, opens to show the TDEE that the target came from, its likely range and the last weigh-in it used. If something from before then has changed since, or their first guess has stopped being used, it leaves out the range, as that would be different now. With no macros, it says what to log or set to get them.
 
 Goals show on the main screen as weights. None of them change the calories. With a goal body fat set, a goal weight or BMI is called a milestone.
 
@@ -168,7 +180,7 @@ It never asks again about a time they've said no to, or a break they've removed 
 - about time that overlaps a break that's saved or planned, including one from a file
 - about time when they'd accepted a target to stay the same or gain weight
 - about anything that ended more than a year ago, as that can't change when a break is suggested
-- in the first three weeks without a first guess, as there's no TDEE to compare with
+- while they're waiting for targets without a first guess, as there's no TDEE to compare with
 
 It looks for 6 to 42 days when they ate more than in the four weeks on each side. On average, it has to be at least 60% of the way from what they usually ate up to their TDEE, and stand out from how much their food varies anyway. At least half of the days have to be both logged and clearly higher, so a few big days with nothing logged between them don't count. The weeks just before and after have to be clearly lower, so slowly raising calories doesn't count. If what they've logged ends before they go back to eating less, it can be up to 21 days.
 
@@ -263,7 +275,7 @@ The numbers match the terminal app's, but it lists the measurements that have no
 
 ## Working out a past week
 
-This page is linked from "Logged days". It works out the target for one week from a past date, as if someone had asked that day, and saves it if they accept. It uses only what was logged by then, with the goal, rate and floor in settings now. Like the terminal app's `trendline targets --from`, it needs food on each of the 28 days before and a weigh-in that day or the day before. It also needs three weeks of weight and food if there's no first guess at TDEE, which the terminal app doesn't ask for.
+This page is linked from "Logged days". It works out the target for one week from a past date, as if someone had asked that day, and saves it if they accept. It uses only what was logged by then, with the goal, rate and floor in settings now. Like the terminal app's `trendline targets --from`, it needs food on each of the 28 days before and a weigh-in that day or the day before. Without a first guess at TDEE, the wait for targets has to be over by then too, which the terminal app doesn't ask for.
 
 With the target, it says what else was true by then: the TDEE it came from, their goals as weights, and any break they were on, had planned or were due.
 
@@ -336,8 +348,8 @@ This page is linked from "Logged days" and from the message after an import. It 
 
 The numbers match `trendline targets --from` in the terminal app, run in order, with these differences:
 
-- `--from` needs food on each of the 28 days before a week. This page starts after three weeks of weight and food, like the main screen without a first guess. After that, a week needs some food in the week before it, and a weigh-in then or that morning. An extra week at the start can change the ones just after it, as a target can only move by 150 kcal a week.
-- It never uses a first guess at TDEE, as someone could base one on what they've learned since. `--from` uses one if height, age, activity and formula are set.
+- `--from` needs food on each of the 28 days before a week. This page starts after three weeks of weight and food. The main screen does too without a first guess, unless they reach eight weeks of food sooner. After that, a week needs some food in the week before it, and a weigh-in then or that morning. An extra week at the start can change the ones just after it, as a target can only move by 150 kcal a week.
+- It never uses a first guess at TDEE, as someone could base one on what they've learned since. `--from` uses one if height, age, activity and formula are set, for weeks before there were eight weeks of food.
 - A break is a stretch with the goal "Stay about the same", which gives the same targets.
 - A medically supervised stretch has no targets. The terminal app doesn't have those.
 

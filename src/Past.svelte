@@ -8,7 +8,7 @@ import { type Confirming, pastWeeks, type Stretch, suggestStretches } from "./pa
 import type { Days, Settings, Week } from "./records";
 import ShowMore, { MORE } from "./ShowMore.svelte";
 import StretchDialog from "./StretchDialog.svelte";
-import { waitEnds } from "./targets";
+import { afterThreeWeeks } from "./targets";
 
 type Props = {
   days: Days;
@@ -29,7 +29,7 @@ let add = $state<HTMLButtonElement>();
 let results = $state<HTMLElement>();
 let list = $state<HTMLElement>();
 
-const first = $derived(waitEnds(days, now));
+const first = $derived(afterThreeWeeks(days, now));
 const isReady = $derived(first !== null && addDays(first, 6) < now);
 const logged = $derived([...days].sort(([a], [b]) => (a < b ? -1 : 1)));
 const stretches = $derived(

@@ -31,7 +31,7 @@ export function missingFor({ settings, days }: Records, start: Day): Missing | n
   const weight = ![start, addDays(start, -1)].some(
     (day) => (days.get(day)?.weight_kg ?? null) !== null,
   );
-  const wait = findWait(settings, days, start) !== null;
+  const wait = findWait(settings, loggedBy(days, start), start) !== null;
   return food.length || weight || wait ? { food, weight, wait } : null;
 }
 

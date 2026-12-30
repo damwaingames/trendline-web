@@ -10,7 +10,7 @@ import {
   safeFloor,
   type Week,
 } from "./records";
-import { waitEnds } from "./targets";
+import { afterThreeWeeks } from "./targets";
 
 /** What they were aiming for until the next stretch starts. */
 export interface Stretch {
@@ -113,7 +113,7 @@ function trendsBy(model: Model, days: Days, today: Day) {
 }
 
 /**
- * Every finished week, oldest first, from the first day that didn't need a first guess.
+ * Every finished week, oldest first, from the first day after three weeks of logging.
  * Their own first guess isn't used, as it could be from what they've learned since.
  */
 export function pastWeeks(
@@ -122,7 +122,7 @@ export function pastWeeks(
   stretches: readonly Stretch[],
   today: Day,
 ): PastWeek[] {
-  const first = waitEnds(days, today);
+  const first = afterThreeWeeks(days, today);
   if (!first) return [];
   const found: PastWeek[] = [];
   const given: Week[] = [];

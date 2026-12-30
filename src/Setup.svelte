@@ -46,11 +46,13 @@ type Props = {
   settings: Settings | null;
   /** Their latest weight, to show each rate in kg or lb. */
   latest_kg: number | null;
+  /** They've logged enough food that a first guess isn't used. */
+  guess_over: boolean;
   /** What was typed and not saved, if they've left this page and come back. */
   kept?: TypedSettings;
   onsaved: () => void;
 };
-let { settings, latest_kg, kept = $bindable(), onsaved }: Props = $props();
+let { settings, latest_kg, guess_over, kept = $bindable(), onsaved }: Props = $props();
 
 // It's only made once each time the page is opened, so it keeps what's typed.
 // svelte-ignore state_referenced_locally
@@ -90,6 +92,19 @@ const kg = $derived.by(() => {
   if (old) return latest_kg;
   const read = readWeight(weight, unit);
   return "value" in read ? read.value : null;
+});
+
+const guessHint = $derived.by(() => {
+  const [all, own] = guess_over
+    ? [
+        "This isn't used now, as you've logged eight weeks of food. Your TDEE and targets will be the same whatever's here, or if it's blank.",
+        "It only matters if you change a weigh-in or work out a past week from before then.",
+      ]
+    : [
+        "Only a first guess, for when you start logging. It matters less each week, and isn't used once you've logged eight weeks of food.",
+        "If you leave it blank, targets start after three weeks of logging weight and food.",
+      ];
+  return supervised ? all : `${all} ${own}`;
 });
 
 function changeUnits(to: { unit?: Unit; length_unit?: LengthUnit }) {
@@ -210,9 +225,7 @@ async function submit(event: SubmitEvent) {
       label="Roughly what you burn a day (optional)"
       suffix="kcal"
       whole
-      hint={supervised
-        ? "Only a first guess, which what you log replaces."
-        : "Only a first guess, which what you log replaces. If you leave it blank, targets start after three weeks of logging weight and food."}
+      hint={guessHint}
       bind:problem={problems.guess}
       bind:value={guess}
     />

@@ -23,8 +23,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+import trendline.week
 from trendline.entries import Food, WeighIn
-from trendline.model import formula_tdee
+from trendline.estimate import Estimate
+from trendline.model import estimates, formula_tdee
 from trendline.profile import Profile
 from trendline.store import Store
 from trendline.targets import Week
@@ -32,12 +34,27 @@ from trendline.week import ThisWeek, eats_more_unlogged, this_week
 
 FILE = Path(__file__).parent.parent / "tests" / "people.json"
 ABOUT = (
-    "Made-up people, and what trendline 0.5.1 shows them. Nobody real is in here. "
+    "Made-up people, and what trendline 0.5.1 shows them if it stops using a first guess "
+    "after eight weeks of food. Nobody real is in here. "
     "scripts/people.py writes this, so don't edit it."
 )
 START = dt.date(2026, 1, 5)
 PHASES = {"lose": "cutting", "stay": "maintenance", "gain": "bulking"}
 KCAL_PER_KG = 7700
+
+
+def without_old_guess(
+    weights: dict[dt.date, float],
+    calories: dict[dt.date, float],
+    guess: float | None = None,
+) -> list[Estimate]:
+    """Stops using a first guess after eight weeks of food, which 0.5.1 never does."""
+    counted = [day for day in calories if min(weights) <= day < max(weights)]
+    return estimates(weights, calories, None if len(counted) >= 56 else guess)
+
+
+# scripts/plan.py and scripts/charts.py import this file, so it's for them too.
+trendline.week.estimates = without_old_guess
 
 
 @dataclass

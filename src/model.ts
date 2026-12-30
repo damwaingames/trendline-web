@@ -24,6 +24,7 @@ import {
 import url from "trendline-core/trendline_core.wasm?url";
 import { daysFrom } from "./calendar";
 import { addDays, type Day, daysBetween } from "./days";
+import { isGuessOver } from "./guess";
 import {
   aimOf,
   type Calendar,
@@ -187,7 +188,10 @@ export async function loadModel() {
   function follow(days: Days, guess: number | null) {
     const { first, logged } = everyDay(days);
     if (!logged.some(({ weight_kg }) => weight_kg !== null)) return null;
-    const found = core.tl_follow({ ...listed(logged), guess: orNaN(guess) });
+    const found = core.tl_follow({
+      ...listed(logged),
+      guess: isGuessOver(days) ? Number.NaN : orNaN(guess),
+    });
     return { ...found, first: addDays(first, found.offset) };
   }
 

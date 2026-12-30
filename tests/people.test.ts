@@ -49,16 +49,18 @@ const day = (text: string) =>
 const later = (text: string, days: number) =>
   new Date(Date.parse(text) + days * 864e5).toISOString().slice(0, 10);
 
-/** What the closed part of a target says. Nobody here has anything for macros. */
-function basedOn({
-  tdee,
-  low,
-  high,
-  mostly_guess,
-  last_weighed,
-}: Person["days"][number]) {
+/**
+ * What the closed part of a target says. Nobody here has anything for macros. The range
+ * isn't there once their first guess has stopped being used since.
+ */
+function basedOn(
+  { tdee, low, high, mostly_guess, last_weighed }: Person["days"][number],
+  hasRange = true,
+) {
+  const range = hasRange ? `, likely between ${number(low)} and ${kcal(high)}` : "";
+  const isGuess = hasRange && mostly_guess;
   return [
-    `It's from a TDEE of ${kcal(tdee ?? 0)}, likely between ${number(low)} and ${kcal(high)}, as of your weigh-in on ${day(last_weighed)}.${mostly_guess ? " That was still mostly a guess." : ""}`,
+    `It's from a TDEE of ${kcal(tdee ?? 0)}${range}, as of your weigh-in on ${day(last_weighed)}.${isGuess ? " That was still mostly a guess." : ""}`,
     "For protein, fat and carbs, log a DEXA, an estimate or a scale reading, or add a goal weight or BMI in settings.",
   ];
 }
@@ -126,6 +128,13 @@ for (const person of people) {
     await page.clock.setFixedTime(on(0));
     await setUp(page);
 
+    /** Whether they'd logged eight weeks of food before their last weigh-in by then. */
+    const isGuessOver = ({ last_weighed }: (typeof person.days)[number]) =>
+      person.days.filter(
+        ({ kcal_yesterday }, n) =>
+          kcal_yesterday !== null && date(n - 1) < last_weighed,
+      ).length >= 56;
+
     let accepted: {
       offer: Offer;
       given: (typeof person.days)[number];
@@ -172,7 +181,7 @@ for (const person of people) {
                 `That's roughly what you burn in a day. It's likely ${range}`,
                 ...(now.mostly_guess
                   ? [
-                      "This is still mostly a guess. Logging your food on more days will help.",
+                      "This is still mostly a guess. Weighing in and logging your food on more days will help.",
                     ]
                   : []),
                 ...(now.mention
@@ -215,7 +224,10 @@ for (const person of people) {
                 ),
                 `The next one is due on ${day(later(accepted.offer.start, 7))}.`,
               ]),
-          ...basedOn(accepted.given),
+          ...basedOn(
+            accepted.given,
+            guess_kcal === null || isGuessOver(accepted.given) === isGuessOver(now),
+          ),
         ];
       } else if (!offer) {
         shown["This week's target"] = [
