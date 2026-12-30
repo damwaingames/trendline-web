@@ -9,6 +9,7 @@ import {
 } from "./basis";
 import { BREAK_DUE, breakBy, daysFrom, planOn } from "./calendar";
 import { addDays, type Day, daysBetween } from "./days";
+import { isGuessOver } from "./guess";
 import type { Model, TrendDay } from "./model";
 import { showKcal, showNumber, showWeight } from "./numbers";
 import {
@@ -52,13 +53,16 @@ export type Targets =
       basis: Basis;
     };
 
-/** How much longer it takes, or null if they've given a first guess or it's over. */
+/**
+ * How much longer it takes, or null if they've given a first guess or it's over. It's over
+ * once a guess would be too, so nobody goes back to waiting when theirs stops.
+ */
 export function findWait(
   { guess_kcal }: Settings,
   days: Days,
   today: Day,
 ): Wait | null {
-  if (guess_kcal !== null) return null;
+  if (guess_kcal !== null || isGuessOver(days)) return null;
   const left = WAIT - daysLogging(days, today).count;
   return left > 0 ? { days: left, until: addDays(today, left) } : null;
 }

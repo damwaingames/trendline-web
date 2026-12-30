@@ -11,6 +11,7 @@ import Days from "./Days.svelte";
 import { today } from "./days";
 import EarlierWeek from "./EarlierWeek.svelte";
 import Feedback from "./Feedback.svelte";
+import { isGuessOver } from "./guess";
 import Home from "./Home.svelte";
 import { isExtra } from "./home";
 import Import from "./Import.svelte";
@@ -299,6 +300,7 @@ start();
     <Setup
       settings={saved.settings}
       {latest_kg}
+      guess_over={isGuessOver(saved.days)}
       bind:kept={settingUp}
       onsaved={settingsSaved}
     />
