@@ -1,6 +1,6 @@
 /** What a week's macros and their goals are worked out from, as in the terminal app. */
 import { addDays, type Day } from "./days";
-import { averageFibre, carbRule } from "./fibre";
+import { carbRule } from "./fibre";
 import {
   type GoalWeight,
   type LeanNow,
@@ -9,15 +9,14 @@ import {
   tdeeOf,
 } from "./model";
 import { showKcal, showRange, showSpan, showWeights } from "./numbers";
-import type { FOOD, Macros, Now, Records, Settings, Week } from "./records";
+import type { CarbRule, Food, Macros, Now, Records, Settings, Week } from "./records";
 import { scalesIn } from "./scales";
 
 export interface Basis {
   now: Now;
   lean: LeanNow | null;
   goals: GoalWeight[];
-  /** null if too few days have any logged. */
-  average_fibre_g: number | null;
+  carbs: CarbRule;
 }
 
 /**
@@ -58,7 +57,7 @@ export function findBasis(
     now: { date: now.date, trend_kg: now.trend_kg },
     lean,
     goals: model.goals(goals, height_cm, lean, now.trend_kg),
-    average_fibre_g: averageFibre(days, week?.since ?? today),
+    carbs: carbRule(days, week?.since ?? today, macros),
   };
 }
 
@@ -68,20 +67,13 @@ export const wantedFor = ({ macros }: Settings) =>
 
 /** What to keep with a week. Nothing's there unless they've given something for it. */
 export function macrosFrom(
-  { lean, goals, average_fibre_g }: Basis,
-  { macros: settings }: Settings,
+  { lean, goals, carbs }: Basis,
+  { macros: { protein, fat_floor, fibre_g } }: Settings,
 ): Pick<Week, "macros" | "fibre_g"> {
-  const { protein, fat_floor, fibre_g } = settings;
   const fibre = fibre_g === null ? {} : { fibre_g };
   const kg = lean?.kg ?? goals[0]?.low_kg;
   if (kg === undefined) return fibre;
-  const macros: Macros = {
-    kg,
-    protein,
-    fat_floor,
-    lean: null,
-    carbs: carbRule(average_fibre_g, settings),
-  };
+  const macros: Macros = { kg, protein, fat_floor, lean: null, carbs };
   if (lean) {
     const { method, device, day, low_kg, high_kg } = lean;
     macros.lean = { method, device, day, low_kg, high_kg };
@@ -147,7 +139,6 @@ export function whyNoCarbs(model: Model, week: Week): string {
   return `${when}${what} alone use up these calories.`;
 }
 
-type Food = (typeof FOOD)[number];
 /** Which targets are only the most or the least that someone can have. */
 export const BOUNDS: Partial<Record<Food, "most" | "least">> = {
   fat_g: "least",
@@ -224,6 +215,18 @@ export function withNewMacros(
     isDeepEqual(macroRows(model, other), macroRows(model, week));
   if (looksTheSame(next) || looksTheSame(withFibreOf(week, next))) return null;
   return onlyScaleMoved(week, next) ? null : next;
+}
+
+/** What to say over `update`, which is from withNewMacros. */
+export function whyOffered(accepted: Week | null, update: Week): string {
+  const { macros, fibre_g } = accepted ?? {};
+  if (!macros && !fibre_g) return "You can have these with this week's target too:";
+  const since = "what you've set or logged since, these would be:";
+  // It was accepted before 1.2.0.
+  const isFirst = macros && !macros.carbs && update.macros?.carbs?.style === "UK/EU";
+  return isFirst
+    ? `Carbs now allow for fibre. With that, and ${since}`
+    : `With ${since}`;
 }
 
 const isDeepEqual = (one: unknown, other: unknown) =>

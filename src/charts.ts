@@ -17,6 +17,7 @@ import {
   type ChartName,
   type Days,
   FOOD,
+  type Food,
   isPossible,
   type Records,
   type Week,
@@ -307,7 +308,6 @@ function tdee({ records, trend, model, now }: About, { days }: Span): Chart {
     : { ...none, graph };
 }
 
-type Food = (typeof FOOD)[number];
 type Targets = Partial<Record<Food, Ends>>;
 
 /** What a week's calories make each target, or one of its days'. */

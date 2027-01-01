@@ -1,6 +1,6 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
-import { aDay, fibreRow, isVaried } from "./basis";
+import { aDay, fibreRow, isVaried, whyOffered } from "./basis";
 import type { Editing, Typed } from "./boxes";
 import Chart from "./Chart.svelte";
 import { BREAK_BY } from "./calendar";
@@ -268,18 +268,7 @@ async function pressAccept(seen: Week, what: Offered) {
 {#snippet newer()}
   {#if update}
     <section class="question" aria-labelledby="{id}-update">
-      <p id="{id}-update">
-        {#if !accepted?.macros && !accepted?.fibre_g}
-          You can have these with this week's target too:
-        {:else if accepted.macros &&
-          !accepted.macros.carbs &&
-          update.macros?.carbs?.style === "UK/EU"}
-          Carbs now allow for fibre. With that, and what you've set or logged since,
-          these would be:
-        {:else}
-          With what you've set or logged since, these would be:
-        {/if}
-      </p>
+      <p id="{id}-update">{whyOffered(accepted, update)}</p>
       {@render macros(update)}
       <button type="button" class="quiet" onclick={() => pressAccept(update, "update")}>
         Use these this week

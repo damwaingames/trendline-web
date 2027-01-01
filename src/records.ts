@@ -101,6 +101,7 @@ export const UNTOUCHED: Pick<Settings, "height_cm" | "goals" | "macros" | "sizes
 };
 
 export const FOOD = ["kcal", "protein_g", "fat_g", "carbs_g", "fibre_g"] as const;
+export type Food = (typeof FOOD)[number];
 /** Everything in food apart from its calories. */
 export const NUTRIENTS = FOOD.filter((name) => name !== "kcal");
 export const LENGTHS = [
