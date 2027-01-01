@@ -167,15 +167,13 @@ function kindRows(model: Model, week: Week): Row[] {
   const kinds = new Map(daysAhead(week).map(({ kcal, type }) => [type, kcal]));
   return [...kinds]
     .sort(([, one], [, other]) => other - one)
-    .map(([type, kcal]) => {
-      const all = showKcal(kcal);
-      if (!macros) return { name: type || "Plain days", value: all };
-      const carbs = `${showRange(model.grams(kcal, macros).carbs)} g of carbs`;
-      return {
-        name: type || "Plain days",
-        value: `${all}, ${asTarget("carbs_g", carbs)}`,
-      };
-    });
+    .map(([type, kcal]) => ({
+      name: type || "Plain days",
+      // Short, so that it stays on one line beside the graph.
+      value: macros
+        ? `${showKcal(kcal)}, max carbs ${showRange(model.grams(kcal, macros).carbs)} g`
+        : showKcal(kcal),
+    }));
 }
 
 /** What a week's calories come to in grams, and on each kind of day, as it's shown. */

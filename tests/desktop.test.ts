@@ -548,7 +548,10 @@ test.describe("in half of a screen", () => {
           ...{ ...untouched, goals, macros: accepted ? untouched.macros : macros },
         },
         weeks: [
-          { ...week(date(accepted)), fibre_g: 30, macros: { ...based, protein } },
+          {
+            ...{ ...week(date(accepted)), fibre_g: 30 },
+            macros: { ...based, protein, carbs: { style: "UK/EU", fibre_g: null } },
+          },
         ],
         ...{ calendar: noCalendar, renamed_scales: [], home: ["weight"] },
       });

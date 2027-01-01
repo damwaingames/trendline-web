@@ -225,7 +225,7 @@ function rowsFor({ since, start, varies, types, days, macros }: Week): string[] 
   const gone = (Date.parse(since) - Date.parse(start)) / 864e5;
   const kinds = days.slice(gone).map((each, n) => ({
     each,
-    text: `${types[gone + n] || "Plain days"}: ${kcal(each)}${macros ? `, at most ${macros.carbs[n]} g of carbs` : ""}`,
+    text: `${types[gone + n] || "Plain days"}: ${kcal(each)}${macros ? `, max carbs ${macros.carbs[n]} g` : ""}`,
   }));
   kinds.sort((one, other) => other.each - one.each);
   return [...rows, ...new Set(kinds.map(({ text }) => text))];
