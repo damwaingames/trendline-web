@@ -1,13 +1,15 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   begin,
   card,
   comeBack,
   database,
   date,
+  noCalendar,
   on,
   own,
   problems,
+  restore,
   save,
   untouched,
 } from "./app";
@@ -39,7 +41,7 @@ test("saves every goal and macro setting, and fills them in again", async ({
     ["Protein", "1.8", "1.6"],
     ["Protein, up to", "", "2,2"],
     ["Least fat", "0.6", "0.75"],
-    ["Fibre", "", "30"],
+    ["Least fibre", "", "30"],
     ["Share that isn't fat", "15", "10"],
     ["Share that isn't fat, up to", "25", "30"],
   ];
@@ -49,6 +51,9 @@ test("saves every goal and macro setting, and fills them in again", async ({
     await box.fill(after);
   }
   await page.getByRole("checkbox", { name: "Use my scale's body fat" }).uncheck();
+  const styles = page.getByRole("group", { name: "How your food labels or app count" });
+  await expect(styles.getByRole("radio", { name: "UK and EU" })).toBeChecked();
+  await styles.getByRole("radio", { name: "US" }).check();
   await save(page);
   await expect(card(page, "Goals")).toContainText("70.5 kg");
   expect(await settingsIn(page)).toMatchObject({
@@ -58,6 +63,7 @@ test("saves every goal and macro setting, and fills them in again", async ({
       protein: { low: 1.6, high: 2.2 },
       fat_floor: 0.75,
       fibre_g: 30,
+      carb_style: "US",
       lean_loss: { low: 10, high: 30 },
       use_scale: false,
     },
@@ -68,9 +74,11 @@ test("saves every goal and macro setting, and fills them in again", async ({
       after.replace(",", "."),
     );
   }
+  await expect(styles.getByRole("radio", { name: "US" })).toBeChecked();
   // Blank takes a goal out, and puts back what the rest started as.
   for (const [label] of filled) await page.getByLabel(label, { exact: true }).fill("");
   await page.getByRole("checkbox", { name: "Use my scale's body fat" }).check();
+  await styles.getByRole("radio", { name: "UK and EU" }).check();
   await save(page);
   await expect(card(page, "Trend weight")).toBeVisible();
   await expect(card(page, "Goals")).toBeHidden();
@@ -117,7 +125,7 @@ test("opens a part with a mistake in it, and says what's wrong", async ({ page }
     ["Protein", "2", ""],
     ["Protein, up to", "1.8", "This has to be the higher number of the range."],
     ["Least fat", "-1", "This has to be 0 or more."],
-    ["Fibre", "lots", "Type a number, like 31.5."],
+    ["Least fibre", "lots", "Type a number, like 31.5."],
     ["Share that isn't fat", "0", "This has to be above 0% and under 100%."],
     ["Height", "500", "Height has to be above 0 and under 500 cm."],
   ];
@@ -188,7 +196,7 @@ test("shows goals while there's still a wait, and ignores a reading from after t
   await comeBack(page, [], { unit: "kg", plan: own, goals, macros });
   await expect(card(page, "Goals").getByRole("definition")).toHaveText("80.0 kg");
   const target = card(page, "This week's target");
-  await expect(target.getByRole("definition")).toHaveText("30 g");
+  await expect(target.getByRole("definition")).toHaveText("30 g or more");
 });
 
 test("works by keyboard alone on a narrow phone with text at 200%", async ({
@@ -219,7 +227,7 @@ test("works by keyboard alone on a narrow phone with text at 200%", async ({
     expect(tooWide).toEqual([]);
   };
   /** Moves on until it's there, as someone would who can't see the screen. */
-  const tabTo = async (role: "button" | "textbox" | "checkbox", name: string) => {
+  const tabTo = async (role: "button" | "textbox" | "radio", name: string) => {
     for (let n = 0; n < 60; n++) {
       await page.keyboard.press("Tab");
       const there = await page
@@ -252,7 +260,7 @@ test("works by keyboard alone on a narrow phone with text at 200%", async ({
   await page.keyboard.type("20");
   await tabToPart("Protein, fat, carbs and fibre");
   await fits();
-  await tabTo("textbox", "Fibre");
+  await tabTo("textbox", "Least fibre");
   await expect(page.locator(":focus")).toHaveAccessibleDescription(/Grams a day/);
   await page.keyboard.type("no");
   await page.keyboard.press("Enter");
@@ -260,6 +268,12 @@ test("works by keyboard alone on a narrow phone with text at 200%", async ({
   await expect(page.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(1);
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("30");
+  // Each one says what it means as it's reached.
+  await tabTo("radio", "UK and EU Fibre is separate from carbs.");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator(":focus")).toHaveAccessibleName("US Carbs include fibre.");
+  await expect(page.locator(":focus")).toBeChecked();
+  await fits();
   await page.keyboard.press("Enter");
 
   await expect(card(page, "Goals")).toBeVisible();
@@ -344,4 +358,103 @@ test("names the scale that the macros are from, with readings from two that day"
   await expect(page.getByText(/^Updated: /)).toBeFocused();
   const [week] = (await database(page)).weeks;
   expect(week).toMatchObject({ macros: { lean: { method: "scale", device: "Gym" } } });
+});
+
+/** Four weeks up to yesterday, with something else on every day. */
+const month = (more: object) =>
+  Array.from({ length: 28 }, (_, n) => ({
+    date: date(n - 28),
+    weight_kg: 80,
+    kcal: 2300,
+    ...more,
+  }));
+const goal = { weight_kg: 70, bmi: null, body_fat: null };
+const row = (where: Locator, name: string) =>
+  where.locator("dl > div").filter({ hasText: name }).getByRole("definition");
+
+test("keeps a week's fibre, and doesn't offer new carbs when only that moves", async ({
+  page,
+}) => {
+  await begin(page, month({ fibre_g: 20 }));
+  await comeBack(page, [], { unit: "kg", plan: own, goals: goal });
+  await page.getByRole("button", { name: "Accept" }).click();
+  await expect(page.getByText(/^Accepted: /)).toBeFocused();
+  const target = card(page, "This week's target");
+  const use = page.getByRole("button", { name: "Use these this week" });
+  const carbs = await row(target, "Carbs").innerText();
+  await page.goto("/#charts");
+  await page.getByLabel("Chart", { exact: true }).selectOption("Carbs");
+  await expect(card(page, "Carbs")).toContainText(`Your target now is ${carbs} a day.`);
+  await page.goto("/#home");
+
+  // They import the fibre for days from before this week.
+  await comeBack(page, month({ fibre_g: 90 }));
+  await expect(row(target, "Carbs")).toHaveText(carbs);
+  await expect(use).toBeHidden();
+
+  const macros = { ...untouched.macros, carb_style: "US" };
+  await comeBack(page, [], { unit: "kg", plan: own, goals: goal, macros });
+  await use.click();
+  await expect(page.getByText(/^Updated: /)).toBeFocused();
+  await expect(row(target, "Carbs")).not.toHaveText(carbs);
+  await expect(use).toBeHidden();
+});
+
+test("offers to allow for fibre once in a week from before 1.2.0, unless labels are US", async ({
+  page,
+}) => {
+  const fat = (low: number) => ({
+    body_fat: [{ method: "scale", device: "Gym", low, high: low }],
+  });
+  const { carb_style, ...macros } = untouched.macros;
+  const lean = {
+    method: "scale",
+    device: "Gym",
+    day: date(-1),
+    low_kg: 57,
+    high_kg: 57,
+  };
+  await page.clock.setFixedTime(on(1));
+  await restore(page, {
+    ...{ app: "trendline", format: 9, made: date(0), home: ["weight"] },
+    ...{ calendar: noCalendar, renamed_scales: [] },
+    settings: {
+      ...{ unit: "kg", length_unit: "cm", guess_kcal: null, plan: own },
+      ...{ ...untouched, macros },
+    },
+    days: month(fat(30)),
+    weeks: [
+      {
+        ...{ goal: "lose", rate: 0.5, start: date(0), since: date(0), kcal: 1900 },
+        ...{ days: Array(7).fill(1900), floor_kcal: 1500, limit: null },
+        ...{ without_kcal: 1900, change_kg: -0.4 },
+        now: { date: date(-1), trend_kg: 80 },
+        macros: {
+          ...{ kg: 57, protein: { low: 1.8, high: 1.8 }, fat_floor: 0.6 },
+          lean,
+        },
+      },
+    ],
+  });
+  const target = card(page, "This week's target");
+  const use = page.getByRole("button", { name: "Use these this week" });
+  // 1,900 kcal, less 102.6 g of protein and 34.2 g of fat.
+  const given = target.getByText("at most 295 g");
+  await expect(given).toBeVisible();
+  await expect(use).toBeVisible();
+  await comeBack(page, [], {
+    ...{ unit: "kg", plan: own, macros: { ...macros, carb_style: "US" } },
+  });
+  // Their scale's average has moved since, but that's never enough.
+  await expect(use).toBeHidden();
+  await comeBack(page, [], { unit: "kg", plan: own });
+  await expect(given).toBeVisible();
+  await use.click();
+  await expect(page.getByText(/^Updated: /)).toBeFocused();
+  // The same for the 56 kg it says now, and room for 1 g of fibre with every 10 g of carbs.
+  await expect(row(target, "Carbs")).toHaveText("at most 284 g");
+  await comeBack(page, [
+    { date: date(1), weight_kg: 80, kcal: null, fibre_g: 60, ...fat(36) },
+  ]);
+  await expect(use).toBeHidden();
 });

@@ -27,7 +27,7 @@ import {
  * One in each format. Never change or delete them, as people will still have files like
  * them. If the format changes, add another.
  */
-const samples = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((format) =>
+const samples = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((format) =>
   readFileSync(new URL(`backup-${format}.json`, import.meta.url), "utf8").trim(),
 );
 const MADE = 48;
@@ -153,7 +153,7 @@ for (const [n, sample] of samples.entries()) {
     await setUp(page, { unit: "kg" });
     await restore(page, sample);
     const latest = sample
-      .replace(/"format":\d/, `"format":${samples.length}`)
+      .replace(/"format":\d+/, `"format":${samples.length}`)
       // Measurements were only shown in cm before format 4.
       .replace('"unit":"lb","guess', '"unit":"lb","length_unit":"cm","guess');
     const parsed = JSON.parse(latest);
@@ -165,6 +165,8 @@ for (const [n, sample] of samples.entries()) {
       ...parsed,
       settings: { ...untouched, ...parsed.settings },
     };
+    // Before format 10, nobody had said how their labels count carbs.
+    now.settings.macros = { carb_style: "UK/EU", ...now.settings.macros };
     // Before format 9, it never asked about these.
     now.calendar = { not_breaks: [], ...now.calendar };
     const { settings, days, weeks, calendar, renamed_scales, home } = now;
@@ -226,6 +228,7 @@ test("restores everything the app can save", async ({ page }) => {
           protein: { low: 0.1 + 0.2, high: 1e9 },
           fat_floor: 0,
           fibre_g: 0.1,
+          carb_style: "US",
           lean_loss: { low: 0.1, high: 99.9 },
           use_scale: false,
         },
@@ -241,6 +244,7 @@ test("restores everything the app can save", async ({ page }) => {
             protein: { low: 1, high: 2 },
             fat_floor: 0,
             lean: { method: "dexa", device: "", day: date(4), low_kg: -9, high_kg: 2 },
+            carbs: { style: "UK/EU", fibre_g: 0 },
           },
         },
       ],
@@ -477,8 +481,15 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
   const { height_cm, goals: _goals, macros: _macros, ...inFormat4 } = unsized;
   const { home: _home, renamed_scales: _renamed, ...before7 } = file;
   const { not_breaks: _not, ...older } = noCalendar;
-  const inFormat8 = { ...file, format: 8, calendar: older };
-  const inFormat6 = { ...before7, calendar: older, settings: unsized, format: 6 };
+  const { carb_style: _style, ...unstyled } = untouched.macros;
+  const inFormat9 = { ...file, format: 9, settings: { ...settings, macros: unstyled } };
+  const inFormat8 = { ...inFormat9, format: 8, calendar: older };
+  const inFormat6 = {
+    ...before7,
+    calendar: older,
+    settings: { ...unsized, macros: unstyled },
+    format: 6,
+  };
   const { calendar, ...inFormat5 } = inFormat6;
   const oldWeek = {
     ...inFormat5,
@@ -651,7 +662,7 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
       { ...inFormat5, format: 5, weeks: [{ ...week, types: Array(7).fill("") }] },
       '"types"',
     ],
-    ["sizes in an old file", { ...inFormat6, settings }, '"sizes"'],
+    ["sizes in an old file", { ...inFormat6, settings: inFormat9.settings }, '"sizes"'],
     [
       "renames in an old file",
       { ...inFormat6, renamed_scales: [] },
@@ -709,7 +720,24 @@ test("refuses a file with anything wrong, says what, and changes nothing", async
       planned({ breaks: [{ first: date(9), last: date(12) }, rest] }),
       "overlaps another",
     ],
-    ["times in an old file", { ...file, format: 8 }, '"not_breaks"'],
+    ["times in an old file", { ...inFormat9, format: 8 }, '"not_breaks"'],
+    ["a carb style", macros({ carb_style: "EU" }), "a way to count carbs this app"],
+    ["a carb style in an old file", { ...file, format: 9 }, '"carb_style"'],
+    [
+      "a week's carb style",
+      oneWeek({ macros: { ...basis, carbs: { style: "UK", fibre_g: 30 } } }),
+      "a way to count carbs this app",
+    ],
+    [
+      "fibre below 0 in a week",
+      oneWeek({ macros: { ...basis, carbs: { style: "UK/EU", fibre_g: -1 } } }),
+      "has to be 0 or more",
+    ],
+    [
+      "what came off carbs in an old week",
+      { ...inFormat9, weeks: [{ ...week, macros: { ...basis, carbs: null } }] },
+      '"carbs"',
+    ],
     ["no times", planned({ not_breaks: undefined }), 'no "not_breaks"'],
     ["a time", planned({ not_breaks: [{ first: date(3) }] }), 'no "last"'],
     [

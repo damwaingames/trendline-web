@@ -24,6 +24,7 @@ import {
 import url from "trendline-core/trendline_core.wasm?url";
 import { daysFrom } from "./calendar";
 import { addDays, type Day, daysBetween } from "./days";
+import { withoutFibre } from "./fibre";
 import { isGuessOver } from "./guess";
 import {
   aimOf,
@@ -136,7 +137,10 @@ export interface Grams {
   protein: number[];
   /** The least. */
   fat: number;
+  /** The most, as more fat leaves less for them. */
   carbs: number[];
+  /** What those would be without any fibre. */
+  carbs_and_fibre: number[];
 }
 
 /** That day's estimate, and how far out it could be. */
@@ -500,15 +504,20 @@ export async function loadModel() {
       })).filter(({ low_kg }) => !Number.isNaN(low_kg));
     },
 
-    /** What a day's calories come to. Carbs get what protein and fat leave. */
-    grams(kcal: number, { kg, protein, fat_floor }: Macros): Grams {
+    /** What a day's calories come to. Carbs get what protein, fat and fibre leave. */
+    grams(kcal: number, { kg, protein, fat_floor, carbs }: Macros): Grams {
       const found = core.tl_macros({
         kcal,
         per_kg: kg,
         protein: [protein.low, protein.high],
         fat_floor,
       });
-      return { protein: found.protein_g, fat: found.fat_g, carbs: found.carbs_g };
+      return {
+        protein: found.protein_g,
+        fat: found.fat_g,
+        carbs_and_fibre: found.carbs_g,
+        carbs: found.carbs_g.map((grams) => withoutFibre(grams, carbs)),
+      };
     },
   };
 }

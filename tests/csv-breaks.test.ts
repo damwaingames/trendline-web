@@ -118,7 +118,7 @@ test("only adds breaks that fit with the ones here, and says why it leaves any o
 const have = (page: Page, calendar: object, more: object = {}) =>
   restore(page, {
     app: "trendline",
-    format: 9,
+    format: 10,
     made: date(120),
     settings: {
       unit: "kg",

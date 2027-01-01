@@ -146,7 +146,7 @@ for (const [who, theirs] of Object.entries(others)) {
   test(`has nothing private in it, as it's the same for ${who}`, async ({ page }) => {
     await page.clock.setFixedTime(new Date(`${dayAt(300)}T12:00`));
     await restore(page, {
-      ...{ app: "trendline", format: 9, made: dayAt(300), settings, weeks: [] },
+      ...{ app: "trendline", format: 10, made: dayAt(300), settings, weeks: [] },
       ...{ days: entriesOf(anyone), calendar: noCalendar, renamed_scales: [] },
       ...{ home: ["weight"], ...theirs },
     });

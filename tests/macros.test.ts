@@ -26,6 +26,7 @@ interface Visit {
     fat: string;
     carbs: string;
     without_carbs: boolean[];
+    fibre_takes_all: boolean;
   } | null;
   basis: {
     method: "dexa" | "eye" | "scale" | "goal weight";
@@ -111,9 +112,9 @@ const rowsFor = ({ macros, fibre }: Pick<Visit, "macros" | "fibre">) => ({
   ...(macros && {
     Protein: `${macros.protein} g`,
     Fat: `${macros.fat} g or more`,
-    Carbs: `${macros.carbs} g`,
+    Carbs: `at most ${macros.carbs} g`,
   }),
-  ...(fibre && { Fibre: `${fibre} g` }),
+  ...(fibre && { Fibre: `${fibre} g or more` }),
 });
 
 async function checkBasis(where: Locator, { basis, macros }: Visit, unit: string) {
@@ -137,8 +138,9 @@ async function checkBasis(where: Locator, { basis, macros }: Visit, unit: string
     basis.early ? 1 : 0,
   );
   const alone = macros.without_carbs.filter(Boolean).length;
-  await expect(where.getByText("protein and fat alone use up")).toHaveCount(
-    alone ? 1 : 0,
+  const all = macros.fibre_takes_all ? "protein, fat and fibre" : "protein and fat";
+  await expect(where.getByText("alone use up")).toContainText(
+    alone ? [new RegExp(`${all} alone use up`, "i")] : [],
   );
   await expect(where.getByText("At the top of your protein range")).toHaveCount(
     alone === 1 ? 1 : 0,
@@ -206,9 +208,9 @@ function hasNews(kept: Visit, now: Visit) {
   if (!now.macros && !now.fibre) return false;
   if (JSON.stringify(rowsFor(kept)) === JSON.stringify(rowsFor(now))) return false;
   const fromScale = [kept, now].map(({ basis, settings }) => {
-    const { protein, fat_floor, fibre_g } = settings.macros;
+    const { protein, fat_floor, fibre_g, carb_style } = settings.macros;
     return basis?.method === "scale"
-      ? JSON.stringify([protein, fat_floor, fibre_g])
+      ? JSON.stringify([protein, fat_floor, fibre_g, carb_style])
       : null;
   });
   return fromScale[0] === null || fromScale[0] !== fromScale[1];

@@ -35,14 +35,24 @@ export interface Goals {
   body_fat: Span | null;
 }
 
+/** How food labels and apps count carbs. The terminal app has the same names. */
+export const CARB_STYLES = [
+  /** Fibre is separate from carbs. */
+  "UK/EU",
+  /** Carbs include fibre. */
+  "US",
+] as const;
+export type CarbStyle = (typeof CARB_STYLES)[number];
+
 /** What protein, fat, carbs and fibre are worked out with. */
 export interface MacroSettings {
   /** Grams a day for each kg of fat-free mass. */
   protein: Span;
   /** The least fat, in the same terms. */
   fat_floor: number;
-  /** Grams a day. */
+  /** The least fibre, in grams a day. */
   fibre_g: number | null;
+  carb_style: CarbStyle;
   /** The % of any weight lost or gained that's assumed not to be fat. */
   lean_loss: Span;
   /** Whether their scale's body fat counts when there's no DEXA or estimate. */
@@ -83,6 +93,7 @@ export const UNTOUCHED: Pick<Settings, "height_cm" | "goals" | "macros" | "sizes
     protein: { low: 1.8, high: 1.8 },
     fat_floor: 0.6,
     fibre_g: null,
+    carb_style: "UK/EU",
     lean_loss: { low: 15, high: 25 },
     use_scale: true,
   },
@@ -90,6 +101,7 @@ export const UNTOUCHED: Pick<Settings, "height_cm" | "goals" | "macros" | "sizes
 };
 
 export const FOOD = ["kcal", "protein_g", "fat_g", "carbs_g", "fibre_g"] as const;
+export type Food = (typeof FOOD)[number];
 /** Everything in food apart from its calories. */
 export const NUTRIENTS = FOOD.filter((name) => name !== "kcal");
 export const LENGTHS = [
@@ -198,6 +210,15 @@ export interface Macros {
   fat_floor: number;
   /** null if it's a goal weight. */
   lean: Lean | null;
+  /** Weeks accepted before 1.2.0 don't have it, and left nothing for fibre. */
+  carbs?: CarbRule;
+}
+
+/** What a week's carbs allow for. With "US", they include fibre, so nothing comes off. */
+export interface CarbRule {
+  style: CarbStyle;
+  /** Grams a day: the average, or their least if it's more. null if too few days have any. */
+  fibre_g: number | null;
 }
 
 /** The rule that set a week's target, if it wasn't just their TDEE and goal. */

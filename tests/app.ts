@@ -41,6 +41,7 @@ export const untouched = {
     protein: { low: 1.8, high: 1.8 },
     fat_floor: 0.6,
     fibre_g: null,
+    carb_style: "UK/EU",
     lean_loss: { low: 15, high: 25 },
     use_scale: true,
   },

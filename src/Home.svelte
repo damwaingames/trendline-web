@@ -1,6 +1,6 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
-import { aDay, fibreRow, isVaried } from "./basis";
+import { aDay, fibreRow, isVaried, whyOffered } from "./basis";
 import type { Editing, Typed } from "./boxes";
 import Chart from "./Chart.svelte";
 import { BREAK_BY } from "./calendar";
@@ -268,11 +268,7 @@ async function pressAccept(seen: Week, what: Offered) {
 {#snippet newer()}
   {#if update}
     <section class="question" aria-labelledby="{id}-update">
-      <p id="{id}-update">
-        {accepted?.macros || accepted?.fibre_g
-          ? "With what you've set or logged since, these would be:"
-          : "You can have these with this week's target too:"}
-      </p>
+      <p id="{id}-update">{whyOffered(accepted, update)}</p>
       {@render macros(update)}
       <button type="button" class="quiet" onclick={() => pressAccept(update, "update")}>
         Use these this week

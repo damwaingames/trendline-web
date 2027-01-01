@@ -8,7 +8,14 @@ import {
   typedAmount,
   typedNumber,
 } from "./numbers";
-import { type Settings, type Sizes, type Span, UNTOUCHED, type Units } from "./records";
+import {
+  type CarbStyle,
+  type Settings,
+  type Sizes,
+  type Span,
+  UNTOUCHED,
+  type Units,
+} from "./records";
 
 export type Extras = Pick<Settings, "height_cm" | "goals" | "macros" | "sizes">;
 
@@ -22,6 +29,7 @@ type Range = "body_fat" | "protein" | "lean_loss";
 export type ExtraBox =
   Measured | "bmi" | "fat_floor" | "fibre" | `${Range}_low` | `${Range}_high`;
 export type TypedExtras = Record<ExtraBox, string> & {
+  carb_style: CarbStyle;
   use_scale: boolean;
   sizes: Sizes;
   exact: Record<Measured, Exact>;
@@ -55,6 +63,7 @@ export function typedExtras(
     protein_high: high(macros.protein),
     fat_floor: typedNumber(macros.fat_floor),
     fibre: typedNumber(macros.fibre_g),
+    carb_style: macros.carb_style,
     lean_loss_low: typedNumber(macros.lean_loss.low),
     lean_loss_high: high(macros.lean_loss),
     use_scale: macros.use_scale,
@@ -138,6 +147,7 @@ export function readAims(
       protein: range("protein", readAbove, start.protein),
       fat_floor: one("fat_floor", (text) => readAbove(text, true), start.fat_floor),
       fibre_g: one("fibre", readAbove, start.fibre_g),
+      carb_style: typed.carb_style,
       lean_loss: range("lean_loss", readShare, start.lean_loss),
       use_scale: typed.use_scale,
     },

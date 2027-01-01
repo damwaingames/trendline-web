@@ -525,7 +525,7 @@ test("upgrades the database while an old tab is open", async ({
     await expect(tab.getByRole("alert")).toBeHidden();
   }
   const after = await database(page);
-  expect(after.version).toBe(10);
+  expect(after.version).toBe(11);
   expect(after.settings).toEqual(before.settings);
   expect(after.days).toHaveLength(2);
 });
@@ -557,7 +557,7 @@ test("says what to do in an old tab from before there were updates", async ({
   );
   await page.reload();
   await expect(weight(page)).toHaveValue("80.4");
-  expect((await database(page)).version).toBe(10);
+  expect((await database(page)).version).toBe(11);
 });
 
 test("keeps one older version at most", async ({ page, live }) => {

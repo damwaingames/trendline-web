@@ -95,7 +95,7 @@ for (const [what, start, protein, first, shown] of [
       macros: { ...based, protein: { low: protein, high: 2.4 } },
     };
     await restore(page, {
-      ...{ app: "trendline", format: 9, made: date(0), days: losing },
+      ...{ app: "trendline", format: 10, made: date(0), days: losing },
       settings: {
         ...{ unit: "kg", length_unit: "cm", guess_kcal: null, plan: own },
         ...{ ...untouched, goals, macros },
@@ -542,13 +542,16 @@ test.describe("in half of a screen", () => {
     }) => {
       const { protein } = macros;
       await restore(page, {
-        ...{ app: "trendline", format: 9, made: date(0), days },
+        ...{ app: "trendline", format: 10, made: date(0), days },
         settings: {
           ...{ unit, length_unit: "cm", guess_kcal: null, plan: own },
           ...{ ...untouched, goals, macros: accepted ? untouched.macros : macros },
         },
         weeks: [
-          { ...week(date(accepted)), fibre_g: 30, macros: { ...based, protein } },
+          {
+            ...{ ...week(date(accepted)), fibre_g: 30 },
+            macros: { ...based, protein, carbs: { style: "UK/EU", fibre_g: null } },
+          },
         ],
         ...{ calendar: noCalendar, renamed_scales: [], home: ["weight"] },
       });
@@ -578,7 +581,7 @@ test.describe("in half of a screen", () => {
       page,
     }) => {
       await restore(page, {
-        ...{ app: "trendline", format: 9, made: date(0), days: losing.slice(60) },
+        ...{ app: "trendline", format: 10, made: date(0), days: losing.slice(60) },
         settings: {
           ...{ unit, length_unit: "cm", guess_kcal: null, plan: own, ...untouched },
         },
@@ -644,7 +647,7 @@ test.describe("in half of a screen", () => {
       }),
     }));
     await restore(page, {
-      ...{ app: "trendline", format: 9, made: date(247), days },
+      ...{ app: "trendline", format: 10, made: date(247), days },
       settings: {
         ...{ unit: "kg", length_unit: "cm", guess_kcal: null, plan: own },
         ...{ ...untouched, goals, macros, height_cm: 171 },
