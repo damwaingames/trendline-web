@@ -1,5 +1,5 @@
 /** Every chart, worked out from what's logged: its numbers, and what to draw. */
-import { isVaried } from "./basis";
+import { asTarget, BOUNDS, isVaried } from "./basis";
 import { addDays, type Day, daysBetween, monthsBefore, showDay } from "./days";
 import { inTitle, labelOf } from "./describe";
 import {
@@ -355,8 +355,12 @@ function targetsOn({ records, model, now }: About, days: Day[]): Targets[] {
 const apart = (value: number, target: Ends) =>
   Math.max(0, value - target[target.length - 1]) - Math.max(0, target[0] - value);
 
-/** How many days were above and below, and by how much on average. */
+/**
+ * How many days were above and below, and by how much on average. Above the least isn't
+ * missing a target, and nor is below the most.
+ */
 function summaryOf(
+  name: Food,
   values: Values,
   targets: Ends[],
   unit: string,
@@ -365,10 +369,10 @@ function summaryOf(
     value === null || !targets[n].length ? [] : [round(apart(value, targets[n]), 0)],
   );
   return [
-    { where: "above", far: all.filter((by) => by > 0) },
-    { where: "below", far: all.filter((by) => by < 0).map((by) => -by) },
+    { where: "above", fine: "least", far: all.filter((by) => by > 0) },
+    { where: "below", fine: "most", far: all.filter((by) => by < 0).map((by) => -by) },
   ]
-    .filter(({ far }) => far.length)
+    .filter(({ fine, far }) => far.length && BOUNDS[name] !== fine)
     .map(({ where, far }) => {
       const by = `${show(mean(far))} ${unit}`;
       return {
@@ -392,8 +396,7 @@ function food(about: About, { days }: Span, name: Food): Chart {
   const targets = targetsOn(about, days).map((target) => target[name] ?? []);
   const logged = values.filter((value) => value !== null);
 
-  const more = name === "fat_g" ? " or more" : "";
-  const inWords = (ends: Ends) => `${showRange([...ends])} ${unit}${more}`;
+  const inWords = (ends: Ends) => asTarget(name, `${showRange([...ends])} ${unit}`);
   const week = records.weeks.findLast(
     (week) => week.start <= now && isPossible(week, now),
   );
@@ -421,7 +424,7 @@ function food(about: About, { days }: Span, name: Food): Chart {
   const hasTarget = targets.some((ends) => ends.length);
   const places = name === "kcal" ? 0 : 1;
   const figure = `${show(mean(logged))} ${unit}`;
-  const summary = summaryOf(values, targets, unit);
+  const summary = summaryOf(name, values, targets, unit);
   const says =
     logged.length === 1
       ? "You logged 1 day."
@@ -472,7 +475,7 @@ function food(about: About, { days }: Span, name: Food): Chart {
                 says: (n: number) =>
                   targets[n].length ? `Target ${inWords(targets[n])}` : "",
                 cell: (n: number) =>
-                  showRange([...targets[n]]) + (targets[n].length ? more : ""),
+                  targets[n].length ? asTarget(name, showRange([...targets[n]])) : "",
               },
             ]
           : []),

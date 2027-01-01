@@ -55,7 +55,7 @@ async function open(page: Page, day: number, changes: object = {}) {
   await page.clock.setFixedTime(on(day));
   await restore(page, {
     app: "trendline",
-    format: 9,
+    format: 10,
     made: date(day),
     settings,
     days: losing(day),

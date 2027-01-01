@@ -1,16 +1,10 @@
 <script lang="ts">
-import {
-  type Basis,
-  dayGiven,
-  endsWithoutCarbs,
-  isVaried,
-  macroRows,
-  wantedFor,
-} from "./basis";
+import { type Basis, dayGiven, macroRows, wantedFor, whyNoCarbs } from "./basis";
 import { type Day, showDay } from "./days";
 import Figures from "./Figures.svelte";
+import { LEAST_DAYS } from "./fibre";
 import { type Model, type TrendDay, tdeeOf, tdeeOn } from "./model";
-import { showKcal, showNumber, showWeights } from "./numbers";
+import { showKcal, showNumber, showRange, showWeights } from "./numbers";
 import type { Lean, Settings, Week } from "./records";
 
 type Props = {
@@ -32,8 +26,7 @@ const given = $derived(dayGiven(week, trend));
 const tdee = $derived(given && tdeeOn(given));
 const weighed = $derived(week.now?.date ?? given?.date);
 const rows = $derived(macroRows(model, week));
-const without = $derived(endsWithoutCarbs(model, week));
-const who = $derived(isVaried(week) ? "On some days, protein" : "Protein");
+const why = $derived(whyNoCarbs(model, week));
 
 function about(kg: number, { low_kg, high_kg }: Lean): string {
   const [middle, ends] = [
@@ -49,17 +42,28 @@ function reading({ method, device, day }: Lean): string {
     ? `the average from ${name} over the 7 days to ${showDay(day, now)}`
     : `from ${name} on ${showDay(day, now)}, and how your weight has changed since`;
 }
+
+/** What's left for carbs, and how much fibre that allows for. */
+function aboutCarbs({ macros, fibre_g: least }: Week): string {
+  const rule = macros?.carbs;
+  const left = "Carbs are the calories left, so more fat means fewer carbs.";
+  if (!rule) return left;
+  if (rule.style === "US") return `${left} They include fibre.`;
+  const { fibre_g } = rule;
+  if (fibre_g === null) {
+    return `${left} They allow for 1 g of fibre with every 10 g of carbs, which is roughly usual in the UK. Once you've logged fibre on ${LEAST_DAYS} days, new targets allow for your average.`;
+  }
+  const why = fibre_g === least ? "the least you'd set" : "the average you'd logged";
+  return `${left} They allow for ${showRange([fibre_g])} g of fibre a day, ${why}.`;
+}
 </script>
 
 <div>
   {#if rows.length}
     <Figures {rows} />
   {/if}
-  {#if without}
-    <p>
-      {without === 1 ? "At the top of your protein range, protein" : who}
-      and fat alone use up these calories.
-    </p>
+  {#if why}
+    <p>{why}</p>
   {/if}
   <details>
     <summary>
@@ -81,7 +85,7 @@ function reading({ method, device, day }: Lean): string {
       {#if lean}
         <p>
           Protein and fat are for everything in you that isn't fat, which is
-          {about(kg, lean)}. That's {reading(lean)}. Carbs are the calories left.
+          {about(kg, lean)}. That's {reading(lean)}.
         </p>
         {#if trend[0] && lean.day < trend[0].date}
           <p>
@@ -92,9 +96,10 @@ function reading({ method, device, day }: Lean): string {
       {:else}
         <p>
           Protein and fat are for your goal weight, {showWeights([kg], unit)}, until
-          there's body fat to go by. Carbs are the calories left.
+          there's body fat to go by.
         </p>
       {/if}
+      <p>{aboutCarbs(week)}</p>
     {:else if !basis.lean && !basis.goals.length}
       <p>
         For protein, fat and carbs, log {wantedFor(settings)}, or add

@@ -1,4 +1,5 @@
 <script lang="ts">
+import Choices from "./Choices.svelte";
 import type { ExtraBox, ExtraProblems, TypedExtras } from "./extras";
 import Field from "./Field.svelte";
 import type { Units } from "./records";
@@ -45,8 +46,8 @@ const isOpen = wide.current;
   <p>
     Protein, fat and carbs show with your weekly target once there's body fat or a goal
     weight or BMI to work them out from. The app uses your latest DEXA or estimate, then
-    your scale's last 7 days, then your goal weight or BMI. A week you've accepted keeps
-    the ones it has.
+    your scale's last 7 days, then your goal weight or BMI. Carbs are the calories left,
+    after allowing for fibre. A week you've accepted keeps the ones it has.
   </p>
   <fieldset class="group" aria-describedby="{id}-protein">
     <legend>Protein</legend>
@@ -67,10 +68,18 @@ const isOpen = wide.current;
   )}
   {@render field(
     "fibre",
-    "Fibre",
+    "Least fibre",
     "g",
-    "Grams a day to aim for. Leave it blank for no target.",
+    "Grams a day. Leave it blank for no target.",
   )}
+  <Choices
+    label="How your food labels or app count carbs"
+    options={[
+      { value: "UK/EU", label: "UK and EU", note: "Fibre is separate from carbs." },
+      { value: "US", label: "US", note: "Carbs include fibre." },
+    ]}
+    bind:value={typed.carb_style}
+  />
   <fieldset class="group" aria-describedby="{id}-share">
     <legend>Share that isn't fat</legend>
     <p class="hint whole" id="{id}-share">

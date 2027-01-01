@@ -92,6 +92,12 @@ const dayIn = (day: string, now: string) =>
 const range = (ends: (number | string)[]) =>
   [...new Set(ends.map((end) => shown(Number(end))))].join(" to ");
 
+/** Carbs are the most they can have. Fat and fibre are the least. */
+function bound(name: string, amount: string) {
+  if (name === "carbs_g") return `at most ${amount}`;
+  return /^(fat|fibre)_g$/.test(name) ? `${amount} or more` : amount;
+}
+
 /** Each day that has a value. */
 function byDay<Value>(values: Values<Value> | undefined, last: string) {
   const all = Array.isArray(values)
@@ -159,8 +165,7 @@ function rowsFor(person: Person, name: string): Map<string, string[]> {
       const eaten = value === undefined ? "" : shown(value, 0, name === "kcal" ? 0 : 1);
       if (!targets.size) return [eaten];
       const target = targets.get(day);
-      const least = target && name === "fat_g" ? " or more" : "";
-      return [eaten, target ? range(target) + least : ""];
+      return [eaten, target ? bound(name, range(target)) : ""];
     }
     return [shown(points.get(day) ?? 0, places)];
   };
@@ -225,13 +230,15 @@ function wordsFor(person: Person, name: string, time: string): string[] {
     if (target) {
       const [, , low, high = low] = target;
       const unit = name === "kcal" ? "kcal" : "g";
-      const least = name === "fat_g" ? " or more" : "";
-      all.push(`Your target now is ${range([low, high])} ${unit}${least} a day`);
+      const ends = bound(name, `${range([low, high])} ${unit}`);
+      all.push(`Your target now is ${ends} a day`);
     }
     if (note === "no target yet") all.push("target");
     for (const [, by, unit, way, days] of (summary ?? "").matchAll(
       /(\d+) (k?cal|g) (over|under) on (\d+) days?/g,
     )) {
+      // Fewer carbs than the most isn't missing a target, and nor is more than the least.
+      if (bound(name, "") === (way === "over" ? " or more" : "at most ")) continue;
       const where = way === "over" ? "above" : "below";
       all.push(
         days === "1"
@@ -394,6 +401,10 @@ for (const person of people) {
         for (const words of wordsFor(person, name, time)) {
           expect(text, where).toContain(words);
         }
+        if (name === "carbs_g") expect(text, where).not.toContain("below the target");
+        if (/^(fat|fibre)_g$/.test(name)) {
+          expect(text, where).not.toContain("above the target");
+        }
         const { needs } =
           person.charts[name].times[time] ?? person.charts[name].everything;
         // Without a graph, the terminal app has no targets to show either.
@@ -410,7 +421,7 @@ for (const person of people) {
           expect(slider, where).toContain(`${day}. `);
           for (const cell of cells) {
             expect(slider, where).toContain(
-              cell.replace(/ (\(left out\)|or more)$/, ""),
+              cell.replace(/^at most | (\(left out\)|or more)$/g, ""),
             );
           }
         } else expect(slider, where).toBeNull();
@@ -449,7 +460,7 @@ test("shows a care team's diet without any of our targets, breaks or rates", asy
   // They'd accepted a target and planned a break before it.
   await restore(page, {
     app: "trendline",
-    format: 8,
+    format: 10,
     made: date(0),
     settings: {
       unit: "kg",
@@ -467,6 +478,7 @@ test("shows a care team's diet without any of our targets, breaks or rates", asy
       changed: [],
       breaks: [{ first: date(16), last: date(18) }],
       turned_down: null,
+      not_breaks: [],
     },
     renamed_scales: [],
     home: ["kcal", "fibre_g", "rate"],

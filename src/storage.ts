@@ -30,7 +30,7 @@ import {
 } from "./scales";
 
 const NAME = "trendline";
-const VERSION = 9;
+const VERSION = 10;
 // These are all kept in the settings store. The last three are about this browser, so they
 // aren't in backups.
 const SETTINGS = "settings";
@@ -59,13 +59,15 @@ function upgrade(database: IDBDatabase, saved: IDBTransaction, from: number) {
   // Before 6, there were no day types, before 7 no scale had been renamed, and before 8
   // nobody could choose what's on the main screen, so there's nothing to add for those.
   // Before 4, measurements were only shown in cm. Before 5, there were no macros or goals,
-  // and before 7 there were no sizes. This only adds the ones that aren't there.
-  if (from < 7) {
+  // before 7 there were no sizes, and before 10 they couldn't say how their food labels
+  // count carbs. This only adds the ones that aren't there.
+  if (from < 10) {
     const store = saved.objectStore("settings");
     const old: IDBRequest<Partial<Settings> | undefined> = store.get(SETTINGS);
     old.onsuccess = () => {
       if (!old.result) return;
-      store.put({ length_unit: "cm", ...UNTOUCHED, ...old.result }, SETTINGS);
+      const macros = { ...UNTOUCHED.macros, ...old.result.macros };
+      store.put({ length_unit: "cm", ...UNTOUCHED, ...old.result, macros }, SETTINGS);
     };
   }
   // Before 9, it never asked whether they'd had a break, so nobody had said no.

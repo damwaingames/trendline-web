@@ -23,6 +23,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from macros import without_fibre
 from people import KCAL_PER_KG, PHASES, START, Person, profile, written
 from trendline.entries import BodyFat, Food, WeighIn
 from trendline.planning import remove_type, set_break, set_type
@@ -47,8 +48,8 @@ from trendline.week import (
 FILE = Path(__file__).parent.parent / "tests" / "plan.json"
 ABOUT = (
     "Made-up people, and what trendline 0.5.1 shows them as they use day types, breaks "
-    "and past weeks. Nobody real is in here. scripts/plan.py writes this, so don't edit "
-    "it."
+    "and past weeks, if it takes fibre off their carbs. Nobody real is in here. "
+    "scripts/plan.py writes this, so don't edit it."
 )
 
 Action = dict[str, Any]
@@ -123,6 +124,8 @@ class Planner:
     # Days they don't log.
     unfed: tuple[int, ...] = ()
     unweighed: tuple[int, ...] = ()
+    # The least they log of it in a day.
+    fibre: float | None = None
 
 
 PLANNERS = [
@@ -341,6 +344,18 @@ PLANNERS = [
             35: [accept()],
         },
     ),
+    Planner(
+        "logs fibre, and eats more on training days",
+        ("lose", 0.5, 1500),
+        {
+            28: [day_type("Boxing", 450, "mon", "thu"), accept()],
+            30: [change(32, "Boxing"), accept()],
+            35: [accept()],
+            38: [past(30)],
+        },
+        goal_kg=70,
+        fibre=41,
+    ),
 ]
 
 
@@ -348,16 +363,20 @@ def grams(found: ThisWeek, week: Week) -> dict[str, Any] | None:
     per_kg = macro_weight(*weight_basis(found, week))
     if not per_kg:
         return None
+
+    def carbs(kcal: float) -> list[float]:
+        return without_fibre(macros(found.profile, kcal, per_kg).carbs, found, week)
+
     whole = macros(found.profile, week.kcal, per_kg)
-    each = [macros(found.profile, day.kcal, per_kg).carbs for day in week.ahead]
+    each = [carbs(day.kcal) for day in week.ahead]
     return {
         "protein": span(*whole.protein),
         "fat": f"{whole.fat:.0f}",
         # One number for the week, or one for each day that's left.
-        "carbs": [span(*carbs) for carbs in each]
+        "carbs": [span(*ends) for ends in each]
         if week.varies
-        else span(*whole.carbs),
-        "without_carbs": any(0 in carbs for carbs in each),
+        else span(*carbs(week.kcal)),
+        "without_carbs": any(0 in ends for ends in each),
     }
 
 
@@ -501,8 +520,10 @@ def live(person: Planner, seed: int, folder: Path) -> list[dict[str, Any]]:
                 store.save(BodyFat(date=today, **fat))
                 log(number, body_fat=[fat])
             if ate is not None and number - 1 not in person.unfed:
-                store.save(Food(date=today - dt.timedelta(days=1), kcal=ate))
-                log(number - 1, kcal=ate)
+                fibre = {"fibre_g": person.fibre + number % 6} if person.fibre else {}
+                day = today - dt.timedelta(days=1)
+                store.save(Food(date=day, kcal=ate, **fibre))
+                log(number - 1, kcal=ate, **fibre)
 
             if number in person.visits:
                 visit = {"day": number, "days": list(logged.values())}

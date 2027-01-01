@@ -20,7 +20,10 @@ import {
   AMOUNTS,
   type Amount,
   type BodyFat,
+  CARB_STYLES,
   type Calendar,
+  type CarbRule,
+  type CarbStyle,
   type Chosen,
   type DayType,
   GARMENTS,
@@ -59,8 +62,10 @@ import {
  * renamed.
  * In 8, there's what they've chosen for the main screen.
  * In 9, there are the times they've said weren't breaks.
+ * In 10, settings have how their food labels count carbs, and a week's macros can have what
+ * was taken off carbs for fibre.
  */
-const FORMAT = 9;
+const FORMAT = 10;
 /** The most trendline-core takes for a target. */
 const MOST_TARGET = 1_000_000_000;
 
@@ -204,13 +209,23 @@ const share = (value: unknown, what: string) =>
     "It has to be above 0% and under 100%.",
   );
 
+function readCarbStyle(value: unknown, what: string): CarbStyle {
+  const style = CARB_STYLES.find((style) => style === value);
+  if (!style)
+    throw new Problem(`${what} have a way to count carbs this app doesn't know.`);
+  return style;
+}
+
 /** Goals, and what macros are worked out with. Nobody could change these before 5. */
 function readExtras(
   { height_cm, goals, macros }: Fields,
   what: string,
+  format: number,
 ): Pick<Settings, "height_cm" | "goals" | "macros"> {
   const goal = fields(goals, `${what}: goals`, ["weight_kg", "bmi", "body_fat"]);
-  const macro = fields(macros, `${what}: macros`, Object.keys(UNTOUCHED.macros));
+  const names = ["protein", "fat_floor", "fibre_g", "lean_loss", "use_scale"];
+  if (format >= 10) names.push("carb_style");
+  const macro = fields(macros, `${what}: macros`, names);
   if (typeof macro.use_scale !== "boolean") {
     throw new Problem(`${what}: whether to use the scale can't be read.`);
   }
@@ -236,6 +251,10 @@ function readExtras(
       protein: span(macro.protein, `${what}: protein`, above),
       fat_floor: orMore(macro.fat_floor, `${what}: the least fat`),
       fibre_g: orNull(macro.fibre_g, (grams) => above(grams, `${what}: fibre`)),
+      carb_style:
+        format < 10
+          ? UNTOUCHED.macros.carb_style
+          : readCarbStyle(macro.carb_style, `${what}: macros`),
       lean_loss: span(macro.lean_loss, `${what}: the share that isn't fat`, share),
       use_scale: macro.use_scale,
     },
@@ -272,7 +291,7 @@ function readSettings(value: unknown, format: number): Settings {
     guess_kcal === null ? null : kcal(guess_kcal, `${what}: what you burn a day`, 1);
   const common = { unit, length_unit, guess_kcal: guess } as const;
   const extras = {
-    ...(format < 5 ? UNTOUCHED : readExtras(found, what)),
+    ...(format < 5 ? UNTOUCHED : readExtras(found, what, format)),
     sizes: format < 7 ? UNTOUCHED.sizes : readSizes(found.sizes, `${what}: sizes`),
   };
   if (isObject(plan) && plan.kind === "supervised") {
@@ -373,15 +392,28 @@ function readLean(value: unknown, what: string): Lean {
   };
 }
 
-function readMacros(value: unknown, week: string): Macros {
+function readCarbRule(value: unknown, what: string): CarbRule {
+  const found = fields(value, what, ["style", "fibre_g"]);
+  return {
+    style: readCarbStyle(found.style, what),
+    fibre_g: orNull(found.fibre_g, (grams) => orMore(grams, `${what}: fibre`)),
+  };
+}
+
+function readMacros(value: unknown, week: string, format: number): Macros {
   const what = `${week}: macros`;
-  const found = fields(value, what, ["kg", "protein", "fat_floor", "lean"]);
+  const names = ["kg", "protein", "fat_floor", "lean"];
+  const found = fields(value, what, names, format < 10 ? [] : ["carbs"]);
+  const carbs = Object.hasOwn(found, "carbs") && {
+    carbs: readCarbRule(found.carbs, what),
+  };
   return {
     // Fat-free mass is only an estimate, so it can come out as anything.
     kg: finite(found.kg, what),
     protein: span(found.protein, what, above),
     fat_floor: orMore(found.fat_floor, what),
     lean: orNull(found.lean, (lean) => readLean(lean, what)),
+    ...carbs,
   };
 }
 
@@ -447,7 +479,9 @@ function readWeek(value: unknown, position: string, format: number): Week {
     change_kg: finite(found.change_kg, `${what}: the change expected`),
   };
   if (Object.hasOwn(found, "now")) week.now = readNow(found.now, what);
-  if (Object.hasOwn(found, "macros")) week.macros = readMacros(found.macros, what);
+  if (Object.hasOwn(found, "macros")) {
+    week.macros = readMacros(found.macros, what, format);
+  }
   if (Object.hasOwn(found, "fibre_g")) {
     week.fibre_g = above(found.fibre_g, `${what}: fibre`);
   }

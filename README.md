@@ -52,6 +52,8 @@ uv run --locked --script scripts/people.py
 
 `tests/plan.json` has made-up people who use day types, breaks and past weeks, and what the terminal app shows them after each change. `scripts/plan.py` writes it, in the same way.
 
+Version 0.5.1 takes nothing off carbs for fibre, so `scripts/macros.py` and `scripts/plan.py` do that themselves. The weeks in `tests/charts.json` are like ones accepted before 1.2.0, with nothing taken off.
+
 `tests/charts.json` has every chart that the terminal app draws for made-up people, over each length of time, and what its Home screen says about their rate, breaks and missing days. `scripts/charts.py` writes it, in the same way.
 
 `tests/body.json` has what the terminal app's Body screen shows made-up people, and the clothing size for lengths on, just under and just over every edge of its charts. `scripts/body.py` writes it, in the same way.
@@ -129,9 +131,18 @@ A weekly target comes with grams of protein, fat and carbs once there's somethin
 2. The average from the scale used most recently, over 7 days.
 3. The goal weight, or the goal BMI if there's no goal weight.
 
-Protein and fat are per kg of fat-free mass, or of the goal weight. Carbs are the calories left. Each has a starting value in settings, the same as the terminal app's: 1.8 g of protein, at least 0.6 g of fat, and 15 to 25% of any weight lost or gained not being fat. A fibre target only shows if someone sets one.
+Protein and fat are per kg of fat-free mass, or of the goal weight. Carbs are the calories left. Each has a starting value in settings, the same as the terminal app's: 1.8 g of protein, at least 0.6 g of fat, and 15 to 25% of any weight lost or gained not being fat. A fibre target only shows if someone sets one. Fat and fibre show as the least to have, such as "42 g or more". Carbs show as the most, such as "at most 250 g", as anyone who eats more fat than the least has fewer calories left for them.
 
-An accepted week keeps the macros it was accepted with, whatever is set or logged afterwards. If those would now be different, the main screen shows the new ones under the week's target with a button to use them. The calories stay the same. It doesn't offer new ones when only the scale's average has moved or a different scale was used, as that can happen most days. Weeks accepted before 0.9.0 have none until someone presses the button.
+On UK and EU food labels, fibre is separate from carbs and has about 2 kcal a gram. Carbs have 4, so the app takes half a gram off carbs for each gram of fibre:
+
+- Once someone has logged fibre on 7 days, it uses the average of the latest 28 days that have it. If that's below the least fibre in their settings, it uses the setting. A day logged as 0 g counts, and a day with none logged doesn't.
+- Before that, it allows for 1 g of fibre with every 10 g of carbs, which is roughly what people in the UK eat. The setting makes no difference to carbs yet.
+
+Only days before the one the target was given on count. The same fibre comes off every day of the week, and carbs never go below 0. If that leaves none, the main screen says what used up the calories.
+
+US labels count fibre as part of carbs, and someone in the UK can use a food app that does too. Settings asks how someone's labels or app do it, and starts on "UK and EU". With "US", nothing comes off. The app never works this out from a country, a language or what's been logged.
+
+An accepted week keeps the macros it was accepted with, whatever is set or logged afterwards. If those would now be different, the main screen shows the new ones under the week's target with a button to use them. The calories stay the same. It doesn't offer new ones when only the scale's average has moved or a different scale was used, as that can happen most days, or when only the average fibre has. Weeks accepted before 0.9.0 have no macros until someone presses the button. Ones accepted before 1.2.0 keep the carbs they had, with nothing off for fibre, and the main screen offers new ones for the current week in the same way.
 
 "Based on your TDEE", under the target, opens to show the TDEE that the target came from, its likely range and the last weigh-in it used. If something from before then has changed since, or their first guess has stopped being used, it leaves out the range, as that would be different now. With no macros, it says what to log or set to get them.
 
@@ -141,16 +152,16 @@ People on a medically supervised diet see no macros or goals. Any they had set a
 
 The numbers match the terminal app's, with these differences:
 
-- The terminal app works out macros again each time it's opened, so they can change during a week.
+- The terminal app works out macros again each time it's opened, so they can change during a week. That includes carbs, if someone logs fibre for a day before the week's target. Updating it to 1.2.0 also changes the carbs for past weeks.
 - In the terminal app, people choose which scale to use. This one goes by the latest reading.
 
-`src/basis.ts` works out what macros and goals are based on. `src/extras.ts` reads the boxes in settings, and `src/ExtraFields.svelte` shows them. `src/MacroList.svelte` and `src/Goals.svelte` are on the main screen.
+`src/basis.ts` works out what macros and goals are based on, and `src/fibre.ts` has the rule for fibre. `src/extras.ts` reads the boxes in settings, and `src/ExtraFields.svelte` shows them. `src/MacroList.svelte` and `src/Goals.svelte` are on the main screen.
 
 ## Day types and breaks
 
 This page is linked from settings, and from the main screen once someone has a day type or a break. People with neither see nothing about them on the main screen, apart from a suggested break when one is due.
 
-A day type is a name and some extra calories, such as 300 more on training days. People choose which weekdays it's usually on, and can change any single date. The week still averages the same, so the other days get less. A new target never puts a day below the calorie floor. Protein and fat are the same every day, and only carbs change with the calories.
+A day type is a name and some extra calories, such as 300 more on training days. People choose which weekdays it's usually on, and can change any single date. The week still averages the same, so the other days get less. A new target never puts a day below the calorie floor. Protein, fat and the fibre allowed for are the same every day, and only carbs change with the calories. The exception is until fibre is logged on 7 days, when it's a share of each day's carbs.
 
 A break is time at someone's TDEE, at the calories that should keep their weight about the same. It can be planned, or added after it's happened. If one starts or ends partway through a week, the main screen has a new target to accept that day. After 12 weeks of losing weight without a break, the main screen suggests having one before week 16. From then on, it suggests having one now. "No break for now" hides that until they've had a break and are due another.
 
@@ -245,7 +256,7 @@ The main screen starts with one number and one graph, the trend weight. "Choose 
 
 Buttons move each one up or down, or remove it. The first is at the top with a large number, and the rest go below the week's target. At least one has to stay.
 
-Food charts say how many days were above and below the target, and by how much on average. People on a medically supervised diet see no targets or breaks on any chart.
+Food charts say how many days were above and below the target, and by how much on average. For carbs they only count days above, and for fat and fibre only days below, as the other side isn't missing the target. People on a medically supervised diet see no targets or breaks on any chart.
 
 The numbers match the terminal app's, with these differences:
 
@@ -359,7 +370,7 @@ The numbers match `trendline targets --from` in the terminal app, run in order, 
 
 A backup is a JSON file with the settings, every logged day, every accepted weekly target, the day types and breaks, the times they've said weren't breaks, the scales that have been renamed, and what's on the main screen. Weights are in kg, measurements in cm and food in g, all with every decimal. It isn't encrypted.
 
-`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` to `tests/backup-9.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements. In format 4, the settings have a unit for measurements. In format 5, they also have goals and what macros are worked out with, and an accepted week can have its macros. In format 6, there are also day types, changed dates and breaks, and an accepted week can have the type of each day. In format 7, the settings also have a size system for each garment, and there's a list of renamed scales. In format 8, there's also what's on the main screen, in order. In format 9, there are also the times they've said weren't breaks.
+`src/backup.ts` makes and checks them. To change what's in one, add 1 to `FORMAT` and keep reading the older formats. `tests/backup-1.json` to `tests/backup-10.json` are files in each format so far, and every later version has to be able to restore them. In format 2, a day can have part of a calorie. In format 3, it can also have macros, fibre, body fat and measurements. In format 4, the settings have a unit for measurements. In format 5, they also have goals and what macros are worked out with, and an accepted week can have its macros. In format 6, there are also day types, changed dates and breaks, and an accepted week can have the type of each day. In format 7, the settings also have a size system for each garment, and there's a list of renamed scales. In format 8, there's also what's on the main screen, in order. In format 9, there are also the times they've said weren't breaks. In format 10, the settings also have how someone's food labels count carbs, and an accepted week's macros can have that and the fibre that came off its carbs.
 
 ## The feedback file
 

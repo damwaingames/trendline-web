@@ -269,9 +269,16 @@ async function pressAccept(seen: Week, what: Offered) {
   {#if update}
     <section class="question" aria-labelledby="{id}-update">
       <p id="{id}-update">
-        {accepted?.macros || accepted?.fibre_g
-          ? "With what you've set or logged since, these would be:"
-          : "You can have these with this week's target too:"}
+        {#if !accepted?.macros && !accepted?.fibre_g}
+          You can have these with this week's target too:
+        {:else if accepted.macros &&
+          !accepted.macros.carbs &&
+          update.macros?.carbs?.style === "UK/EU"}
+          Carbs now allow for fibre. With that, and what you've set or logged since,
+          these would be:
+        {:else}
+          With what you've set or logged since, these would be:
+        {/if}
       </p>
       {@render macros(update)}
       <button type="button" class="quiet" onclick={() => pressAccept(update, "update")}>

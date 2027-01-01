@@ -16,8 +16,10 @@ more or change their settings.
 import datetime as dt
 import json
 import random
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from statistics import fmean
 from tempfile import TemporaryDirectory
 from typing import Any
 
@@ -32,10 +34,28 @@ from trendline.week import ThisWeek, this_week, weight_basis
 
 FILE = Path(__file__).parent.parent / "tests" / "macros.json"
 ABOUT = (
-    "The macros and goals trendline 0.5.1 shows made-up people. Nobody real is in here. "
+    "The macros and goals trendline 0.5.1 shows made-up people, if it takes fibre off "
+    "their carbs. Nobody real is in here. "
     "scripts/macros.py writes this, so don't edit it."
 )
 HISTORY = 28
+
+
+def without_fibre(
+    carbs: Iterable[float], found: ThisWeek, week: Week, style: str = "UK/EU"
+) -> list[float]:
+    """What's left of a week's carbs, which 0.5.1 doesn't work out."""
+    if style == "US":
+        return [*carbs]
+    logged = [
+        food.fibre_g
+        for food in found.records.food
+        if food.fibre_g is not None and food.date < week.since
+    ]
+    if len(logged) < 7:
+        return [grams / 1.05 for grams in carbs]
+    fibre = max(fmean(logged[-28:]), found.profile.fibre or 0)
+    return [max(0, grams - fibre / 2) for grams in carbs]
 
 
 @dataclass
@@ -50,6 +70,8 @@ class Visit:
     weighs: bool = True
     # Whether they accept a new target, or use new macros for a week they've accepted.
     accepts: bool = True
+    # How their food labels count carbs, if that changes.
+    carb_style: str | None = None
 
 
 @dataclass
@@ -62,6 +84,8 @@ class Person:
     # The goal, rate and floor.
     aim: tuple[str, float | None, int] = ("lose", 0.5, 1500)
     unit: str = "kg"
+    # What they log of it, by day.
+    fibre: dict[int, float] = field(default_factory=dict)
 
 
 def later(*visits: Visit) -> list[Visit]:
@@ -277,6 +301,63 @@ PEOPLE = [
         ],
         loses=0.15,
     ),
+    Person(
+        "has logged fibre on 6 days, and more once the week has started",
+        later(Visit(28, {"goal_weight_kg": 70, "fibre": 60})),
+        fibre=dict.fromkeys([3, 9, 20, 21, 26, 27, 28, 29, 30], 44),
+    ),
+    Person(
+        "has logged fibre on 7 days, one of them 0, with gaps between them",
+        [
+            Visit(28, {"goal_weight_kg": 70}),
+            # By now they've logged more, but not before this week's targets.
+            Visit(31, {"protein": (2, 2)}),
+            Visit(35),
+            Visit(36),
+        ],
+        fibre={2: 38, 8: 0, 9: 51.5, 15: 44, 22: 61, 23: 47, 27: 33, 28: 400, 30: 0},
+    ),
+    Person(
+        "has logged fibre on more than 28 days",
+        later(Visit(28, {"goal_weight_kg": 70})),
+        # The first ones are too long ago to count.
+        fibre={day: 190 if day < 0 else 24 + day % 7 for day in range(-9, 36)},
+    ),
+    Person(
+        "eats less fibre than their least, then lowers it",
+        [
+            Visit(28, {"goal_weight_kg": 70, "fibre": 38}),
+            Visit(30, {"fibre": 12}),
+            Visit(35),
+        ],
+        fibre={day: 17 + day % 3 for day in range(5, 36)},
+    ),
+    Person(
+        "has labels that count fibre as carbs, then ones that don't",
+        [
+            Visit(28, {"goal_weight_kg": 70, "fibre": 30}, carb_style="US"),
+            Visit(31, carb_style="UK/EU"),
+            Visit(35),
+            Visit(37, carb_style="US"),
+        ],
+        fibre={day: 40 + day % 5 for day in range(36)},
+    ),
+    Person(
+        "has too few calories for fibre at the top of their protein range",
+        later(Visit(28, {"goal_weight_kg": 90, "protein": (1.6, 1.75)})),
+        fibre={day: 58 + day % 4 for day in range(36)},
+        kg=101,
+        eats=1480,
+        aim=("lose", 1, 1200),
+    ),
+    Person(
+        "has too few calories for any carbs with their fibre",
+        later(Visit(28, {"goal_weight_kg": 90, "fibre": 90})),
+        fibre={day: 130 + day % 4 for day in range(36)},
+        kg=101,
+        eats=1300,
+        aim=("lose", 1, 1200),
+    ),
 ]
 
 
@@ -284,7 +365,7 @@ def day_of(number: int) -> dt.date:
     return START + dt.timedelta(days=number)
 
 
-def seen(found: ThisWeek, week: Week) -> dict[str, Any]:
+def seen(found: ThisWeek, week: Week, style: str) -> dict[str, Any]:
     """Each number as it's written there."""
     lean, aims = weight_basis(found, week)
     unit = KG_PER[found.profile.weight_unit]
@@ -297,11 +378,16 @@ def seen(found: ThisWeek, week: Week) -> dict[str, Any]:
     }
     if per_kg:
         grams = macros(found.profile, week.kcal, per_kg)
+        carbs = without_fibre(grams.carbs, found, week, style)
         shown["macros"] = {
             "protein": span(*grams.protein),
             "fat": f"{grams.fat:.0f}",
-            "carbs": span(*grams.carbs),
-            "without_carbs": [not kcal for kcal in grams.carbs],
+            "carbs": span(*carbs),
+            "without_carbs": [not left for left in carbs],
+            # Whether it's only fibre that takes the last of them, at either end.
+            "fibre_takes_all": any(
+                had and not left for had, left in zip(grams.carbs, carbs, strict=True)
+            ),
         }
         shown["basis"] = {
             "method": lean.reading.method if lean else "goal weight",
@@ -360,7 +446,9 @@ def live(person: Person, seed: int, folder: Path) -> list[dict[str, Any]]:
     def eat(number: int) -> Entry:
         kcal = round(chance.gauss(person.eats, 120))
         logged.setdefault(number, {})["kcal"] = kcal
-        return Food(date=day_of(number), kcal=kcal)
+        fibre = {"fibre_g": person.fibre[number]} if number in person.fibre else {}
+        logged[number] |= fibre
+        return Food(date=day_of(number), kcal=kcal, **fibre)
 
     with Store(folder) as store:
         profile = Profile(
@@ -369,11 +457,16 @@ def live(person: Person, seed: int, folder: Path) -> list[dict[str, Any]]:
             calorie_floor=floor,
             weight_unit=person.unit,
         )
+        for number in sorted(day for day in person.fibre if day < 0):
+            logged[number] = {"fibre_g": person.fibre[number]}
+            store.save(Food(date=day_of(number), fibre_g=person.fibre[number]))
         for number in range(HISTORY):
             store.save(weigh(number), eat(number))
+        style = "UK/EU"
         for visit in person.visits:
             profile = Profile.model_validate(profile.model_dump() | visit.settings)
             store.save_profile(profile)
+            style = visit.carb_style or style
             for number in range(HISTORY, visit.day + 1):
                 day = logged.setdefault(number, {})
                 if "weight_kg" not in day and (visit.weighs or number < visit.day):
@@ -388,10 +481,12 @@ def live(person: Person, seed: int, folder: Path) -> list[dict[str, Any]]:
             found = this_week(store.read(), day_of(visit.day))
             if not (week := found.week):
                 raise ValueError(f"no week for someone who {person.name}")
+            settings = for_web(profile)
+            settings["macros"]["carb_style"] = style
             visits.append(
                 {
                     "day": visit.day,
-                    "settings": for_web(profile),
+                    "settings": settings,
                     "days": written(logged),
                     "is_new": found.offer is not None,
                     "kcal": week.kcal,
@@ -399,7 +494,7 @@ def live(person: Person, seed: int, folder: Path) -> list[dict[str, Any]]:
                         "date": str(week.now.date),
                         "trend_kg": week.now.weight_kg,
                     },
-                    **seen(found, week),
+                    **seen(found, week, style),
                     "accepts": visit.accepts,
                 }
             )
