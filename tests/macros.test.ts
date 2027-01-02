@@ -63,7 +63,7 @@ const showDay = (day: string) =>
 const NEEDS = {
   weight: "",
   bmi: "Needs your height, in settings",
-  "body fat": "Needs a DEXA, an estimate or a scale reading",
+  "body fat": "Needs a DEXA, a recent scale reading or an estimate",
 };
 /** What the card for goals has: each one that's set, even if it can't be worked out. */
 function goalsIn({ settings: { goals }, goals: found, basis }: Visit, unit: string) {
@@ -149,7 +149,7 @@ async function checkBasis(where: Locator, { basis, macros }: Visit, unit: string
 
 const target = (page: Page) => card(page, "This week's target");
 const update = (page: Page) =>
-  page.getByRole("region", { name: /^(With what you've set|You can have these)/ });
+  page.getByRole("region", { name: /these would be:$|^You can have these/ });
 
 for (const { name, unit, plan, visits } of people) {
   test(`matches the terminal app for someone who ${name}`, async ({ page }) => {
@@ -179,6 +179,11 @@ for (const { name, unit, plan, visits } of people) {
       await expect(update(page)).toHaveCount(isNews ? 1 : 0);
       if (isNews) {
         expect(await listed(update(page))).toEqual(rowsFor(visit));
+        // It only says that the source changed if something better than an estimate is used.
+        const isBetter = /^(dexa|scale)$/.test(visit.basis?.method ?? "");
+        await expect(update(page).getByText(/Body fat now comes/)).toHaveCount(
+          kept?.basis?.method === "eye" && isBetter ? 1 : 0,
+        );
         await checkBasis(update(page), visit, unit);
       }
       if (!visit.accepts || !(visit.is_new || isNews)) continue;

@@ -61,7 +61,7 @@ function basedOn(
   const isGuess = hasRange && mostly_guess;
   return [
     `It's from a TDEE of ${kcal(tdee ?? 0)}${range}, as of your weigh-in on ${day(last_weighed)}.${isGuess ? " That was still mostly a guess." : ""}`,
-    "For protein, fat and carbs, log a DEXA, an estimate or a scale reading, or add a goal weight or BMI in settings.",
+    "For protein, fat and carbs, log a DEXA, a recent scale reading or an estimate, or add a goal weight or BMI in settings.",
   ];
 }
 

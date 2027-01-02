@@ -4,6 +4,7 @@ import {
   begin,
   card,
   chooseHome,
+  comeBack,
   date,
   type Entry,
   graph,
@@ -487,6 +488,34 @@ test("shows a care team's diet without any of our targets, breaks or rates", asy
   for (const name of ["Calories", "Fibre", "Rate of change"]) {
     await expect(card(page, name)).not.toContainText(/target|break|aiming/i);
   }
+});
+
+test("shows the newest estimate by eye beside a DEXA's body fat, as it was logged", async ({
+  page,
+}) => {
+  const fat = (method: string, low: number, high = low) => ({
+    body_fat: [{ method, device: "", low, high }],
+  });
+  const readings: Record<number, object> = {
+    4: fat("eye", 45),
+    9: fat("dexa", 30),
+    15: fat("eye", 28, 32),
+  };
+  const days = logged.map((day, n) => ({ ...day, ...readings[n] }));
+  await page.clock.setFixedTime(on(20));
+  // Their device had the wrong date when they logged the last one.
+  const ahead = { date: date(22), weight_kg: null, kcal: null, ...fat("eye", 50) };
+  await begin(page, [...days, ahead]);
+  await chooseHome(page, ["body_fat"]);
+  await page.reload();
+  const chart = card(page, "Body fat");
+  await expect(chart.locator(".figure")).toHaveText("30.0%");
+  const beside = chart.getByText(/^Your estimate by eye/);
+  await expect(beside).toContainText("28 to 32% on Tue 20 January");
+  await comeBack(page, [logged[9]]);
+  await expect(chart.locator(".figure")).toHaveText("30.0%");
+  await expect(chart).toContainText("from your estimate");
+  await expect(beside).toBeHidden();
 });
 
 test("ends on yesterday when the clocks have just gone forward", async ({ page }) => {

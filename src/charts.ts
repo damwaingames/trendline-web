@@ -1,7 +1,7 @@
 /** Every chart, worked out from what's logged: its numbers, and what to draw. */
-import { asTarget, BOUNDS, isVaried } from "./basis";
+import { asTarget, BOUNDS, isVaried, wantedFor } from "./basis";
 import { addDays, type Day, daysBetween, monthsBefore, showDay } from "./days";
-import { inTitle, labelOf } from "./describe";
+import { inTitle, labelOf, METHOD_NAMES } from "./describe";
 import {
   changesIn,
   type Measured,
@@ -9,8 +9,16 @@ import {
   measuredRatios,
   rowFor,
 } from "./measured";
-import { type LeanNow, type Model, type TrendDay, tdeeOn } from "./model";
-import { KG_PER, mean, round, showCount, showNumber, showRange } from "./numbers";
+import { type Model, type TrendDay, tdeeOn } from "./model";
+import {
+  KG_PER,
+  mean,
+  round,
+  showCount,
+  showNumber,
+  showRange,
+  showSpan,
+} from "./numbers";
 import {
   type Amount,
   CHARTS,
@@ -20,6 +28,7 @@ import {
   type Food,
   isPossible,
   type Records,
+  readingsBy,
   type Week,
 } from "./records";
 import { scalesIn } from "./scales";
@@ -484,8 +493,6 @@ function food(about: About, { days }: Span, name: Food): Chart {
   };
 }
 
-const FROM = { dexa: "your DEXA", eye: "your estimate" };
-
 /** Each day's body fat goes by the readings there were by then. */
 function bodyFat({ records, trend, model, now }: About, { days }: Span): Chart {
   const { macros } = records.settings;
@@ -496,10 +503,7 @@ function bodyFat({ records, trend, model, now }: About, { days }: Span): Chart {
   const scale = scalesIn(known, records.renamed_scales)[0] ?? null;
   const lean = model.leanMass(trend, known, macros, scale, latest.date);
   if (!lean) {
-    const which = macros.use_scale
-      ? "a DEXA, an estimate or a recent reading from a scale"
-      : "a DEXA or an estimate";
-    return { ...none, needs: `This needs ${which}.` };
+    return { ...none, needs: `This needs ${wantedFor(records.settings)}.` };
   }
   const share = (kg: number, { trend_kg }: TrendDay) => 100 * (1 - kg / trend_kg);
   const figure = `${show(share(lean.kg, latest), 1)}%`;
@@ -509,8 +513,13 @@ function bodyFat({ records, trend, model, now }: About, { days }: Span): Chart {
   const says =
     lean.method === "scale"
       ? "That's the average from your scale over 7 days."
-      : `It's likely ${ends[0] === ends[1] ? `about ${ends[0]}` : `between ${ends.join("% and ")}`}%, from ${FROM[lean.method]}.`;
+      : `It's likely ${ends[0] === ends[1] ? `about ${ends[0]}` : `between ${ends.join("% and ")}`}%, from your ${METHOD_NAMES[lean.method]}.`;
   const notes = [{ says }];
+  const eye = readingsBy(known, "eye").at(-1);
+  if (eye && lean.method !== "eye") {
+    const day = showDay(eye.day, now);
+    notes.push({ says: `Your estimate by eye: ${showSpan(eye)} on ${day}.` });
+  }
 
   const leanOn =
     lean.method === "scale"
@@ -524,9 +533,10 @@ function bodyFat({ records, trend, model, now }: About, { days }: Span): Chart {
               return logged ? [[date, logged] as const] : [];
             }),
           );
-          return model.leanMass(week, readings, macros, scale, day.date)?.kg ?? null;
+          const on = day.date;
+          return model.leanFrom("scale", week, readings, macros, scale, on)?.kg ?? null;
         }
-      : byReading(model, known, trend, macros);
+      : byReading(model, lean.method, known, trend, macros);
   const all = onEach(trend, days);
   const points = all.map((day) => {
     if (!day) return null;
@@ -563,27 +573,25 @@ function bodyFat({ records, trend, model, now }: About, { days }: Span): Chart {
   };
 }
 
-/** From the last DEXA or estimate by each day, and their weight since. */
+/** From the last DEXA by each day, or the last estimate, and their weight since. */
 function byReading(
   model: Model,
+  method: "dexa" | "eye",
   days: Days,
   trend: readonly TrendDay[],
   macros: Records["settings"]["macros"],
 ) {
-  const readings: Pick<LeanNow, "method" | "day" | "percent">[] = [...days]
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .flatMap(([day, { body_fat = [] }]) => {
-      // A DEXA counts over an estimate from the same day.
-      const best =
-        body_fat.find(({ method }) => method === "dexa") ??
-        body_fat.find(({ method }) => method === "eye");
-      return best ? [{ method: best.method, day, percent: best }] : [];
-    });
+  const readings = readingsBy(days, method);
   return (day: TrendDay): number | null => {
     const reading = readings.findLast((reading) => reading.day <= day.date);
     if (!reading) return null;
     const then = trend[Math.max(0, daysBetween(trend[0].date, reading.day))];
-    return model.leanAt(reading, macros, then.trend_kg, day.trend_kg);
+    return model.leanAt(
+      { ...reading, percent: reading },
+      macros,
+      then.trend_kg,
+      day.trend_kg,
+    );
   };
 }
 

@@ -23,13 +23,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+import trendline.body
+import trendline.stats
 import trendline.week
-from trendline.entries import Food, WeighIn
+from trendline.entries import BodyFat, Food, WeighIn
 from trendline.estimate import Estimate
 from trendline.model import estimates, formula_tdee
 from trendline.profile import Profile
+from trendline.stats import Days, Stat
 from trendline.store import Store
-from trendline.targets import Week
+from trendline.targets import Goal, LeanMass, Week, goals, latest_reading, lean_mass
 from trendline.week import ThisWeek, eats_more_unlogged, this_week
 
 FILE = Path(__file__).parent.parent / "tests" / "people.json"
@@ -53,8 +56,54 @@ def without_old_guess(
     return estimates(weights, calories, None if len(counted) >= 56 else guess)
 
 
-# scripts/plan.py and scripts/charts.py import this file, so it's for them too.
+# The other scripts that need these changes import this file, so they're for them too.
 trendline.week.estimates = without_old_guess
+
+# What 0.5.1 does instead is use the newest DEXA or estimate, then the scale.
+RELIABLE = ("dexa", "scale", "eye")
+chart_body_fat = trendline.stats.body_fat
+
+
+def only(readings: list[BodyFat], method: str) -> list[BodyFat]:
+    return [fat for fat in readings if fat.method == method]
+
+
+def best_lean(
+    profile: Profile,
+    history: list[Estimate],
+    readings: list[BodyFat],
+    *days: dt.date,
+) -> LeanMass | None:
+    """From the most reliable kind there is, with a scale's average up to each day."""
+    for method in RELIABLE:
+        for day in days:
+            if lean := lean_mass(profile, history, only(readings, method), day):
+                return lean
+    return None
+
+
+def best_basis(found: ThisWeek, week: Week) -> tuple[LeanMass | None, list[Goal]]:
+    then = [day for day in found.history if day.date < week.now.date] + [week.now]
+    lean = best_lean(found.profile, then, found.readings, week.since, found.day)
+    return lean, goals(found.profile, lean, week.now.weight_kg)
+
+
+def best_body_fat(
+    profile: Profile, history: list[Estimate], readings: list[BodyFat], days: Days
+) -> Stat:
+    """Only ever draws the kind that's in use now."""
+    if history and (lean := best_lean(profile, history, readings, history[-1].date)):
+        readings = only(readings, lean.reading.method)
+    return chart_body_fat(profile, history, readings, days)
+
+
+def best_reading(readings: list[BodyFat]) -> BodyFat | None:
+    return latest_reading(only(readings, "dexa") or readings)
+
+
+trendline.week.weight_basis = best_basis
+trendline.stats.body_fat = best_body_fat
+trendline.body.latest_reading = best_reading
 
 
 @dataclass

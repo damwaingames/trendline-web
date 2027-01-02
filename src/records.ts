@@ -55,7 +55,7 @@ export interface MacroSettings {
   carb_style: CarbStyle;
   /** The % of any weight lost or gained that's assumed not to be fat. */
   lean_loss: Span;
-  /** Whether their scale's body fat counts when there's no DEXA or estimate. */
+  /** Whether their scale's body fat counts when there's no DEXA. */
   use_scale: boolean;
 }
 
@@ -162,10 +162,11 @@ export type Part = (typeof PARTS)[number];
 export type Side = "left" | "right";
 
 export const METHODS = ["dexa", "eye", "scale"] as const;
+export type Method = (typeof METHODS)[number];
 /** Where a body fat reading came from. A day can have one from each. */
 export interface Source {
   /** "eye" is their own estimate. */
-  method: (typeof METHODS)[number];
+  method: Method;
   /** Which scale, and its mode. It can be empty. */
   device: string;
 }
@@ -187,6 +188,14 @@ export interface Logged
   /** In order of source, so that the same readings are always the same text. */
   body_fat?: readonly BodyFat[];
 }
+
+/** Every reading of one kind, oldest first. */
+export const readingsBy = (days: Days, method: Method) =>
+  [...days]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .flatMap(([day, { body_fat = [] }]) =>
+      body_fat.filter((fat) => fat.method === method).map((fat) => ({ ...fat, day })),
+    );
 
 /** Fat-free mass, and the body fat reading it's from. */
 export interface Lean extends Source {

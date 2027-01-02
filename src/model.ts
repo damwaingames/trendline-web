@@ -37,9 +37,11 @@ import {
   type Logged,
   type MacroSettings,
   type Macros,
+  type Method,
   NO_CALENDAR,
   type Now,
   type OwnPlan,
+  readingsBy,
   type Span,
   type Week,
 } from "./records";
@@ -61,6 +63,8 @@ const METHODS = {
   eye: TL_METHOD_EYE,
   scale: TL_METHOD_SCALE,
 } as const;
+/** Which kind of body fat reading to go by, if there's more than one. */
+const MOST_RELIABLE_FIRST: readonly Method[] = ["dexa", "scale", "eye"];
 export const KCAL_PER_KG = 7700;
 /** TDEE is still mostly a guess if it's less certain than this, in kcal. */
 const MOSTLY_GUESS_SD = 250;
@@ -197,6 +201,56 @@ export async function loadModel() {
       guess: isGuessOver(days) ? Number.NaN : orNaN(guess),
     });
     return { ...found, first: addDays(first, found.offset) };
+  }
+
+  /**
+   * Fat-free mass at the end of the trend, from only one kind of reading. A DEXA or an
+   * estimate is the newest one, and how much their weight has changed since. A scale's is
+   * the average of `scale` over the 7 days up to `on`, if they use its body fat.
+   */
+  function leanFrom(
+    method: Method,
+    trend: readonly Now[],
+    days: Days,
+    { lean_loss, use_scale }: MacroSettings,
+    scale: string | null,
+    on: Day,
+  ): LeanNow | null {
+    const readings = readingsBy(days, method);
+    const found = core.tl_lean_mass({
+      first_day: toNumber(trend[0].date),
+      trend_kg: trend.map(({ trend_kg }) => trend_kg),
+      today: toNumber(on),
+      lean_loss: [lean_loss.low, lean_loss.high],
+      use_scale,
+      // Only whether each one is theirs matters, and a name can be empty.
+      scale: 0,
+      reading_day: readings.map(({ day }) => toNumber(day)),
+      reading_method: readings.map(() => METHODS[method]),
+      reading_scale: readings.map(({ device }) => (device === scale ? 0 : 1)),
+      reading_low: readings.map(({ low }) => low),
+      reading_high: readings.map(({ high }) => high),
+    });
+    if (!found) return null;
+    const used_day = toDay(found.used_day);
+    // A scale's is an average, and another scale can have a reading on its last day.
+    const used = readings.find(({ day, device }) =>
+      method === "scale" ? device === scale : day === used_day,
+    );
+    if (!used) return null;
+    const [low_kg, high_kg] = found.range_kg;
+    const [low, high] = found.used_range;
+    return {
+      method,
+      device: used.device,
+      day: used_day,
+      kg: found.middle_kg,
+      low_kg,
+      high_kg,
+      each_kg: found.lean_kg,
+      each_share: found.lean_share,
+      percent: { low, high },
+    };
   }
 
   /** The target for the week from a day, as it would be given on `today`. */
@@ -399,59 +453,26 @@ export async function loadModel() {
       });
     },
 
+    leanFrom,
+
     /**
-     * Fat-free mass at the end of the trend, from the newest DEXA or estimate and how much
-     * their weight has changed since. Without one, it's from the average of `scale` over
-     * the 7 days up to `on`.
+     * Fat-free mass at the end of the trend, from the most reliable kind of reading there
+     * is. A scale's average is up to the first of `ons` that it has any for.
      */
     leanMass(
       trend: readonly Now[],
       days: Days,
-      { lean_loss, use_scale }: MacroSettings,
+      macros: MacroSettings,
       scale: string | null,
-      on: Day,
+      ...ons: Day[]
     ): LeanNow | null {
-      const readings = [...days]
-        .sort(([a], [b]) => (a < b ? -1 : 1))
-        .flatMap(([date, { body_fat = [] }]) =>
-          body_fat.map((fat) => ({ ...fat, date })),
-        );
-      const found = core.tl_lean_mass({
-        first_day: toNumber(trend[0].date),
-        trend_kg: trend.map(({ trend_kg }) => trend_kg),
-        today: toNumber(on),
-        lean_loss: [lean_loss.low, lean_loss.high],
-        use_scale,
-        // Only whether each one is theirs matters, and a name can be empty.
-        scale: 0,
-        reading_day: readings.map(({ date }) => toNumber(date)),
-        reading_method: readings.map(({ method }) => METHODS[method]),
-        reading_scale: readings.map(({ device }) => (device === scale ? 0 : 1)),
-        reading_low: readings.map(({ low }) => low),
-        reading_high: readings.map(({ high }) => high),
-      });
-      if (!found) return null;
-      const day = toDay(found.used_day);
-      // A scale's is an average, and another scale can have a reading on its last day.
-      const used = readings.find(
-        ({ date, method, device }) =>
-          METHODS[method] === found.used_method &&
-          (method === "scale" ? device === scale : date === day),
-      );
-      if (!used) return null;
-      const [low_kg, high_kg] = found.range_kg;
-      const [low, high] = found.used_range;
-      return {
-        method: used.method,
-        device: used.device,
-        day,
-        kg: found.middle_kg,
-        low_kg,
-        high_kg,
-        each_kg: found.lean_kg,
-        each_share: found.lean_share,
-        percent: { low, high },
-      };
+      for (const method of MOST_RELIABLE_FIRST) {
+        for (const on of ons) {
+          const found = leanFrom(method, trend, days, macros, scale, on);
+          if (found) return found;
+        }
+      }
+      return null;
     },
 
     /** What it was or will be at another weight, in kg, going by a DEXA or an estimate. */

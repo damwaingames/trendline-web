@@ -43,8 +43,9 @@ from trendline.week import ThisWeek, calories_on, per_kg_by_week, this_week
 
 FILE = Path(__file__).parent.parent / "tests" / "charts.json"
 ABOUT = (
-    "Made-up people, and what the charts and Home in trendline 0.5.1 show them. Nobody "
-    "real is in here. scripts/charts.py writes this, so don't edit it."
+    "Made-up people, and what the charts and Home in trendline 0.5.1 show them if it goes "
+    "by a DEXA, then a scale, then an estimate. Nobody real is in here. "
+    "scripts/charts.py writes this, so don't edit it."
 )
 # Home has the first three, and Charts has the rest.
 DAYS = {"1 week": 7, "2 weeks": 14, "4 weeks": 28}
@@ -319,6 +320,33 @@ PEOPLE = [
         )
         # Just inside a week, just outside, and the same for 3 months.
         for ago in (6, 7, 88, 89)
+    ),
+    Person(
+        "has estimates in between using their scale",
+        60,
+        {0: {"scale": "Gym"}},
+        readings=[
+            one(2, "eye", 30),
+            *scale("Gym", 8, 20, 37, 36.4),
+            one(34, "eye", 30),
+            *scale("Gym", 50, 59, 35, 34.8),
+            one(60, "eye", 30),
+        ],
+    ),
+    Person(
+        "has had two DEXAs, and logged the same estimate again and again",
+        100,
+        readings=[
+            *(one(day, "eye", 35) for day in range(0, 100, 14)),
+            one(20, "dexa", 32),
+            one(60, "dexa", 30.5),
+        ],
+    ),
+    Person(
+        "stopped using their scale, and has an estimate that's a range",
+        50,
+        {0: {"scale": "Gym"}},
+        readings=[*scale("Gym", 5, 30, 37, 36), one(10, "eye", 28, 33)],
     ),
 ]
 
