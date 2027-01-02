@@ -63,7 +63,7 @@ const showDay = (day: string) =>
 const NEEDS = {
   weight: "",
   bmi: "Needs your height, in settings",
-  "body fat": "Needs a DEXA, an estimate or a scale reading",
+  "body fat": "Needs a DEXA, a scale reading or an estimate",
 };
 /** What the card for goals has: each one that's set, even if it can't be worked out. */
 function goalsIn({ settings: { goals }, goals: found, basis }: Visit, unit: string) {
@@ -149,7 +149,7 @@ async function checkBasis(where: Locator, { basis, macros }: Visit, unit: string
 
 const target = (page: Page) => card(page, "This week's target");
 const update = (page: Page) =>
-  page.getByRole("region", { name: /^(With what you've set|You can have these)/ });
+  page.getByRole("region", { name: /these would be:$|^You can have these/ });
 
 for (const { name, unit, plan, visits } of people) {
   test(`matches the terminal app for someone who ${name}`, async ({ page }) => {

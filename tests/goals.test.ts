@@ -301,10 +301,14 @@ test("doesn't offer new macros each time someone uses their other scale", async 
     kcal: 2300,
     body_fat: [{ method: "scale", device, low, high: low }],
   });
-  await begin(
-    page,
-    Array.from({ length: 28 }, (_, n) => ({ date: date(n - 28), ...fat("Home", 30) })),
-  );
+  const days = Array.from({ length: 28 }, (_, n) => ({
+    date: date(n - 28),
+    ...fat("Home", 30),
+  }));
+  // The other scale has nothing from before this week, and this still can't be used.
+  const estimate = { method: "eye", device: "", low: 45, high: 45 };
+  days[3].body_fat.unshift(estimate);
+  await begin(page, days);
   await page.getByRole("button", { name: "Accept" }).click();
   await expect(page.getByText(/^Accepted: /)).toBeFocused();
   const target = card(page, "This week's target");

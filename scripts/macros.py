@@ -35,7 +35,8 @@ from trendline.week import ThisWeek, this_week, weight_basis
 FILE = Path(__file__).parent.parent / "tests" / "macros.json"
 ABOUT = (
     "The macros and goals trendline 0.5.1 shows made-up people, if it takes fibre off "
-    "their carbs. Nobody real is in here. "
+    "their carbs, and goes by a DEXA, then a scale, then an estimate. Nobody real is in "
+    "here. "
     "scripts/macros.py writes this, so don't edit it."
 )
 HISTORY = 28
@@ -357,6 +358,36 @@ PEOPLE = [
         kg=101,
         eats=1300,
         aim=("lose", 1, 1200),
+    ),
+    Person(
+        "has an old estimate, and starts with a scale partway through a week",
+        [
+            Visit(28, readings=[(4, "eye", "", 36, 40)]),
+            Visit(30, readings=[(30, "scale", "", 33, 33)]),
+            Visit(32, readings=[(32, "scale", "", 31, 31)]),
+            Visit(35),
+        ],
+    ),
+    Person(
+        "has a newer estimate than their scale, turns the scale off, then has a DEXA",
+        [
+            Visit(
+                28,
+                {"goal_body_fat": (24, 26)},
+                [(25, "scale", "", 35, 35), (27, "eye", "", 28, 31)],
+            ),
+            Visit(30, {"scale_body_fat": False}),
+            Visit(32, readings=[(29, "dexa", "", 33, 33), (32, "eye", "", 28, 31)]),
+            Visit(35),
+        ],
+        loses=0.12,
+    ),
+    Person(
+        "stops using their scale for over a week, and has an estimate",
+        [
+            Visit(28, readings=[(3, "eye", "", 30, 30), (27, "scale", "", 36, 36)]),
+            Visit(35),
+        ],
     ),
 ]
 

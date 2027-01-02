@@ -2,7 +2,7 @@
 import { type Day, daysBetween } from "./days";
 import type { LeanNow, Model, TrendDay } from "./model";
 import { mean, round } from "./numbers";
-import type { Days, MacroSettings } from "./records";
+import { type Days, type MacroSettings, readingsBy } from "./records";
 
 /** A move, or a difference between two, that's smaller than this doesn't count. */
 const ENOUGH = 0.5;
@@ -44,18 +44,9 @@ function judge(scale: number, estimate: number): Verdict {
   return Math.abs(scale) < Math.abs(estimate) ? "less" : "more";
 }
 
-/** Each reading's middle, oldest first. */
-const readingsBy = (days: Days, method: "dexa" | "scale") =>
-  [...days]
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .flatMap(([day, { body_fat = [] }]) =>
-      body_fat
-        .filter((fat) => fat.method === method)
-        .map(({ device, low, high }) => ({ day, device, percent: mean([low, high]) })),
-    );
-
 /**
- * The newest DEXA or estimate, which the app's own estimate follows their weight from.
+ * The newest DEXA, or the newest estimate without one. The app's own estimate follows
+ * their weight from it.
  * It's null without one, or without a weigh-in.
  */
 export function findStart(
@@ -91,9 +82,9 @@ export function compareScales(
     return 100 * (1 - model.leanAt(start, macros, then_kg, kg) / kg);
   };
   const scales = new Map<string, Map<Day, number>>();
-  for (const { device, day, percent } of readingsBy(days, "scale")) {
+  for (const { device, day, low, high } of readingsBy(days, "scale")) {
     const readings = scales.get(device) ?? new Map<Day, number>();
-    scales.set(device, readings.set(day, percent));
+    scales.set(device, readings.set(day, mean([low, high])));
   }
   const scans = new Map(readingsBy(days, "dexa").map((scan) => [scan.day, scan]));
   return [...scales]
@@ -111,10 +102,12 @@ export function compareScales(
         moved: isLong
           ? { scale, estimate: ours, verdict: judge(scale.change, ours.change) }
           : null,
-        dexas: [...scans.values()].flatMap(({ day, percent }) => {
+        dexas: [...scans.values()].flatMap(({ day, low, high }) => {
           const apart = (other: Day) => Math.abs(daysBetween(other, day));
           const near = dates.reduce((a, b) => (apart(b) < apart(a) ? b : a));
-          return apart(near) < 7 ? [{ day, gap: percentOn(near) - percent }] : [];
+          return apart(near) < 7
+            ? [{ day, gap: percentOn(near) - mean([low, high]) }]
+            : [];
         }),
       };
     })

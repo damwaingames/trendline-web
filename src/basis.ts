@@ -1,5 +1,6 @@
 /** What a week's macros and their goals are worked out from, as in the terminal app. */
 import { addDays, type Day } from "./days";
+import { SOURCES } from "./describe";
 import { carbRule } from "./fibre";
 import {
   type GoalWeight,
@@ -38,7 +39,8 @@ const trendFor = (week: Week, trend: readonly TrendDay[]): Now | undefined =>
 
 /**
  * From the trend when a week was given. A scale's average is from then too, or from today
- * if it had no readings yet. `week` is null if there isn't one.
+ * if it had no readings yet. Both come before an estimate, so that using another scale
+ * can't change which kind it's from. `week` is null if there isn't one.
  */
 export function findBasis(
   model: Model,
@@ -51,19 +53,19 @@ export function findBasis(
   const scale = scalesIn(known, renamed_scales)[0] ?? null;
   const now = (week && trendFor(week, trend)) ?? trend[trend.length - 1];
   const until = [...trend.filter(({ date }) => date < now.date), now];
-  const leanOn = (on: Day) => model.leanMass(until, known, macros, scale, on);
-  const lean = leanOn(week?.since ?? today) ?? leanOn(today);
+  const since = week?.since ?? today;
+  const lean = model.leanMass(until, known, macros, scale, since, today);
   return {
     now: { date: now.date, trend_kg: now.trend_kg },
     lean,
     goals: model.goals(goals, height_cm, lean, now.trend_kg),
-    carbs: carbRule(days, week?.since ?? today, macros),
+    carbs: carbRule(days, since, macros),
   };
 }
 
 /** The body fat to log when there's none to work from. */
 export const wantedFor = ({ macros }: Settings) =>
-  macros.use_scale ? "a DEXA, an estimate or a scale reading" : "a DEXA or an estimate";
+  macros.use_scale ? "a DEXA, a scale reading or an estimate" : "a DEXA or an estimate";
 
 /** What to keep with a week. Nothing's there unless they've given something for it. */
 export function macrosFrom(
@@ -222,11 +224,18 @@ export function whyOffered(accepted: Week | null, update: Week): string {
   const { macros, fibre_g } = accepted ?? {};
   if (!macros && !fibre_g) return "You can have these with this week's target too:";
   const since = "what you've set or logged since, these would be:";
+  const reasons: string[] = [];
   // It was accepted before 1.2.0.
-  const isFirst = macros && !macros.carbs && update.macros?.carbs?.style === "UK/EU";
-  return isFirst
-    ? `Carbs now allow for fibre. With that, and ${since}`
-    : `With ${since}`;
+  if (macros && !macros.carbs && update.macros?.carbs?.style === "UK/EU") {
+    reasons.push("Carbs now allow for fibre.");
+  }
+  // Before 1.3.0, a newer estimate came before a DEXA, and any came before a scale.
+  const method = update.macros?.lean?.method;
+  if (macros?.lean?.method === "eye" && method && method !== "eye") {
+    reasons.push(`Body fat now comes from your ${SOURCES[method]}, not your estimate.`);
+  }
+  const start = reasons.length ? "With that, and" : "With";
+  return [...reasons, `${start} ${since}`].join(" ");
 }
 
 const isDeepEqual = (one: unknown, other: unknown) =>

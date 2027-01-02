@@ -24,7 +24,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from macros import for_web, written
-from people import START
+from people import START, best_reading
 from rich.style import Style
 from trendline.body import (
     cells,
@@ -50,14 +50,13 @@ from trendline.sizes import (
 )
 from trendline.stats import read_measured
 from trendline.store import Store
-from trendline.targets import latest_reading
 from trendline.week import read_trend
 
 FILE = Path(__file__).parent.parent / "tests" / "body.json"
 ABOUT = (
-    "Made-up people, and what the Body screen in trendline 0.5.1 shows them, then the "
-    "sizes its charts give. Nobody real is in here. scripts/body.py writes this, so "
-    "don't edit it."
+    "Made-up people, and what the Body screen in trendline 0.5.1 shows them if it goes by "
+    "a DEXA before an estimate, then the sizes its charts give. Nobody real is in here. "
+    "scripts/body.py writes this, so don't edit it."
 )
 # What the web app calls each garment.
 WEB = {
@@ -381,7 +380,7 @@ def scales(store: Store) -> dict[str, Any]:
     profile, readings = records.profile, records.body_fat
     history, _ = read_trend(records)
     said = scale_report(profile, history, readings).splitlines()[1]
-    start = latest_reading(readings)
+    start = best_reading(readings)
     if not history or not start or not scale_names(store):
         return {"says": said, "names": scale_names(store), "each": []}
     each = []

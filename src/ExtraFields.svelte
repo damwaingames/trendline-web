@@ -45,9 +45,10 @@ const isOpen = wide.current;
   <summary>Protein, fat, carbs and fibre</summary>
   <p>
     Protein, fat and carbs show with your weekly target once there's body fat or a goal
-    weight or BMI to work them out from. The app uses your latest DEXA or estimate, then
-    your scale's last 7 days, then your goal weight or BMI. Carbs are the calories left,
-    after allowing for fibre. A week you've accepted keeps the ones it has.
+    weight or BMI to work them out from. The app uses the first of these it finds: your
+    latest DEXA, your scale's last 7 days, your latest estimate, then your goal weight
+    or BMI. Carbs are the calories left, after allowing for fibre. A week you've
+    accepted keeps the ones it has.
   </p>
   <fieldset class="group" aria-describedby="{id}-protein">
     <legend>Protein</legend>
@@ -96,7 +97,8 @@ const isOpen = wide.current;
     <span>Use my scale's body fat</span>
   </label>
   <p class="hint" id="{id}-scale">
-    Only until you log a DEXA or an estimate. It uses the scale you've logged most
-    recently. Home scales can be a long way out.
+    It comes before your own estimates, so turn this off if you trust those more. A DEXA
+    comes before both. It uses the scale you've logged most recently. Home scales can be
+    a long way out.
   </p>
 </details>

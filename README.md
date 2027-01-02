@@ -54,6 +54,8 @@ uv run --locked --script scripts/people.py
 
 Version 0.5.1 takes nothing off carbs for fibre, so `scripts/macros.py` and `scripts/plan.py` do that themselves. The weeks in `tests/charts.json` are like ones accepted before 1.2.0, with nothing taken off.
 
+Version 0.5.1 goes by the newest DEXA or estimate, then the scale. `scripts/people.py` has the order that both apps use now, and the other scripts get it from there.
+
 `tests/charts.json` has every chart that the terminal app draws for made-up people, over each length of time, and what its Home screen says about their rate, breaks and missing days. `scripts/charts.py` writes it, in the same way.
 
 `tests/body.json` has what the terminal app's Body screen shows made-up people, and the clothing size for lengths on, just under and just over every edge of its charts. `scripts/body.py` writes it, in the same way.
@@ -127,9 +129,12 @@ The terminal app stops using its own guess at the same point. It has no wait for
 
 A weekly target comes with grams of protein, fat and carbs once there's something to work them out from. The app uses the first of these it finds:
 
-1. The latest DEXA or estimate. If they're from the same day, it uses the DEXA.
-2. The average from the scale used most recently, over 7 days.
-3. The goal weight, or the goal BMI if there's no goal weight.
+1. The latest DEXA, however old it is.
+2. The average from the scale used most recently, over 7 days. Settings can turn this off, for anyone who trusts their own eye more than their scale.
+3. The latest estimate made by eye.
+4. The goal weight, or the goal BMI if there's no goal weight.
+
+After a DEXA or an estimate, it follows the weight lost or gained since. Estimates by eye come last because they tend to move in steps of about 5 points. Before 1.3.0, the latest DEXA or estimate came first and the scale second.
 
 Protein and fat are per kg of fat-free mass, or of the goal weight. Carbs are the calories left. Each has a starting value in settings, the same as the terminal app's: 1.8 g of protein, at least 0.6 g of fat, and 15 to 25% of any weight lost or gained not being fat. A fibre target only shows if someone sets one. Fat and fibre show as the least to have, such as "42 g or more". Carbs show as the most, such as "at most 250 g", as anyone who eats more fat than the least has fewer calories left for them.
 
@@ -142,7 +147,7 @@ Only days before the one the target was given on count. The same fibre comes off
 
 US labels count fibre as part of carbs, and someone in the UK can use a food app that does too. Settings asks how someone's labels or app do it, and starts on "UK and EU". With "US", nothing comes off. The app never works this out from a country, a language or what's been logged.
 
-An accepted week keeps the macros it was accepted with, whatever is set or logged afterwards. If those would now be different, the main screen shows the new ones under the week's target with a button to use them. The calories stay the same. It doesn't offer new ones when only the scale's average has moved or a different scale was used, as that can happen most days, or when only the average fibre has. Weeks accepted before 0.9.0 have no macros until someone presses the button. Ones accepted before 1.2.0 keep the carbs they had, with nothing off for fibre, and the main screen offers new ones for the current week in the same way.
+An accepted week keeps the macros it was accepted with, whatever is set or logged afterwards. If those would now be different, the main screen shows the new ones under the week's target with a button to use them. The calories stay the same. It doesn't offer new ones when only the scale's average has moved or a different scale was used, as that can happen most days, or when only the average fibre has. If a week was accepted with an estimate and there's now a DEXA or a scale to go by, it says so. Weeks accepted before 0.9.0 have no macros until someone presses the button. Ones accepted before 1.2.0 keep the carbs they had, with nothing off for fibre, and the main screen offers new ones for the current week in the same way.
 
 "Based on your TDEE", under the target, opens to show the TDEE that the target came from, its likely range and the last weigh-in it used. If something from before then has changed since, or their first guess has stopped being used, it leaves out the range, as that would be different now. With no macros, it says what to log or set to get them.
 
@@ -153,9 +158,9 @@ People on a medically supervised diet see no macros or goals. Any they had set a
 The numbers match the terminal app's, with these differences:
 
 - The terminal app works out macros again each time it's opened, so they can change during a week. That includes carbs, if someone logs fibre for a day before the week's target. Updating it to 1.2.0 also changes the carbs for past weeks.
-- In the terminal app, people choose which scale to use. This one goes by the latest reading.
+- In the terminal app, people choose which scale to use. This one goes by the latest reading. For a week before someone changed scales, this app uses the old scale's average. The terminal app looks for the new one's, and if there are none it goes by the latest estimate.
 
-`src/basis.ts` works out what macros and goals are based on, and `src/fibre.ts` has the rule for fibre. `src/extras.ts` reads the boxes in settings, and `src/ExtraFields.svelte` shows them. `src/MacroList.svelte` and `src/Goals.svelte` are on the main screen.
+`leanMass` in `src/model.ts` has the order for body fat, and everything that uses body fat goes through it. `src/basis.ts` works out what macros and goals are based on, and `src/fibre.ts` has the rule for fibre. `src/extras.ts` reads the boxes in settings, and `src/ExtraFields.svelte` shows them. `src/MacroList.svelte` and `src/Goals.svelte` are on the main screen.
 
 ## Day types and breaks
 
@@ -256,6 +261,8 @@ The main screen starts with one number and one graph, the trend weight. "Choose 
 
 Buttons move each one up or down, or remove it. The first is at the top with a large number, and the rest go below the week's target. At least one has to stay.
 
+The body fat chart only draws the source that's in use now, as a DEXA, a scale and an estimate by eye can be a long way apart. It has gaps where that source has nothing. If a DEXA or a scale is in use, the latest estimate by eye is written beside the number, with its date, to compare.
+
 Food charts say how many days were above and below the target, and by how much on average. For carbs they only count days above, and for fat and fibre only days below, as the other side isn't missing the target. People on a medically supervised diet see no targets or breaks on any chart.
 
 The numbers match the terminal app's, with these differences:
@@ -272,7 +279,7 @@ This page is linked from settings, and from the main screen once someone has log
 - The latest of each measurement, and how much it's changed since the time before and since the first time.
 - Waist to hip, waist to height and BMI, with the same changes. BMI uses the trend, not a single weigh-in. The last two need a height, which is in settings.
 - Clothing sizes for dresses, bras, trousers, shirts and jackets. Each one is off until someone chooses a size system for it in settings, and nothing about sizes shows until then. Past either end of a chart, it says "No size".
-- How each scale's body fat compares with an estimate that starts from the latest DEXA or estimate and follows their weight. It also compares the scale with each DEXA that has a reading from less than 7 days before or after.
+- How each scale's body fat compares with an estimate that starts from the latest DEXA, or the latest estimate by eye if there's no DEXA, and follows their weight. It also compares the scale with each DEXA that has a reading from less than 7 days before or after.
 
 It doesn't call any of them normal, healthy or ideal, and there are no targets on it. People on a medically supervised diet see all of it.
 
