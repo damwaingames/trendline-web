@@ -1,6 +1,6 @@
 /** What a week's macros and their goals are worked out from, as in the terminal app. */
 import { addDays, type Day } from "./days";
-import { SOURCES } from "./describe";
+import { METHOD_NAMES } from "./describe";
 import { carbRule } from "./fibre";
 import {
   type GoalWeight,
@@ -65,7 +65,9 @@ export function findBasis(
 
 /** The body fat to log when there's none to work from. */
 export const wantedFor = ({ macros }: Settings) =>
-  macros.use_scale ? "a DEXA, a scale reading or an estimate" : "a DEXA or an estimate";
+  macros.use_scale
+    ? "a DEXA, a recent scale reading or an estimate"
+    : "a DEXA or an estimate";
 
 /** What to keep with a week. Nothing's there unless they've given something for it. */
 export function macrosFrom(
@@ -232,7 +234,8 @@ export function whyOffered(accepted: Week | null, update: Week): string {
   // Before 1.3.0, a newer estimate came before a DEXA, and any came before a scale.
   const method = update.macros?.lean?.method;
   if (macros?.lean?.method === "eye" && method && method !== "eye") {
-    reasons.push(`Body fat now comes from your ${SOURCES[method]}, not your estimate.`);
+    const name = METHOD_NAMES[method];
+    reasons.push(`Body fat now comes from your ${name}, not your estimate.`);
   }
   const start = reasons.length ? "With that, and" : "With";
   return [...reasons, `${start} ${since}`].join(" ");

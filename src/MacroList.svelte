@@ -1,6 +1,7 @@
 <script lang="ts">
 import { type Basis, dayGiven, macroRows, wantedFor, whyNoCarbs } from "./basis";
 import { type Day, showDay } from "./days";
+import { METHOD_NAMES } from "./describe";
 import Figures from "./Figures.svelte";
 import { LEAST_DAYS } from "./fibre";
 import { type Model, type TrendDay, tdeeOf, tdeeOn } from "./model";
@@ -19,7 +20,6 @@ type Props = {
 };
 let { week, model, settings, basis, trend, now }: Props = $props();
 
-const NAMES = { dexa: "DEXA", eye: "estimate", scale: "scale" };
 const unit = $derived(settings.unit);
 const lean = $derived(week.macros?.lean);
 const given = $derived(dayGiven(week, trend));
@@ -37,7 +37,7 @@ function about(kg: number, { low_kg, high_kg }: Lean): string {
 }
 
 function reading({ method, device, day }: Lean): string {
-  const name = `your ${NAMES[method]}${device ? `, ${device},` : ""}`;
+  const name = `your ${METHOD_NAMES[method]}${device ? `, ${device},` : ""}`;
   return method === "scale"
     ? `the average from ${name} over the 7 days to ${showDay(day, now)}`
     : `from ${name} on ${showDay(day, now)}, and how your weight has changed since`;
@@ -68,7 +68,7 @@ function aboutCarbs({ macros, fibre_g: least }: Week): string {
   <details>
     <summary>
       Based on your TDEE{week.macros
-        ? ` and ${lean ? NAMES[lean.method] : "goal weight"}`
+        ? ` and ${lean ? METHOD_NAMES[lean.method] : "goal weight"}`
         : ""}
     </summary>
     <p>

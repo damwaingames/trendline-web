@@ -28,7 +28,10 @@ export const labelOf = (name: Amount) =>
   NAMES[name] ?? name.replace(/_(g|cm)$/, "").replaceAll("_", " ");
 export const inTitle = (text: string) => text[0].toUpperCase() + text.slice(1);
 
-export const SOURCES = { dexa: "DEXA", eye: "your estimate", scale: "scale" };
+/** What to call each kind of body fat reading, after "your". */
+export const METHOD_NAMES = { dexa: "DEXA", eye: "estimate", scale: "scale" };
+/** The same by themselves. */
+export const SOURCES = { ...METHOD_NAMES, eye: "your estimate" };
 export const showSource = ({ method, device }: Source) =>
   device ? `${SOURCES[method]}, ${device}` : SOURCES[method];
 

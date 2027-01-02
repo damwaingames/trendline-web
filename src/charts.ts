@@ -1,7 +1,7 @@
 /** Every chart, worked out from what's logged: its numbers, and what to draw. */
-import { asTarget, BOUNDS, isVaried } from "./basis";
+import { asTarget, BOUNDS, isVaried, wantedFor } from "./basis";
 import { addDays, type Day, daysBetween, monthsBefore, showDay } from "./days";
-import { inTitle, labelOf } from "./describe";
+import { inTitle, labelOf, METHOD_NAMES } from "./describe";
 import {
   changesIn,
   type Measured,
@@ -493,8 +493,6 @@ function food(about: About, { days }: Span, name: Food): Chart {
   };
 }
 
-const FROM = { dexa: "your DEXA", eye: "your estimate" };
-
 /** Each day's body fat goes by the readings there were by then. */
 function bodyFat({ records, trend, model, now }: About, { days }: Span): Chart {
   const { macros } = records.settings;
@@ -505,10 +503,7 @@ function bodyFat({ records, trend, model, now }: About, { days }: Span): Chart {
   const scale = scalesIn(known, records.renamed_scales)[0] ?? null;
   const lean = model.leanMass(trend, known, macros, scale, latest.date);
   if (!lean) {
-    const which = macros.use_scale
-      ? "a DEXA, a recent reading from a scale or an estimate"
-      : "a DEXA or an estimate";
-    return { ...none, needs: `This needs ${which}.` };
+    return { ...none, needs: `This needs ${wantedFor(records.settings)}.` };
   }
   const share = (kg: number, { trend_kg }: TrendDay) => 100 * (1 - kg / trend_kg);
   const figure = `${show(share(lean.kg, latest), 1)}%`;
@@ -518,7 +513,7 @@ function bodyFat({ records, trend, model, now }: About, { days }: Span): Chart {
   const says =
     lean.method === "scale"
       ? "That's the average from your scale over 7 days."
-      : `It's likely ${ends[0] === ends[1] ? `about ${ends[0]}` : `between ${ends.join("% and ")}`}%, from ${FROM[lean.method]}.`;
+      : `It's likely ${ends[0] === ends[1] ? `about ${ends[0]}` : `between ${ends.join("% and ")}`}%, from your ${METHOD_NAMES[lean.method]}.`;
   const notes = [{ says }];
   const eye = readingsBy(known, "eye").at(-1);
   if (eye && lean.method !== "eye") {
